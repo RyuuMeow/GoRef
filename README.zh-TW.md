@@ -12,9 +12,14 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
-  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef 開啟三個專案分頁。海岸參考板上選取了七個物件，可見 QuickBar、影片進度條和色票。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-3d-dark.jpg">
+  <img src="docs/images/goref-3d-light.jpg" width="100%" alt="GoRef 畫布左側是 Inakaya 餐廳模型、手寫註記與色票。右側是同一頭像的三個視角，選取的模型上方顯示 3D QuickBar。">
 </picture>
+
+<p align="center">
+  <sub><a href="https://sketchfab.com/3d-models/japanese-restaurant-inakaya-97594e92c418491ab7f032ed2abbf596">Japanese Restaurant “Inakaya”</a> ／ <a href="https://sketchfab.com/Jellepostma">Jellepostma</a> &nbsp;·&nbsp; <a href="https://sketchfab.com/3d-models/stylized-anime-female-head-e8d04325a74e46a98a6494abe721a8b2">Stylized Anime Female Head</a> ／ <a href="https://sketchfab.com/rodesqa">Rodesqa</a><br>
+  兩個模型皆採用 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 授權。截圖中的視角與打光使用 GoRef 調整。</sub>
+</p>
 
 <a name="install"></a>
 
@@ -33,7 +38,13 @@ GoRef 適用於 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。�
 
 ## 快速上手
 
-準備幾張照片和一段短片，就能試做上圖的參考板。
+### 比較模型視角與打光
+
+把 GLB 檔拖到畫布上，選取模型後按兩次 <kbd>Ctrl</kbd> + <kbd>D</kbd>，再將三個模型排開。每份都有獨立的視角與光源，可以像上圖一樣並排比較正面、側面與斜側面。
+
+按住 <kbd>Alt</kbd> 搭配滑鼠左鍵、中鍵或右鍵拖曳，分別旋轉視角、平移模型或調整打光。單選模型後用 <kbd>Alt</kbd> 加滾輪拉近或推遠。停止操作後，GoRef 會顯示靜態快照。
+
+### 用照片和影片製作參考板
 
 1. **收集素材。** 把檔案拖到畫布上，或按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 貼上圖片、文字或網址。
 2. **排出構圖。** 從空白處拖曳框選多個物件，在上方的 **QuickBar** 試試等高拼排、網格排版或瀑布流。調整間距時，選取範圍外的物件會留在原位。
@@ -41,13 +52,17 @@ GoRef 適用於 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。�
 4. **分析配色。** 選取剛擷取的圖片，點調色盤圖示產生色票。雙擊色格可修改顏色，按住 <kbd>Shift</kbd> 雙擊則會複製 HEX 色碼。
 5. **儲存專案。** 按 <kbd>Ctrl</kbd> + <kbd>S</kbd> 儲存。按住右鍵拖曳可平移畫布，滾輪會以游標為中心縮放。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
+  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef 開啟三個專案分頁。海岸參考板上選取了七個物件，可見 QuickBar、影片進度條和色票。">
+</picture>
+
 ## 在畫布上工作
 
 - **整理場景。** 相關物件可以組成群組。按 <kbd>B</kbd> 放置 **Box**，把素材拖進去，雙擊即可進入獨立畫布。按 <kbd>Alt</kbd> + <kbd>←</kbd> 回到進入前的位置與倍率。
 - **對照不同專案。** 把分頁拖到另一台螢幕，再把標題列拖回主視窗即可合併。在主視窗和分離視窗間複製物件，整組會以游標為中心貼上，保留相對位置、可編輯文字與 3D 視角。
 - **標註畫面。** 用畫筆、箭頭和文字記錄想法。吸附輔助線可對齊邊緣、中心和等距間隔。標註會隨畫布一起縮放。
 - **查看影音。** 在畫布上直接播放影片。音訊播放時可拖曳波形跳轉，按住 <kbd>Alt</kbd> 拖曳波形兩端可裁切。貼上支援的影音網址即可嵌入播放器。
-- **調整 3D 視角。** 按住 <kbd>Alt</kbd> 搭配滑鼠左鍵、中鍵或右鍵拖曳，分別旋轉視角、平移模型或調整打光。單選模型後用 <kbd>Alt</kbd> 加滾輪拉近或推遠。停止操作後，GoRef 會顯示靜態快照。
 
 ## 儲存與分享
 

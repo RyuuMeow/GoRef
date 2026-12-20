@@ -12,9 +12,14 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
-  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef에서 프로젝트 탭 3개를 연 화면. 해안 풍경 보드에 에셋 7개가 선택되어 있고 QuickBar, 동영상 재생 막대, 색상 팔레트가 보입니다.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-3d-dark.jpg">
+  <img src="docs/images/goref-3d-light.jpg" width="100%" alt="GoRef 캔버스 왼쪽에 Inakaya 식당 모델과 손글씨 메모, 색상 팔레트가 보입니다. 오른쪽에는 세 방향에서 본 같은 얼굴 모델이 있고 선택한 모델 위에 3D QuickBar가 열려 있습니다.">
 </picture>
+
+<p align="center">
+  <sub><a href="https://sketchfab.com/3d-models/japanese-restaurant-inakaya-97594e92c418491ab7f032ed2abbf596">Japanese Restaurant “Inakaya”</a> ／ <a href="https://sketchfab.com/Jellepostma">Jellepostma</a> &nbsp;·&nbsp; <a href="https://sketchfab.com/3d-models/stylized-anime-female-head-e8d04325a74e46a98a6494abe721a8b2">Stylized Anime Female Head</a> ／ <a href="https://sketchfab.com/rodesqa">Rodesqa</a><br>
+  두 모델 모두 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 라이선스로 제공됩니다. 시점과 조명은 GoRef에서 조정했습니다.</sub>
+</p>
 
 <a name="install"></a>
 
@@ -33,7 +38,13 @@ GoRef를 실행하려면 **Windows x64**와 **Microsoft Edge WebView2 런타임*
 
 ## 빠른 시작
 
-사진 몇 장과 짧은 동영상으로 위와 같은 보드를 만들어 보세요.
+### 시점과 조명 비교하기
+
+GLB 파일을 캔버스에 끌어 놓으세요. 모델을 선택하고 <kbd>Ctrl</kbd> + <kbd>D</kbd>를 두 번 누른 다음 세 모델을 나란히 배치하세요. 모델마다 시점과 조명을 따로 조절할 수 있어 위와 같이 정면, 측면, 사선에서 본 모습을 비교할 수 있습니다.
+
+<kbd>Alt</kbd>를 누르고 마우스 왼쪽 버튼으로 드래그하면 회전하고, 가운데 버튼으로는 화면을 이동하며, 오른쪽 버튼으로는 조명을 움직입니다. <kbd>Alt</kbd>를 누른 채 휠을 돌리면 선택한 모델을 확대하거나 축소합니다. 조작을 멈추면 정지 이미지로 표시됩니다.
+
+### 사진과 동영상으로 보드 만들기
 
 1. **자료를 모읍니다.** 파일을 캔버스로 끌어 놓으세요. 이미지, 메모, URL은 <kbd>Ctrl</kbd> + <kbd>V</kbd>로 붙여넣을 수 있습니다.
 2. **에셋을 배치합니다.** 빈 곳에서 드래그해 여러 에셋을 선택하세요. 선택 영역 위의 **QuickBar**에서 같은 높이의 행, 격자, 메이슨리 배치를 시도해 보세요. 선택한 항목의 간격만 조절할 수도 있습니다.
@@ -41,13 +52,17 @@ GoRef를 실행하려면 **Windows x64**와 **Microsoft Edge WebView2 런타임*
 4. **색상을 살펴봅니다.** 정지 이미지를 선택하고 팔레트 아이콘을 누르세요. 색상 칸을 두 번 클릭하면 색상을 바꿀 수 있습니다. <kbd>Shift</kbd>를 누른 채 두 번 클릭하면 16진수 색상 코드가 복사됩니다.
 5. **보드를 저장합니다.** <kbd>Ctrl</kbd> + <kbd>S</kbd>를 누르세요. 마우스 오른쪽 버튼으로 드래그하면 캔버스가 이동하고 휠을 돌리면 포인터를 중심으로 확대하거나 축소합니다.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
+  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef에서 프로젝트 탭 3개를 연 화면. 해안 풍경 보드에 에셋 7개가 선택되어 있고 QuickBar, 동영상 재생 막대, 색상 팔레트가 보입니다.">
+</picture>
+
 ## 보드 활용하기
 
 - **장면별로 정리하기.** 함께 다룰 에셋은 그룹으로 묶으세요. <kbd>B</kbd>로 **Box**를 배치하고 자료를 끌어 넣은 뒤 두 번 클릭하면 내부 캔버스가 열립니다. <kbd>Alt</kbd> + <kbd>←</kbd>로 이전 화면으로 돌아갑니다.
 - **프로젝트 비교하기.** 탭을 다른 모니터로 끌어 분리하고 제목 표시줄을 다시 탭 막대로 끌어 합치세요. 두 창 사이에서 선택 영역을 복사하면 배치, 편집 가능한 텍스트, 3D 시점을 유지한 채 포인터 위치에 붙여넣습니다.
 - **그림에 메모하기.** 펜으로 그리거나 화살표와 텍스트를 추가하세요. 맞춤 안내선으로 가장자리, 중심, 간격을 맞출 수 있습니다. 메모도 그림과 함께 확대되거나 축소됩니다.
 - **영상과 소리 확인하기.** 캔버스에서 바로 재생하세요. 오디오 재생 중에 파형을 드래그하면 재생 위치가 바뀝니다. <kbd>Alt</kbd>를 누른 채 양 끝 중 한쪽을 드래그하면 구간을 자릅니다. 지원하는 동영상 링크를 붙여넣으면 플레이어가 삽입됩니다.
-- **3D 시점 조절하기.** <kbd>Alt</kbd>를 누르고 마우스 왼쪽 버튼으로 드래그하면 회전하고, 가운데 버튼으로는 화면을 이동하며, 오른쪽 버튼으로는 조명을 움직입니다. <kbd>Alt</kbd>를 누른 채 휠을 돌리면 선택한 모델을 확대하거나 축소합니다. 조작을 멈추면 정지 이미지로 표시됩니다.
 
 ## 저장과 공유
 

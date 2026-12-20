@@ -12,9 +12,14 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
-  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef で 3 つのプロジェクトを開いた画面。海岸の資料 7 点を選択しており、QuickBar、動画の再生バー、カラーパレットが見える。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-3d-dark.jpg">
+  <img src="docs/images/goref-3d-light.jpg" width="100%" alt="GoRef のキャンバス。左に Inakaya の店舗モデルと手書きのメモ、カラーパレット。右には同じ頭部モデルを 3 方向から見た姿が並び、選択したモデルの上に 3D QuickBar が表示されている。">
 </picture>
+
+<p align="center">
+  <sub><a href="https://sketchfab.com/3d-models/japanese-restaurant-inakaya-97594e92c418491ab7f032ed2abbf596">Japanese Restaurant “Inakaya”</a> ／ <a href="https://sketchfab.com/Jellepostma">Jellepostma</a> &nbsp;·&nbsp; <a href="https://sketchfab.com/3d-models/stylized-anime-female-head-e8d04325a74e46a98a6494abe721a8b2">Stylized Anime Female Head</a> ／ <a href="https://sketchfab.com/rodesqa">Rodesqa</a><br>
+  両モデルのライセンスは <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> です。視点とライティングは GoRef で調整しました。</sub>
+</p>
 
 <a name="install"></a>
 
@@ -33,7 +38,13 @@ GoRef は **Windows x64** で動作し、**Microsoft Edge WebView2 ランタイ�
 
 ## クイックスタート
 
-写真を数枚と短い動画を用意して、上の例のようなボードを作ってみましょう。
+### 視点とライティングを比較する
+
+GLB ファイルをキャンバスにドロップします。モデルを選択し、<kbd>Ctrl</kbd> + <kbd>D</kbd> を 2 回押して、3 つのモデルを並べます。視点と光源は個別に調整できるので、上の例のように正面、横顔、斜めからの見え方を比較できます。
+
+<kbd>Alt</kbd> を押しながら左ドラッグで視点を回転、中ドラッグで平行移動、右ドラッグで光源の向きを調整します。モデルをひとつ選び <kbd>Alt</kbd> とホイールでズームします。操作を終えると静止画プレビューに切り替わります。
+
+### 写真と動画でボードを作る
 
 1. **資料を集める。** ファイルをキャンバスにドロップします。画像、テキスト、URL は <kbd>Ctrl</kbd> + <kbd>V</kbd> で貼り付けられます。
 2. **レイアウトを決める。** 余白からドラッグして複数の素材を囲むと、選択範囲の上に **QuickBar** が表示されます。高さをそろえたり、グリッドやメイソンリーに並べたりできます。間隔を変えても選択範囲外の素材は動きません。
@@ -41,13 +52,17 @@ GoRef は **Windows x64** で動作し、**Microsoft Edge WebView2 ランタイ�
 4. **配色を調べる。** 静止画を選び、パレットのアイコンから色を抽出します。色見本をダブルクリックすると色を編集でき、<kbd>Shift</kbd> を押しながらダブルクリックすると HEX カラーコードをコピーできます。
 5. **保存する。** <kbd>Ctrl</kbd> + <kbd>S</kbd> で保存します。右ドラッグでキャンバスを移動し、ホイールでポインターの位置を中心に拡大・縮小できます。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
+  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef で 3 つのプロジェクトを開いた画面。海岸の資料 7 点を選択しており、QuickBar、動画の再生バー、カラーパレットが見える。">
+</picture>
+
 ## キャンバスの活用
 
 - **資料を整理する。** 関連する素材をグループにまとめられます。<kbd>B</kbd> で **Box** を配置し、素材をドラッグして入れます。ダブルクリックで中のキャンバスを開き、<kbd>Alt</kbd> + <kbd>←</kbd> で元の位置と倍率に戻ります。
 - **プロジェクトを見比べる。** タブを別のモニターにドラッグして切り離せます。タイトルバーをメインウィンドウへドラッグすると元に戻ります。両ウィンドウ間での貼り付けでは、ポインターを中心に、相対位置、編集可能なテキスト、3D の視点を維持して素材を配置します。
 - **注釈を書き込む。** ペン、矢印、テキストを使えます。スナップガイドで端や中心をそろえ、等間隔に配置できます。注釈もキャンバスと一緒に拡大・縮小します。
 - **映像や音を確認する。** キャンバス上で動画を再生できます。音声の再生中に波形をドラッグすると再生位置が変わります。<kbd>Alt</kbd> を押しながら波形の端をドラッグするとトリミングできます。対応サイトの URL を貼り付けるとプレーヤーを埋め込めます。
-- **3D の構図を決める。** <kbd>Alt</kbd> を押しながら左ドラッグで視点を回転、中ドラッグで平行移動、右ドラッグで光源の向きを調整します。モデルをひとつ選び <kbd>Alt</kbd> とホイールでズームします。操作を終えると静止画プレビューに切り替わります。
 
 ## 保存と共有
 

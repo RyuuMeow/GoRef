@@ -12,9 +12,14 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
-  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef showing three project tabs and a coastal reference board with seven selected items, a video timeline, a color palette, and the QuickBar.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-3d-dark.jpg">
+  <img src="docs/images/goref-3d-light.jpg" width="100%" alt="GoRef showing the Inakaya storefront with a handwritten note and color palette beside three views of a head model. The 3D QuickBar is open above the selected view.">
 </picture>
+
+<p align="center">
+  <sub><a href="https://sketchfab.com/3d-models/japanese-restaurant-inakaya-97594e92c418491ab7f032ed2abbf596">Japanese Restaurant “Inakaya”</a> by <a href="https://sketchfab.com/Jellepostma">Jellepostma</a> &nbsp;·&nbsp; <a href="https://sketchfab.com/3d-models/stylized-anime-female-head-e8d04325a74e46a98a6494abe721a8b2">Stylized Anime Female Head</a> by <a href="https://sketchfab.com/rodesqa">Rodesqa</a><br>
+  Both models are licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Views and lighting were adjusted in GoRef.</sub>
+</p>
 
 <a name="install"></a>
 
@@ -33,7 +38,13 @@ The interface follows your Windows display language. Choose English, Traditional
 
 ## Quick start
 
-Recreate the layout above with a few photos and a short clip.
+### Compare angles and lighting
+
+Drop a GLB file onto the canvas. Select the model, press <kbd>Ctrl</kbd> + <kbd>D</kbd> twice, and move the copies side by side. Each copy has its own camera and light, so you can compare a front view, a profile, and a three-quarter view as shown above.
+
+Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pan, or move the light. Scroll with <kbd>Alt</kbd> to zoom the selected model. GoRef keeps a static preview while the model is idle.
+
+### Build a board from photos and video
 
 1. **Collect references.** Drop files onto the canvas. Paste an image, a note, or a URL with <kbd>Ctrl</kbd> + <kbd>V</kbd>.
 2. **Arrange a selection.** Drag from empty space around several items. Use the **QuickBar** above them to try equal-height rows, a grid, or masonry. Adjust spacing without moving the rest of the board.
@@ -41,13 +52,17 @@ Recreate the layout above with a few photos and a short clip.
 4. **Study the colors.** Select the still and click the palette icon. Double-click a swatch to edit it or hold <kbd>Shift</kbd> while double-clicking to copy its hex code.
 5. **Save** with <kbd>Ctrl</kbd> + <kbd>S</kbd>. Right-drag to pan and scroll to zoom around the pointer.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
+  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef showing three project tabs and a coastal reference board with seven selected items, a video timeline, a color palette, and the QuickBar.">
+</picture>
+
 ## Working on a board
 
 - **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to enter its own canvas. <kbd>Alt</kbd> + <kbd>←</kbd> returns to your previous view.
 - **Compare projects.** Drag a tab out to a second display. Drag its title bar back to dock it. Copy a selection between these windows and paste at the pointer with its layout, editable text, and 3D views intact.
 - **Mark up a shot.** Draw with the pen, add arrows and text, or align edges, centers, and equal gaps with snapping guides. Annotations scale with the artwork.
 - **Review motion and sound.** Play clips on the canvas. Drag a playing waveform to seek or <kbd>Alt</kbd>-drag either end to trim. Paste a supported video link to embed its player.
-- **Set up a 3D view.** Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pan, or move the light. Scroll with <kbd>Alt</kbd> to zoom the selected model. GoRef keeps a static preview while the model is idle.
 
 ## Save and share
 
