@@ -1,0 +1,86 @@
+.fontMenu {
+  position: fixed;
+  z-index: 999;
+  width: min(336px, calc(100vw - 12px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 4px;
+}
+.fontMenu label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 2px 5px;
+  padding: 0 6px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--fieldEdge);
+  border-radius: 4px;
+  background: var(--field);
+}
+.fontMenu label:focus-within {
+  border-color: var(--mint);
+}
+.fontMenu label input {
+  border: none;
+  outline: none;
+  background: none;
+  padding: 0;
+  width: 100%;
+  box-shadow: none;
+}
+.fontMenu svg {
+  width: 14px;
+  height: 14px;
+  color: var(--sub);
+}
+.fontList {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dim) transparent;
+  flex: auto;
+  min-height: 0;
+}
+.fontList button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) 36px 80px;
+  align-items: center;
+  text-align: left;
+  padding: 0 6px 0 4px;
+  height: 33px;
+  color: var(--text);
+  line-height: 1.2;
+}
+.fontList button[data-highlight] {
+  background: var(--hover);
+}
+.fontList button[aria-selected='true'] {
+  background: var(--selected);
+}
+.fontList button svg {
+  display: block;
+  color: var(--mint);
+}
+.fontList button span {
+  font-size: 15px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.fontList button strong {
+  font-size: 17px;
+  font-weight: 400;
+  text-align: center;
+}
+.fontList button small {
+  text-align: right;
+  font-size: 11px;
+  color: var(--sub);
+}
+.fontList > div {
+  text-align: center;
+  padding: 10px;
+  color: var(--sub);
+}

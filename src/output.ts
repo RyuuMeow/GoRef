@@ -1,0 +1,186 @@
+import { tr } from './i18n.ts'
+import { invoke } from '@tauri-apps/api/core'
+import { type Item, type Asset, type CanvasPrefs, textScale } from './model.ts'
+import { bake, png } from './bake.ts'
+import { shortAudio } from './wave.ts'
+import { raster } from './clipboard.ts'
+import { source, desktop, fromFile, discard } from './storage.ts'
+import { gif } from './Playback.tsx'
+import { runsOf, fontFamily } from './rich.ts'
+import { uncrop } from './crop.ts'
+
+function exportName(a: Item) {
+  if (a.kind === 'text' && a.crop && a.name === a.text?.split('\n')[0].slice(0, 60)) return tr('Text')
+  return a.name
+}
+function stem(a: Item) {
+  return (
+    exportName(a)
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .slice(0, 75) || 'GoRef'
+  )
+}
+function surface(w: number, h: number) {
+  const c = document.createElement('canvas')
+  const zoom = Math.min(1, 16384 / w, 16384 / h, Math.sqrt(48e6 / w / h))
+  c.width = Math.max(1, Math.round(w * zoom))
+  c.height = Math.max(1, Math.round(h * zoom))
+  const ctx = c.getContext('2d')!
+  ctx.scale(c.width / w, c.height / h)
+  return ctx
+}
+async function imageFile(a: Item) {
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.src = source(a)!
+  await img.decode()
+  const c = a.crop!,
+    w = img.naturalWidth,
+    h = img.naturalHeight
+  const ctx = surface(c.w * w, c.h * h)
+  if (a.grayscale) ctx.filter = 'grayscale(1)'
+  if (a.flip) {
+    ctx.translate(c.w * w, 0)
+    ctx.scale(-1, 1)
+  }
+  ctx.drawImage(img, (a.flip ? 1 - c.x - c.w : c.x) * w, c.y * h, c.w * w, c.h * h, 0, 0, c.w * w, c.h * h)
+  return png(ctx.canvas, stem(a) + tr(' Crop'))
+}
+export function words(a: Item, scale = 2) {
+  const full = uncrop(a)
+  const ctx = surface(a.w * scale, a.h * scale)
+  ctx.scale(scale, scale)
+  ctx.translate(full.x - a.x, full.y - a.y)
+  ctx.scale(textScale(a), textScale(a))
+  ctx.textBaseline = 'alphabetic'
+  const lines: ReturnType<typeof runsOf>[] = [[]]
+  for (const run of runsOf(a)) {
+    for (const [i, text] of run.text.split('\n').entries()) {
+      if (i) lines.push([])
+      lines.at(-1)!.push({ ...run, text })
+    }
+  }
+  let y = 0
+  for (const line of lines) {
+    const height = Math.max(a.weight ?? 24, ...line.map((r) => r.weight))
+    let x = 0
+    for (const run of line) {
+      ctx.font = '500 ' + run.weight + 'px ' + fontFamily(run)
+      ctx.fillStyle = run.color
+      ctx.fillText(run.text, x, y + height * 1.02)
+      x += ctx.measureText(run.text).width
+    }
+    y += height * 1.32
+  }
+  return ctx.canvas
+}
+async function localSource(a: Item) {
+  const url = source(a)
+  if (!url) throw Error(tr('Asset has no readable source'))
+  const response = await fetch(url)
+  if (!response.ok) throw Error(tr('Asset not found'))
+  const blob = await response.blob()
+  const extension: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/ogg': 'ogv',
+    'video/quicktime': 'mov',
+    'audio/mpeg': 'mp3',
+    'audio/flac': 'flac',
+    'audio/wav': 'wav',
+    'audio/mp4': 'm4a',
+    'audio/ogg': 'ogg',
+  }
+  const ext = extension[blob.type] ?? url.match(/\.(\w{2,5})(?=$|[?#])/)?.[1]
+  if (!ext) throw Error(tr('Could not determine file format'))
+  return fromFile(new File([blob], stem(a) + '.' + ext, { type: blob.type }))
+}
+async function movie(a: Item) {
+  if (!desktop) throw Error(tr('Use GoRef for Windows to export cropped video or GIFs'))
+  const original = a.asset ?? (await localSource(a))
+  const { x, y, w, h } = a.crop!
+  try {
+    return await invoke<Asset>('crop_movie', {
+      id: original.id,
+      area: [x, y, w, h],
+      flip: !!a.flip,
+      gray: !!a.grayscale,
+    })
+  } finally {
+    if (!a.asset) await discard([original])
+  }
+}
+async function render(a: Item, canvas: CanvasPrefs): Promise<Asset> {
+  if (a.trim) return shortAudio(a)
+  if (a.kind === 'model') return fromFile(await bake(a, null, new AbortController().signal, canvas))
+  if (a.kind === 'video' || gif(a)) return movie(a)
+  if (a.kind === 'image') return fromFile(await imageFile(a))
+  const drawn = a.kind === 'text' ? words(a) : raster([a])
+  if (!drawn) throw Error(tr('Could not export the cropped area of this object'))
+  return fromFile(await png(drawn, stem(a) + (a.crop ? tr(' Crop') : '')))
+}
+export const hasCut = (a: Item) => !!(a.trim || a.crop)
+// A public copy has a new source. Never spread the old item here, since URLs,
+// hidden runs, spare swatches and original asset IDs must all stay private.
+export async function materialize(list: Item[], canvas: CanvasPrefs) {
+  const generated: Asset[] = [],
+    items: Item[] = []
+  try {
+    for (const a of list) {
+      if (!hasCut(a)) {
+        items.push(a)
+        continue
+      }
+      const asset = await render(a, canvas)
+      generated.push(asset)
+      const { x, y, w, h, id, added, locked, group, subgroups, parent } = a
+      const result: Item = {
+        x,
+        y,
+        w,
+        h,
+        id,
+        name: exportName(a),
+        added,
+        locked,
+        group,
+        subgroups,
+        parent,
+        asset,
+        kind: a.trim ? 'audio' : a.kind === 'video' ? 'video' : 'image',
+      }
+      if (a.trim) result.duration = a.trim.end - a.trim.start
+      else if (a.kind === 'video') result.duration = a.duration
+      if (a.crop && a.naturalW && a.naturalH) {
+        result.naturalW = Math.round(a.naturalW * a.crop.w)
+        result.naturalH = Math.round(a.naturalH * a.crop.h)
+      }
+      items.push(result)
+    }
+    return { items, generated }
+  } catch (e) {
+    await discard(generated)
+    throw e
+  }
+}
+export async function exportOne(a: Item, canvas: CanvasPrefs) {
+  let asset: Asset | undefined
+  try {
+    asset = hasCut(a)
+      ? await render(a, canvas)
+      : (a.asset ?? (source(a) ? await localSource(a) : await render(a, canvas)))
+    if (desktop) return await invoke<boolean>('export_media', { id: asset.id })
+    const el = document.createElement('a')
+    el.href = source({ ...a, asset })!
+    el.download = asset.name
+    el.click()
+    return true
+  } finally {
+    if (asset && asset !== a.asset) await discard([asset])
+  }
+}

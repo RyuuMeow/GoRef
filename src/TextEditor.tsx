@@ -1,0 +1,110 @@
+import { tr } from './i18n.ts'
+import { useLayoutEffect, useRef } from 'react'
+import type { Item, View } from './model.ts'
+import { screen, textScale } from './model.ts'
+import { fontFamily, runsOf, type Span } from './rich.ts'
+function selection(el: HTMLElement) {
+  const sel = window.getSelection()
+  if (!sel?.rangeCount) return
+  const range = sel.getRangeAt(0)
+  if (!el.contains(range.commonAncestorContainer)) return
+  const before = range.cloneRange()
+  before.selectNodeContents(el)
+  before.setEnd(range.startContainer, range.startOffset)
+  const start = before.toString().length
+  return { start, end: start + range.toString().length }
+}
+function restore(el: HTMLElement, s: Span) {
+  const point = (index: number): [Node, number] => {
+    const iter = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    let n
+    while ((n = iter.nextNode())) {
+      const len = n.textContent?.length ?? 0
+      if (len >= index) return [n, index]
+      index -= len
+    }
+    return [el, el.childNodes.length]
+  }
+  window.getSelection()?.setBaseAndExtent(...point(s.start), ...point(s.end))
+}
+// Leave WebView2 in control of composition, native caret movement and undo
+// while typing. Rebuild spans only when a formatting command changes them.
+export function TextEditor({
+  a,
+  view,
+  span,
+  select,
+  update,
+  finish,
+  revision,
+  picking,
+}: {
+  a: Item
+  view: View
+  span: Span
+  select: (s: Span) => void
+  update: (s: string) => void
+  finish: () => void
+  revision: number
+  picking: boolean
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const pos = screen(a, view)
+  const scale = view.z * textScale(a)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const listen = () => {
+      const r = selection(el)
+      if (r) select(r)
+    }
+    document.addEventListener('selectionchange', listen)
+    return () => document.removeEventListener('selectionchange', listen)
+  }, [])
+  useLayoutEffect(() => {
+    const el = ref.current!
+    el.replaceChildren(
+      ...runsOf(a).map((r) => {
+        const node = document.createElement('span')
+        node.style.fontSize = r.weight + 'px'
+        node.style.color = r.color
+        node.style.fontFamily = fontFamily(r)
+        if (r.script) node.className = 'script'
+        node.textContent = r.text
+        return node
+      }),
+    )
+    if (picking) return
+    if (!(document.activeElement instanceof HTMLInputElement) || !document.activeElement.closest('.quick')) {
+      el.focus({ preventScroll: true })
+      restore(el, span)
+    }
+  }, [revision])
+  return (
+    <div
+      className={'draft words' + (!a.runs && a.script ? ' script' : '')}
+      ref={ref}
+      contentEditable="plaintext-only"
+      role="textbox"
+      aria-label={tr('Text content')}
+      spellCheck={false}
+      onInput={(e) => update(e.currentTarget.innerText.replaceAll('\r', ''))}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.key !== 'Enter') return
+        e.stopPropagation()
+        e.preventDefault()
+        if (e.shiftKey) document.execCommand('insertText', false, '\n')
+        else finish()
+      }}
+      style={{
+        left: pos.x,
+        top: pos.y,
+        transform: 'scale(' + scale + ')',
+        transformOrigin: '0 0',
+        minWidth: Math.max(90, 128 / scale),
+        color: a.color,
+        fontSize: a.weight,
+        fontFamily: fontFamily(a),
+      }}
+    />
+  )
+}

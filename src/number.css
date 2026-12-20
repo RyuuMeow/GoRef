@@ -1,0 +1,102 @@
+.numberField {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  vertical-align: middle;
+  font:
+    13px/1.2 'Segoe UI Variable',
+    'Segoe UI',
+    'Microsoft JhengHei UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  width: 82px;
+  height: 27px;
+  background: color-mix(in srgb, var(--hover) 58%, var(--surface));
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: ew-resize;
+  touch-action: none;
+  padding-left: 7px;
+}
+.numberField.prefix {
+  width: 108px;
+  padding-left: 0;
+}
+.numberField:hover {
+  border-color: color-mix(in srgb, var(--sub) 50%, var(--edge));
+}
+.numberField:focus-within,
+.numberField.scrubbing {
+  border-color: var(--mint);
+  background: var(--field);
+}
+.numberField input[type='text'] {
+  background: none;
+  outline: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  min-width: 0;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: inherit;
+  user-select: none;
+}
+.numberField input:focus {
+  cursor: text;
+  user-select: text;
+}
+.numberHandle {
+  width: 27px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--sub);
+}
+.numberField .numberHandle svg {
+  width: 14px;
+  height: 14px;
+}
+.numberHandle svg + svg,
+.numberField:is(:hover, .scrubbing) .numberHandle svg:first-child {
+  display: none;
+}
+.numberField:is(:hover, .scrubbing) .numberHandle svg + svg {
+  display: block;
+  color: var(--text);
+}
+.numberUnit {
+  font-size: 12px;
+  color: var(--sub);
+  padding-right: 5px;
+  pointer-events: none;
+}
+.numberSteps {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  width: 17px;
+  height: 100%;
+  opacity: 0;
+  flex: none;
+}
+.numberField:is(:hover, :focus-within):not(.scrubbing) .numberSteps {
+  opacity: 1;
+}
+.numberField .numberSteps button {
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  color: var(--sub);
+  border-radius: 3px;
+}
+.numberField .numberSteps svg {
+  height: 12px;
+  width: 12px;
+  stroke-width: 2;
+}
+.numberField .numberSteps button:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}

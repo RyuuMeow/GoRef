@@ -1,0 +1,19 @@
+[package]
+name = "goref_thumbnail"
+version = "1.8.4"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+png = "0.18.1"
+windows-core = "0.62.2"
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"] }
+
+[profile.release]
+strip = true
+opt-level = "s"
+lto = true

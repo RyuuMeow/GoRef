@@ -1,0 +1,171 @@
+.node.audio {
+  border-radius: 7px;
+}
+.trackTile {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--panel);
+  border-radius: inherit;
+  box-shadow:
+    0 1px 4px #0002,
+    inset 0 0 0 1px var(--edge);
+}
+.waveform {
+  position: relative;
+  pointer-events: none;
+  flex: 1;
+  min-height: 0;
+  margin: min(10px, 10cqh) 3% 0;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.waveform * {
+  pointer-events: none;
+}
+.waveform .audioPeaks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  fill: none;
+}
+.waveform.scrubbing,
+.waveform.trimming {
+  pointer-events: auto;
+}
+.waveform.scrubbing {
+  cursor: ew-resize;
+}
+.waveform.trimming {
+  cursor: ew-resize;
+}
+.cutSpan,
+.audioHead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.audioHead {
+  width: 1px;
+  background: var(--mint);
+}
+.cutSpan {
+  background: color-mix(in srgb, var(--mint) 9%, transparent);
+  box-shadow: inset 0 0 0 1px var(--mint);
+  border-radius: 3px;
+}
+.cutSpan i {
+  position: absolute;
+  background: var(--mint);
+  height: 100%;
+  width: 7px;
+  left: -3px;
+  border-radius: 3px;
+}
+.cutSpan i + i {
+  right: -3px;
+  left: auto;
+}
+.cutSpan i:after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 33%;
+  bottom: 33%;
+  width: 1px;
+  background: var(--ink);
+}
+.audioControls {
+  display: flex;
+  align-items: center;
+  gap: min(9px, 2cqw);
+  margin: min(7px, 6cqh) 3% min(8px, 7cqh);
+  height: min(24px, 26cqh);
+  font-size: min(11px, 12cqh);
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.audioControls button {
+  color: var(--button);
+  width: min(23px, 24cqh);
+  height: 100%;
+  padding: 0;
+  cursor: default;
+}
+.audioControls button.play {
+  background: var(--mint);
+  color: var(--ink);
+  border-radius: 50%;
+}
+.audioControls button svg {
+  width: min(16px, 17cqh);
+  height: min(16px, 17cqh);
+}
+.audioControls .play svg {
+  width: min(12px, 13cqh);
+  height: min(12px, 13cqh);
+}
+.audioControls input[type='range'] {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 2px;
+  padding: 0;
+  margin: 0;
+  height: min(20px, 100%);
+  cursor: default;
+  outline-offset: 1px;
+}
+.audioControls input:last-child {
+  flex: 0 1 min(64px, 16cqw);
+}
+.audioControls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 1px var(--panel);
+}
+.audioControls input:hover::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+}
+.board:not(.tool-select) .trackTile,
+.board:not(.tool-select) .waveform {
+  pointer-events: none;
+}
+@container (width<275px) {
+  .audioControls input:first-of-type {
+    display: none;
+  }
+  .audioControls span {
+    margin-right: auto;
+  }
+}
+@container (width<190px) {
+  .audioControls span,
+  .audioControls input:last-child {
+    display: none;
+  }
+  .audioControls input:first-of-type {
+    display: block;
+  }
+}
+@container (width<115px) {
+  .audioControls {
+    display: none;
+  }
+  .waveform {
+    margin-bottom: 8%;
+  }
+}

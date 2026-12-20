@@ -1,0 +1,3733 @@
+import { tr, localized } from './i18n.ts'
+import { hasCut, materialize, exportOne } from './output.ts'
+import { discard } from './storage.ts'
+import { publish, plainText } from './clipboard.ts'
+import { captureTree, pasteTree } from './paste.ts'
+import { LightBall } from './LightBall.tsx'
+import { bake } from './bake.ts'
+import { CropView, CropEdges, cropCursor } from './CropView.tsx'
+import { fitModel } from './framing.ts'
+import { uncrop, cropped, trimEdge, edgeAt } from './crop.ts'
+import { StudioContext, useStudioPrefs } from './ModelSurface.tsx'
+import { embedded, transferURL } from './links.ts'
+import { orbit, initialPose, defaultLight, aimLight, wheelPose } from './orbit.ts'
+import { snapGroup, snapMove, snapResize, snapReshape, type Guide } from './snap.ts'
+import { version } from '../package.json'
+import { topLayers, orderedItems, layerCommand, moveLayers, type Slot, type LayerAction } from './layers.ts'
+import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
+import { TextEditor } from './TextEditor.tsx'
+import { FontChoice } from './Choice.tsx'
+import { fontName, at as runAt, measure, restyle, retext, type Format, type Span } from './rich.ts'
+import { InlineName, type Rename } from './InlineName.tsx'
+import {
+  groupPath,
+  regroup,
+  withGroup,
+  under,
+  copyTree,
+  subTree,
+  transfer,
+  shapeHandles,
+  makeShape,
+  shapes,
+} from './objects.ts'
+import { NumberField } from './NumberField.tsx'
+import {
+  useLayoutEffect,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+  type PointerEvent as PE,
+  type ReactNode,
+} from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Magnet,
+  Grid3X3,
+  FolderPlus,
+  CornerLeftUp,
+  Square,
+  Slash,
+  MoveUpRight,
+  MousePointer2,
+  Hand,
+  Type,
+  Pencil,
+  Eraser,
+  Link2,
+  Palette,
+  ImagePlus,
+  Minus,
+  Settings2,
+  Focus,
+  Plus,
+  Scan,
+  Lock,
+  LockOpen,
+} from 'lucide-react'
+import {
+  type Item,
+  type Board,
+  type Layout,
+  type Mode,
+  type Point,
+  type Rect,
+  type View,
+  type Tool,
+  screen,
+  pt,
+  rect,
+  world,
+  zoom,
+  fit,
+  fitAround,
+  arrange,
+  display,
+  bounds,
+  box,
+  intersects,
+  types,
+  sorts,
+  type Sort,
+  item,
+  resizable,
+  textScale,
+  scaleSize,
+  uid,
+  clamp,
+  validURL,
+  kindOf,
+} from './model.ts'
+import { beginStroke } from './ink.ts'
+import { extract } from './colors.ts'
+import { source, droppedFiles, win, desktop, release, load, save, visit } from './storage.ts'
+import { useImports } from './imports.ts'
+import { Channel, invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { UpdatePrompt, useAutoUpdate } from './Updates.tsx'
+import { Preferences, SaveChanges, Titlebar, useDesktop, useMenu, type Command } from './Desktop.tsx'
+import { SettingsPanel } from './SettingsPanel.tsx'
+import {
+  type Settings,
+  type Update,
+  appPrefs,
+  readApp,
+  theme,
+  gridStep,
+  gridStyle,
+  trackTheme,
+  canvasPrefs,
+  sizeOnImport,
+} from './preferences.ts'
+import { colors, useToolPrefs, paletteColors, type StrokePrefs } from './toolPrefs.ts'
+import { Playheads, prunePlayheads } from './playheads.ts'
+import { PlaybackContext } from './Playback.tsx'
+import { boxColors, skipPlaying, BoxFace, Content, Button, CloseButton, UrlForm } from './Media.tsx'
+import { layouts, alignments, Help, QuickBar, Library, type Order, type Action } from './Panels.tsx'
+import '@fontsource/caveat/latin-600.css'
+import './style.css'
+import './settings.css'
+import './canvasTools.css'
+
+trackTheme()
+const defaultGrid = localStorage.getItem('grid') === 'false' ? 'none' : 'dots'
+const initial: Board = { name: tr('Untitled project'), items: [] }
+const tools: [Tool, typeof Hand, string][] = localized(() => [
+  ['select', MousePointer2, tr('Select  V')],
+  ['pan', Hand, tr('Pan  H')],
+  ['pen', Pencil, tr('Pen  P')],
+  ['text', Type, tr('Text  T')],
+  ['erase', Eraser, tr('Erase strokes  E')],
+  ['rectangle', Square, tr('Rectangle  R')],
+  ['line', Slash, tr('Line  L')],
+  ['arrow', MoveUpRight, tr('Arrow  A')],
+])
+const basicColors = localized(() =>
+  colors.map(
+    (color, i) =>
+      [
+        [tr('White'), tr('Mint green'), tr('Amber orange'), tr('Coral red'), tr('Lake blue'), tr('Black')][i],
+        color,
+      ] as const,
+  ),
+)
+function ColorDots({
+  label,
+  choices = basicColors,
+  value,
+  pick,
+  custom,
+}: {
+  label: string
+  choices?: readonly (readonly [string, string])[]
+  value: string
+  pick: (color: string) => void
+  custom: (el: HTMLButtonElement) => void
+}) {
+  const current = value.toLowerCase()
+  return (
+    <div className="dots boxColors" role="group" aria-label={label + tr('Choose')}>
+      {choices.map(([name, c]) => (
+        <button
+          key={c}
+          title={name}
+          aria-label={(label === tr('Box color') ? 'Box' : label) + ' ' + name}
+          aria-pressed={current === c}
+          onClick={() => {
+            if (current !== c) pick(c)
+          }}
+          style={{ backgroundColor: c }}
+        />
+      ))}
+      <button
+        className="custom"
+        title={tr('Custom') + label}
+        aria-label={label === tr('Box color') ? tr('Custom Box color') : label}
+        aria-pressed={!choices.some(([, c]) => c === current)}
+        style={{ '--paint': value } as React.CSSProperties}
+        onClick={(e) => custom(e.currentTarget)}
+      />
+    </div>
+  )
+}
+type Gesture = {
+  button?: number
+  edge?: string
+  type: 'crop' | 'orbit' | 'reshape' | 'shape' | 'pan' | 'box' | 'move' | 'resize' | 'pen' | 'erase'
+  start: Point
+  v: View
+  items: Item[]
+  ids: string[]
+  add: string[]
+  pen?: ReturnType<typeof beginStroke>
+  corner?: number
+  snap?: ReturnType<typeof snapGroup>
+  moved?: boolean
+  clickIds?: string[]
+  boxLabel?: Item
+  video?: HTMLElement
+  right?: boolean
+  target?: string
+  alternate?: boolean
+}
+const pos = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h })
+const center = (r: Rect) => pt(r.x + r.w / 2, r.y + r.h / 2)
+function merge(all: Item[], updates: Item[]) {
+  const byId = new Map(updates.map((a) => [a.id, a]))
+  return all.map((a) => byId.get(a.id) || a)
+}
+function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const dialog = panel.current!
+    dialog.showModal()
+    const input = dialog.querySelector<HTMLInputElement>('input:not([type=color])')
+    if (input) {
+      input.focus()
+      input.select()
+    }
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      className="panel dialog"
+      aria-label={title}
+      ref={panel}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+    >
+      <div className="title">
+        <b>{title}</b>
+        <div className="spacer" />
+        <CloseButton title={tr('Close')} onClick={close} />
+      </div>
+      {children}
+    </dialog>
+  )
+}
+function App() {
+  const [board, B] = useState(initial),
+    [saved, mark] = useState(initial)
+  const past = useRef<Board[]>([]),
+    future = useRef<Board[]>([])
+  const [doc, setDoc] = useState(''),
+    [path, setPath] = useState('')
+  const [mode, setMode] = useState<Mode>('copy'),
+    [savedMode, markMode] = useState<Mode>('copy')
+  const clipboard = useRef<{ tree: Item[]; token: string; ready: Promise<boolean> } | null>(null)
+  const pasteTimer = useRef(0)
+  const pointer = useRef<Point | undefined>(undefined)
+  const pasteAt = () => pointer.current ?? mid
+  const [project, setProject] = useState(() => uid())
+  const [playheads, setPlayheads] = useState(() => new Playheads())
+  useEffect(prunePlayheads, [])
+  useEffect(() => {
+    const flush = () => playheads.flush()
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [playheads])
+  const [recents, setRecents] = useState<string[]>([])
+  const recentVersion = useRef(0)
+  function recentProjects(doc?: string, clear = false) {
+    if (!desktop) return
+    const version = ++recentVersion.current
+    void invoke<string[]>('recent_projects', { doc, clear })
+      .then((paths) => {
+        if (version === recentVersion.current) setRecents(paths)
+      })
+      .catch(error)
+  }
+  useEffect(() => {
+    recentProjects()
+    const refresh = () => recentProjects()
+    const sync = (event: StorageEvent) => {
+      if (event.key === 'goref-preferences') setOptions(readApp())
+      if (event.key === 'goref-object-names') setShowNames(event.newValue !== 'off')
+    }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+  const [ids, S] = useState<string[]>([]),
+    [temp, preview] = useState<Item[] | null>(null)
+  const idSet = new Set(ids)
+  const [scope, setScope] = useState<string | undefined>()
+  const returnViews = useRef(
+    new Map<string, { parent?: string; view: View; fit: boolean; w: number; h: number }>(),
+  )
+  const folder = board.items.find((i) => i.kind === 'box' && i.id === scope)
+  const [destination, highlightBox] = useState<string>()
+  const [renaming, setRename] = useState<Rename>()
+  const [showNames, setShowNames] = useState(() => localStorage.getItem('goref-object-names') !== 'off')
+  const [linkStatus, setLinkStatus] = useState<Record<string, boolean>>({})
+  useEffect(() => {
+    if (!desktop) return
+    if (savedMode !== 'reference') {
+      setLinkStatus({})
+      return
+    }
+    const ids = [...new Set(saved.items.flatMap((a) => (a.asset ? [a.asset.id] : [])))]
+    if (!ids.length) return
+    let version = 0
+    function refresh() {
+      const request = ++version
+      void invoke<Record<string, boolean>>('refresh_links', { ids })
+        .then((status) => {
+          if (request === version) setLinkStatus(status)
+        })
+        .catch(error)
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      version++
+      window.removeEventListener('focus', refresh)
+    }
+  }, [saved, savedMode])
+  const { level, contents } = useMemo(() => {
+    const level: Item[] = []
+    const contents = new Map<string, Item[]>()
+    for (const item of board.items) {
+      const { asset } = item
+      const missing = asset && linkStatus[asset.id]
+      const a =
+        asset && missing !== undefined && missing !== asset.missing
+          ? { ...item, asset: { ...asset, missing } }
+          : item
+      if (a.parent === folder?.id) level.push(a)
+      if (a.parent) {
+        if (!contents.has(a.parent)) contents.set(a.parent, [])
+        contents.get(a.parent)!.push(a)
+      }
+    }
+    return { level, contents }
+  }, [board.items, folder?.id, linkStatus])
+  const items = temp || level,
+    selected = items.filter((a) => idSet.has(a.id)),
+    one = selected[0]
+  // Box containers always sit behind artwork. Ordering tools work inside each band.
+  const layers = useMemo(() => topLayers(items).reverse(), [items])
+  const [options, setOptions] = useState(readApp)
+  const playback = useMemo(
+    () => ({ playheads, loopVideo: options.loopVideo, gifHover: options.gifHover }),
+    [playheads, options.loopVideo, options.gifHover],
+  )
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight - (options.autoHideTitlebar ? 0 : 28) })
+  const sizeRef = useRef(size),
+    isFit = useRef(true),
+    layoutRef = useRef(board.items)
+  const [view, V] = useState<View>(() => fit(initial.items, size.w, size.h, 1.28))
+  const [menu, M] = useState(''),
+    [modal, D] = useState('')
+  const menus = useMenu()
+  const { editLocked } = options
+  function toggleEditLock() {
+    dismiss()
+    if (!editLocked) {
+      importer.cancel()
+      if (gesture.current) end(true)
+      if (draft) finishText()
+      if (tool !== 'pan') T('select')
+      setRename(undefined)
+    }
+    updatePrefs({ editLocked: !editLocked })
+  }
+  const [defaults, remember] = useToolPrefs(
+    document.documentElement.dataset.theme === 'light' ? colors[4] : colors[1],
+  )
+  const getCanvas = (b: Board) => canvasPrefs(b.canvas ?? { grid: defaultGrid, ...defaults.layout })
+  const [canvas, setCanvas] = useState(() => getCanvas(initial))
+  const studioPrefs = useStudioPrefs(canvas)
+  const previewPrefs = useMemo(
+    () => ({ ...studioPrefs, previewWidth: options.previewWidth }),
+    [studioPrefs, options.previewWidth],
+  )
+  const [savedCanvas, markCanvas] = useState(canvas)
+  const { grid } = canvas
+  const videoClick = useRef<{ el: HTMLElement; timer: number } | null>(null)
+  const cancelClick = () => {
+    if (videoClick.current) clearTimeout(videoClick.current.timer)
+    videoClick.current = null
+  }
+  useEffect(() => cancelClick, [])
+  const pendingClick = (el: HTMLElement) => {
+    if (videoClick.current?.el === el) {
+      cancelClick()
+      return
+    }
+    cancelClick()
+    videoClick.current = {
+      el,
+      timer: window.setTimeout(() => {
+        videoClick.current = null
+        if (el.isConnected) el.querySelector<HTMLButtonElement>('.play:not(.exitPlayer)')?.click()
+      }, 250),
+    }
+  }
+  const [span, setSpan] = useState<Span>({ start: 0, end: 0 })
+  const [revision, redraw] = useState(0)
+  const lastBoxName = useRef({ id: '', at: 0 })
+  const multiClick = useRef<{ id: string; ids: string[]; time: number } | null>(null)
+  const [notices, setNotices] = useState('')
+  const [busy, setBusy] = useState(''),
+    [toast, toastText] = useState(''),
+    timer = useRef<number>(0)
+  const order: Order = { ...defaults.order, cols: canvas.cols, gap: canvas.gap }
+  function setOrder({ sort, reverse, cols, gap }: Order) {
+    if (sort !== order.sort || reverse !== order.reverse) remember({ order: { sort, reverse } })
+    if (cols !== canvas.cols || gap !== canvas.gap) updatePrefs({ cols, gap })
+  }
+  const [tool, T] = useState<Tool>('select'),
+    [space, setSpace] = useState(false)
+  const [drawer, library] = useState(false),
+    [hidden, hide] = useState(false)
+  const [guides, setGuides] = useState<Guide[]>([])
+  const [alt, setAlt] = useState(false)
+  const [wheelModel, setWheelModel] = useState<Item>()
+  const wheelTimer = useRef(0)
+  useEffect(() => () => clearTimeout(wheelTimer.current), [])
+  const [active, drag] = useState(false),
+    [marquee, outline] = useState<Rect | null>(null)
+  const { weight: font, family, color: textColor } = defaults.text
+  const drawingTool = tool === 'line' || tool === 'rectangle' || tool === 'arrow' ? tool : 'pen'
+  const { color, weight, pattern } = defaults[drawingTool]
+  const [previewColor, previewPaint] = useState<string>()
+  const [picker, setPicker] = useState<ColorSession>()
+  const [draft, edit] = useState<Item | null>(null)
+  const [url, setURL] = useState(''),
+    [awaiting, confirm] = useState<(() => void) | null>(null)
+  const area = useRef<HTMLDivElement>(null),
+    upload = useRef<HTMLInputElement>(null),
+    file = useRef<HTMLInputElement>(null),
+    replace = useRef('')
+  const gesture = useRef<Gesture | null>(null)
+  const dirty =
+    JSON.stringify(canvas) !== JSON.stringify(savedCanvas) ||
+    mode !== savedMode ||
+    board !== saved ||
+    !!draft?.text?.trim()
+  const aw = size.w,
+    ah = size.h,
+    mid = pt(aw / 2, ah / 2)
+  layoutRef.current = level
+  const frame = draft ? display(draft, view) : bounds(selected.map((a) => display(a, view)))
+  const canCrop = (a: Item) =>
+    !['box', 'audio', 'link'].includes(a.kind) && !(a.kind === 'video' && embedded(source(a)))
+  const hasTag = (a: Item) => showNames && !['text', 'shape', 'box'].includes(a.kind)
+  const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
+  const quickAt = pt(
+    frame.x + frame.w / 2,
+    frame.y >= (aboveTags ? 76 : 52)
+      ? frame.y - (aboveTags ? 69 : 46)
+      : frame.y + frame.h + 8 <= ah - 44
+        ? frame.y + frame.h + 8
+        : 6,
+  )
+  const title = path.split(/[\\/]/).pop() || (board === initial ? tr('Untitled project') : board.name)
+  useAutoUpdate(options.autoUpdate)
+  const prefs: Settings = { ...options, ...canvas, mode, project, name: title, count: board.items.length }
+  function updatePrefs(p: Update) {
+    const next = appPrefs({ ...options, ...p })
+    if (JSON.stringify(options) !== JSON.stringify(next)) {
+      setOptions(next)
+      theme(next)
+      localStorage.setItem('goref-preferences', JSON.stringify(next))
+    }
+    if (editLocked) return
+    if (p.mode) setMode(p.mode)
+    if (
+      p.bakeWidth !== undefined ||
+      p.modelBackground !== undefined ||
+      p.ambientColor !== undefined ||
+      p.keyColor !== undefined ||
+      p.ambient !== undefined ||
+      p.shadows !== undefined ||
+      p.keyStrength !== undefined ||
+      p.grid !== undefined ||
+      p.pitch !== undefined ||
+      p.contrast !== undefined ||
+      p.gap !== undefined ||
+      p.cols !== undefined
+    ) {
+      const c = canvasPrefs({ ...canvas, ...p })
+      setCanvas(c)
+      if (p.cols !== undefined || p.gap !== undefined) remember({ layout: { gap: c.gap, cols: c.cols } })
+    }
+  }
+  useDesktop(
+    prefs,
+    updatePrefs,
+    (f, recent) => void openProject(f, recent),
+    dirty,
+    () => {
+      if (busy || modal || gesture.current) return
+      if (picker) {
+        picker.close()
+        requestAnimationFrame(() => state.current.save())
+        return
+      }
+      if (draft) {
+        finishText()
+        requestAnimationFrame(() => state.current.save())
+      } else void write()
+    },
+  )
+  function notify(s: string) {
+    toastText(s)
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => toastText(''), 3000)
+  }
+  function error(e: unknown) {
+    notify(String(e instanceof Error ? e.message : e).slice(0, 180))
+  }
+  function dismiss() {
+    M('')
+    menus.clear()
+  }
+  function toggle(k: string) {
+    menus.clear()
+    M(menu === k ? '' : k)
+  }
+  function modalOpen(k: string) {
+    dismiss()
+    D(k)
+  }
+  function chooseTool(t: Tool) {
+    if (editLocked && t !== 'select' && t !== 'pan') return
+    dismiss()
+    T(t)
+    if (t !== 'select') S([])
+  }
+  const adjustment = useRef<{ key: string; at: number; next: Board } | null>(null)
+  function commit(next: Board, key?: string) {
+    if (editLocked) return
+    const prev = adjustment.current,
+      now = performance.now()
+    if (!key || prev?.key !== key || prev.next !== board || board === saved || now - prev.at > 500) {
+      past.current = [...past.current.slice(-59), board]
+    }
+    adjustment.current = key ? { key, at: now, next } : null
+    future.current = []
+    B(next)
+  }
+  function change(list: Item[], key?: string) {
+    const peers = board.items.filter((a) => a.parent !== folder?.id)
+    commit(
+      {
+        ...board,
+        items: [...peers, ...list.map((a) => (a.parent === folder?.id ? a : { ...a, parent: folder?.id }))],
+      },
+      key,
+    )
+  }
+  function patch(changes: Partial<Item>) {
+    change(items.map((a) => (ids.includes(a.id) ? { ...a, ...changes } : a)))
+  }
+  function history(redo = false) {
+    if (editLocked) return
+    adjustment.current = null
+    const from = redo ? future : past,
+      to = redo ? past : future
+    const next = from.current.pop()
+    if (next) {
+      to.current.push(board)
+      B(next)
+      if (folder && !next.items.some((i) => i.id === folder.id)) {
+        setScope(undefined)
+        V(
+          fitCanvas(
+            next.items.filter((i) => !i.parent),
+            aw,
+            ah,
+            1.28,
+          ),
+        )
+      }
+      S([])
+      dismiss()
+    }
+  }
+  function fitCanvas(list: Item[], w: number, h: number, limit: number) {
+    const host = area.current
+    const panel = host?.parentElement?.querySelector('.library')
+    if (!host || !panel) return fit(list, w, h, limit)
+    const origin = host.getBoundingClientRect(),
+      r = panel.getBoundingClientRect()
+    return fitAround(list, w, h, limit, rect(r.left - origin.left, r.top - origin.top, r.width, r.height))
+  }
+  function focus(list = items, limit = 16) {
+    isFit.current = list === items
+    V(fitCanvas(list, aw, ah, limit))
+    dismiss()
+  }
+  function pick(ids: string[], go = false) {
+    S(ids)
+    chooseTool('select')
+    if (go)
+      focus(
+        items.filter((a) => ids.includes(a.id)),
+        1.8,
+      )
+  }
+  function locate(ids: string[], fitSelection = false) {
+    pick(ids)
+    if (!fitSelection && !options.locateOnClick) return
+    const included = new Set(ids)
+    const objects = items.filter((a) => included.has(a.id))
+    if (!objects.length) return
+    if (fitSelection) return focus(objects)
+    // Single click centers the selection without changing the current scale.
+    const target = fitCanvas(objects, aw, ah, 16)
+    const p = center(bounds(objects))
+    const c = screen(p, target)
+    isFit.current = false
+    V({ x: c.x - p.x * view.z, y: c.y - p.y * view.z, z: view.z })
+  }
+  function zoomBy(factor: number, anchor = mid) {
+    isFit.current = false
+    V((v) => zoom(v, anchor, factor))
+    dismiss()
+  }
+  function arrangeNow(l: Layout, list = selected) {
+    if (editLocked) return
+    const movable = list === selected ? orderedItems(list, order.sort, order.reverse) : list
+    const next = arrange(movable, l, order.gap, order.cols)
+    if (next.length === 0) return notify(tr('Unlock this item first'))
+    change(merge(items, next))
+    S(list.map((a) => a.id))
+    dismiss()
+    const b = bounds(next.map((a) => display(a, view)))
+    if (b.x < 0 || b.y < 0 || b.x + b.w > aw || b.y + b.h > ah) focus(next, view.z)
+  }
+  function newProjectWindow() {
+    if (!desktop) return
+    void invoke('new_project_window').catch(() => notify(tr('Could not open a new window')))
+  }
+  function newBoard(next: Board, doc = '', path = '', mode: Mode = 'copy') {
+    cancelClick()
+    const c = getCanvas(next)
+    setCanvas(c)
+    markCanvas(c)
+    setRename(undefined)
+    returnViews.current.clear()
+    setScope(undefined)
+    importer.cancel()
+    release([...next.items, ...(clipboard.current?.tree ?? [])])
+    past.current = []
+    future.current = []
+    B(next)
+    mark(next)
+    setDoc(doc)
+    setPath(path)
+    setMode(mode)
+    markMode(mode)
+    setProject(uid())
+    setPlayheads(new Playheads(path))
+    S([])
+    T('select')
+    dismiss()
+    D('')
+    library(false)
+    hide(false)
+    edit(null)
+    isFit.current = true
+    V(
+      fit(
+        next.items.filter((a) => !a.parent),
+        size.w,
+        ah,
+        1.28,
+      ),
+    )
+  }
+  useEffect(() => {
+    if (!desktop || modal !== 'confirm') return
+    void invoke<string>('ask_changes', {
+      name: title,
+      light: document.documentElement.dataset.theme === 'light',
+    })
+      .then(async (answer) => {
+        D('')
+        confirm(null)
+        if (answer === 'discard' || (answer === 'save' && (await write()))) awaiting?.()
+      })
+      .catch((e) => {
+        D('')
+        confirm(null)
+        error(e)
+      })
+  }, [modal])
+  function guard(fn: () => void) {
+    if (modal === 'confirm' || busy) return
+    picker?.close()
+    if (draft) finishText()
+    dismiss()
+    if (!dirty) return fn()
+    confirm(() => fn)
+    D('confirm')
+  }
+  const [savePercent, setSavePercent] = useState<number>()
+  async function installRelease(version: string) {
+    setBusy(tr('Downloading update…'))
+    const progress = new Channel<number>()
+    progress.onmessage = setSavePercent
+    try {
+      await invoke('install_update', { version, progress })
+    } catch (e) {
+      notify(
+        e === 'other-windows'
+          ? tr('Close the other GoRef windows before updating.')
+          : e === 'signature'
+            ? tr('Signature verification failed. Installation stopped.')
+            : tr('Could not install automatically. Download the update from GitHub.'),
+      )
+    } finally {
+      setBusy('')
+      setSavePercent(undefined)
+    }
+  }
+  async function write(as = false, storage = mode, share = false) {
+    if (busy) return false
+    dismiss()
+    setBusy(share ? tr('Exporting share file') : tr('Saving project'))
+    let active = true
+    let prepared: Awaited<ReturnType<typeof materialize>> | undefined
+    try {
+      if (share && board.items.some(hasCut)) prepared = await materialize(board.items, canvas)
+      const result = await save(
+        { ...board, items: prepared?.items ?? board.items, canvas },
+        storage,
+        as ? '' : doc,
+        share,
+        (percent) => {
+          if (active) setSavePercent(percent)
+        },
+        { ...board, canvas },
+      )
+      if (!result) return false
+      if (share) {
+        notify(tr('Share file exported'))
+        return true
+      }
+      mark(board)
+      markCanvas(canvas)
+      playheads.savedAs(result.path, board.items)
+      setPath(result.path)
+      setDoc(result.doc)
+      recentProjects(result.doc)
+      setMode(storage)
+      markMode(storage)
+      D('')
+      if (!importer.active.current)
+        release([
+          ...(clipboard.current?.tree ?? []),
+          ...board.items,
+          ...past.current.flatMap((b) => b.items),
+          ...future.current.flatMap((b) => b.items),
+        ])
+      return true
+    } catch (e) {
+      error(e)
+      return false
+    } finally {
+      active = false
+      if (prepared) void discard(prepared.generated)
+      setSavePercent(undefined)
+      setBusy('')
+    }
+  }
+  async function openProject(f?: File | string, recent = false) {
+    if (!desktop && !f) {
+      file.current?.click()
+      return
+    }
+    setBusy(tr('Opening project'))
+    try {
+      const data = await load(f, recent)
+      if (data) {
+        newBoard(data.board, data.doc, data.path, data.mode)
+        recentProjects(data.doc)
+        const n = data.board.items.filter((a) => a.asset?.missing).length
+        if (n) notify(n + tr(' missing assets can be relinked in place'))
+      }
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  function add(list: Item[], where?: Point, at = world(where || mid, view)) {
+    if (editLocked || !list.length) return
+    const arranged = list.length > 1 ? arrange(list, 'grid', canvas.gap, canvas.cols) : list
+    const b = center(bounds(arranged))
+    const placed = arranged.map((a) => ({ ...a, x: a.x + at.x - b.x, y: a.y + at.y - b.y }))
+    change([...items, ...placed])
+    pick(placed.map((a) => a.id))
+    const region = bounds(placed.map((a) => display(a, view)))
+    if (region.w > aw * 0.9 || region.h > ah * 0.9) focus(placed, view.z)
+  }
+  const importer = useImports(
+    (list, { relink, at, bake, editURL }) => {
+      if (editLocked) return false
+      if (bake) {
+        const a = items.find((i) => i.id === bake.id)
+        if (!a) return false
+        const gap = Math.max(12 / view.z, canvas.gap)
+        const positions = [
+          pt(a.x + a.w + gap, a.y),
+          pt(a.x - a.w - gap, a.y),
+          pt(a.x, a.y + a.h + gap),
+          pt(a.x, a.y - a.h - gap),
+        ]
+        const space =
+          positions.find((p) => !items.some((b) => intersects({ ...p, w: a.w, h: a.h }, b))) ??
+          pt(items.reduce((end, i) => Math.max(end, i.x + i.w), a.x + a.w) + gap, a.y)
+        const still = { ...list[0], ...space, w: a.w, h: a.h }
+        change([...items, still])
+        pick([still.id])
+        const bounds = display(still, view)
+        if (bounds.x + bounds.w > aw || bounds.y + bounds.h > ah - 45 || bounds.x < 56 || bounds.y < 30)
+          focus([a, still], view.z)
+        return true
+      }
+      if (editURL) {
+        const old = items.find((a) => a.id === editURL)
+        if (!old) return false
+        const next = list[0]
+        const replaced: Item = {
+          ...old,
+          src: next.src,
+          asset: next.asset,
+          pinUrl: next.pinUrl,
+          playbackSrc: next.playbackSrc,
+          kind: next.kind,
+          audioOnly: next.audioOnly,
+          trim: undefined,
+          naturalW: next.naturalW,
+          naturalH: next.naturalH,
+          duration: next.duration,
+          crop: undefined,
+          h: (old.w * next.h) / next.w,
+        }
+        change(items.map((a) => (a === old ? replaced : a)))
+        return true
+      }
+      if (relink) {
+        const a = items.find((a) => a.id === relink)
+        if (!a) return false
+        if (list[0].kind !== a.kind) {
+          notify(tr('Choose an asset of the same type'))
+          return false
+        }
+        const { asset, naturalW, naturalH, duration } = list[0]
+        commit({
+          ...board,
+          items: board.items.map((b) =>
+            (a.asset ? b.asset?.id === a.asset.id : b.src === a.src && b.kind === a.kind)
+              ? {
+                  ...b,
+                  src: undefined,
+                  asset,
+                  naturalW,
+                  naturalH,
+                  duration,
+                  trim: b.trim && duration && duration < b.trim.end ? undefined : b.trim,
+                }
+              : b,
+          ),
+        })
+        notify(tr('Relinked'))
+      } else
+        add(
+          list.map((a) => sizeOnImport(a, options)),
+          undefined,
+          at,
+        )
+      return true
+    },
+    () => !!(busy || modal || picker || draft || gesture.current || renaming),
+    error,
+    previewPrefs,
+  )
+  function importFiles(data?: string[] | File[], where?: Point, relink = '') {
+    dismiss()
+    if (editLocked) return
+    replace.current = relink
+    if (!data && !desktop) {
+      upload.current?.click()
+      return
+    }
+    replace.current = ''
+    return importer.run({ data, at: world(where ?? mid, view), relink })
+  }
+  function bakeStill(a: Item) {
+    if (
+      editLocked ||
+      a.asset?.missing ||
+      a.audioOnly ||
+      embedded(source(a)) ||
+      !['video', 'model'].includes(a.kind)
+    )
+      return
+    const video =
+      area.current?.querySelector<HTMLVideoElement>('.node[data-item="' + CSS.escape(a.id) + '"] video') ??
+      null
+    void importer.run({
+      at: center(a),
+      bake: { id: a.id, render: (signal) => bake(a, video, signal, canvas) },
+    })
+  }
+  const urlAt = useRef<Point | undefined>(undefined)
+  function link(initial = '', p?: Point) {
+    if (editLocked) return
+    urlAt.current = p
+    setURL(initial)
+    modalOpen('url')
+  }
+  async function addURL(
+    src: string,
+    k: string,
+    name: string,
+    at?: Point,
+    editURL?: string,
+    pinPreview?: string,
+  ) {
+    if (editLocked) return
+    const u = new URL(src),
+      kind = k === 'auto' ? kindOf(src) : k === 'image' ? 'image' : k === 'video' ? 'video' : 'link'
+    const a = item(
+      kind,
+      name || u.hostname,
+      rect(0, 0, kind === 'link' ? 306 : 400, kind === 'link' ? 82 : 225),
+      { src },
+    )
+    D('')
+    urlAt.current = undefined
+    await importer.run({ link: a, auto: k === 'auto', editURL, pinPreview, at: world(at ?? mid, view) })
+  }
+  function dropText(raw: string, p: Point) {
+    if (editLocked || !raw.trim()) return
+    const text = raw.replace(/\r\n?/g, '\n')
+    const entry = measure(
+      item(
+        'text',
+        text
+          .split('\n')
+          .find((line) => line.trim())
+          ?.slice(0, 60) ?? tr('Text'),
+        rect(0, 0, 1, 1),
+        {
+          text,
+          color: textColor,
+          family,
+          weight: font,
+          script: family === 'Caveat',
+        },
+      ),
+    )
+    add([entry], p)
+  }
+  function beginText(p: Point, a?: Item, content = '') {
+    if (editLocked) return
+    const b =
+      (a ? uncrop(a) : undefined) ||
+      item('text', tr('Text'), rect(p.x, p.y, 200, 36), {
+        color: textColor,
+        weight: font,
+        family,
+        script: family === 'Caveat',
+      })
+    S([])
+    T('text')
+    const text = b.text || content
+    setSpan({ start: text.length, end: text.length })
+    edit({ ...b, text })
+    dismiss()
+  }
+  function finishText() {
+    if (!draft) return
+    edit(null)
+    T('select')
+    const text = draft.text?.trimEnd() ?? ''
+    if (!text.trim()) return
+    const prior = items.find((a) => a.id === draft.id)
+    const named = prior && prior.name !== prior.text?.split('\n')[0].slice(0, 60)
+    const a = cropped(
+      measure({
+        ...retext(draft, text),
+        name: named ? prior.name : text.split('\n')[0].slice(0, 60),
+      }),
+      prior?.crop,
+    )
+    change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a])
+    S([a.id])
+  }
+  const targetText = draft ?? (tool === 'select' && selected.length === 1 && one.kind === 'text' ? one : null)
+  const toolsStyle = Object.hasOwn(shapes, tool) || tool === 'pen'
+  const textStyle = targetText
+    ? runAt(targetText, draft ? span.start : 0)
+    : tool === 'text'
+      ? { family, color: previewColor ?? textColor, weight: font }
+      : undefined
+  function defaultsText(p: Format) {
+    remember({ text: { weight: p.weight ?? font, color: p.color ?? textColor, family: p.family ?? family } })
+  }
+  function formatText(p: Format, saveDefault = true) {
+    if (saveDefault) defaultsText(p)
+    if (!targetText) return
+    const next = measure(restyle(targetText, p, draft ? span : undefined))
+    if (draft) {
+      edit(next)
+      redraw((n) => n + 1)
+    } else change(merge(items, [next]), targetText.id + Object.keys(p)[0])
+  }
+  const palette = selected.length === 1 && one.kind === 'palette' ? one.palette : undefined
+  function resizePalette(n: number) {
+    if (!palette || !one) return
+    n = clamp(n, 1, 64)
+    if (n === palette.length) return
+    remember({ palette: { ...defaults.palette, count: n } })
+    const all = [...palette, ...(one.spareColors ?? [])]
+    while (all.length < n) all.push(colors[all.length % colors.length])
+    change(
+      merge(items, [{ ...one, palette: all.slice(0, n), spareColors: all.slice(n) }]),
+      one.id + '-colors',
+    )
+  }
+  // Preview against the immutable board from when the picker opened. A drag
+  // is one history entry, regardless of how many intermediate colors it hit.
+  function chooseColor(
+    el: HTMLElement,
+    initial: string,
+    apply: (value: string) => Item | void,
+    accept: (value: string) => void,
+  ) {
+    if (editLocked) return
+    const anchor = el
+    let next: Board | undefined
+    let current = initial
+    let closed = false
+    const unchanged = () => current.toLowerCase() === initial.toLowerCase()
+    setPicker({
+      anchor,
+      initial,
+      preview(value) {
+        if (closed) return
+        current = value
+        const result = apply(value)
+        if (result) {
+          next = unchanged() ? board : { ...board, items: merge(board.items, [result]) }
+          B(next)
+        }
+      },
+      close(cancel = false) {
+        if (closed) return
+        closed = true
+        setPicker(undefined)
+        previewPaint(undefined)
+        if (cancel || unchanged()) {
+          if (next) B(board)
+          if (draft) edit(draft)
+        } else {
+          accept(current)
+          if (next) commit(next)
+        }
+        if (draft) {
+          setSpan(span)
+          redraw((n) => n + 1)
+        }
+      },
+    })
+  }
+  const stroke = !draft && selected.length === 1 && ['ink', 'shape'].includes(one.kind) ? one : undefined
+  const strokeTool = stroke?.kind === 'ink' ? 'pen' : (stroke?.shape ?? drawingTool)
+  const strokeColor = stroke?.color ?? previewColor ?? color
+  const strokeWidth = stroke?.weight ?? weight
+  const strokePattern = stroke ? (stroke.pattern ?? 'solid') : pattern
+  function rememberStroke(p: Partial<StrokePrefs>) {
+    remember({ [strokeTool]: { ...defaults[strokeTool], ...p } })
+  }
+  function formatStroke(p: Partial<StrokePrefs>) {
+    rememberStroke(p)
+    if (stroke) {
+      if (p.weight !== undefined && stroke.weight === p.weight) return
+      change(merge(items, [{ ...stroke, ...p }]), p.weight !== undefined ? stroke.id + '-weight' : undefined)
+    }
+  }
+  function resizeStroke(weight: number) {
+    formatStroke({ weight })
+  }
+  const selectedBox = selected.length === 1 && one.kind === 'box' ? one : undefined
+  const format = textStyle ? (
+    <>
+      <ColorDots
+        label={tr('Text color')}
+        value={textStyle.color}
+        pick={(c) => formatText({ color: c })}
+        custom={(el) =>
+          chooseColor(
+            el,
+            textStyle.color,
+            (c) => {
+              if (!targetText) return previewPaint(c)
+              if (draft) return formatText({ color: c }, false)
+              return measure(restyle(targetText, { color: c }))
+            },
+            (color) => defaultsText({ color }),
+          )
+        }
+      />
+      <NumberField
+        name={tr('Text size')}
+        lo={1}
+        hi={256}
+        value={textStyle.weight}
+        unit="px"
+        change={(weight) => formatText({ weight })}
+      />
+      <FontChoice
+        value={fontName(textStyle)}
+        onChange={(family) => formatText({ family, script: family === 'Caveat' })}
+      />
+    </>
+  ) : stroke || toolsStyle ? (
+    <>
+      <ColorDots
+        label={tr('Line color')}
+        value={strokeColor}
+        pick={(color) => formatStroke({ color })}
+        custom={(el) =>
+          chooseColor(
+            el,
+            strokeColor,
+            (c) => (stroke ? { ...stroke, color: c } : previewPaint(c)),
+            (color) => rememberStroke({ color }),
+          )
+        }
+      />
+      <NumberField
+        name={tr('Line width')}
+        lo={1}
+        hi={80}
+        value={strokeWidth}
+        unit="px"
+        change={resizeStroke}
+      />
+      <i />
+      <div className="lineStyles" role="group" aria-label={tr('Line style')}>
+        {(['solid', 'dashed', 'dotted'] as const).map((p, i) => {
+          const label = [tr('Solid'), tr('Dashed'), tr('Dotted')][i]
+          return (
+            <button
+              key={p}
+              title={label}
+              aria-label={label}
+              aria-pressed={p === strokePattern}
+              onClick={() => {
+                if (p !== strokePattern) formatStroke({ pattern: p })
+              }}
+            >
+              <svg viewBox="0 0 22 10">
+                <path
+                  d="M2 5H20"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeDasharray={['', '4 3', '0 4.5'][i]}
+                />
+              </svg>
+            </button>
+          )
+        })}
+      </div>
+    </>
+  ) : selectedBox ? (
+    <ColorDots
+      label={tr('Box color')}
+      value={selectedBox.color ?? boxColors[0][1]}
+      choices={boxColors}
+      pick={(c) => {
+        remember({ box: c })
+        patch({ color: c })
+      }}
+      custom={(el) =>
+        chooseColor(
+          el,
+          selectedBox.color ?? boxColors[0][1],
+          (c) => ({ ...selectedBox, color: c }),
+          (box) => remember({ box }),
+        )
+      }
+    />
+  ) : palette ? (
+    <NumberField
+      icon={Palette}
+      name={tr('Number of colors')}
+      lo={1}
+      hi={64}
+      value={palette.length}
+      change={resizePalette}
+    />
+  ) : undefined
+  const formatWheel = textStyle
+    ? (step: number) => formatText({ weight: clamp(textStyle.weight + step, 1, 256) })
+    : stroke || toolsStyle
+      ? (step: number) => resizeStroke(clamp(strokeWidth + step, 1, 80))
+      : palette
+        ? (step: number) => resizePalette(palette.length + step)
+        : undefined
+  function inspect(id: string) {
+    const a = items.find((a) => a.id === id)
+    if (!a) return
+    pick([id])
+    if (a.kind === 'box') enterBox(a.id)
+    else if (editLocked && a.kind !== 'link') focus([a])
+    else if (a.kind === 'text') beginText(a, a)
+    else if (a.kind === 'link') visit(a.src)
+    else if (a.kind === 'image' || a.kind === 'video' || a.kind === 'audio' || a.kind === 'model') {
+      if (a.asset?.missing) void importFiles(undefined, undefined, a.id)
+      else focus([a])
+    } else if (a.kind === 'ink' || a.kind === 'shape') {
+      M('stroke')
+    } else focus([a])
+  }
+  const extracting = useRef(false)
+  const [sampling, setSampling] = useState(false)
+  const sampleTarget = useRef({
+    board,
+    folder,
+    busy,
+    modal,
+    editLocked,
+    draft,
+    picker,
+    items,
+    view,
+    change,
+    pick,
+    focus,
+    ah,
+  })
+  sampleTarget.current = {
+    board,
+    folder,
+    busy,
+    modal,
+    editLocked,
+    draft,
+    picker,
+    items,
+    view,
+    change,
+    pick,
+    focus,
+    ah,
+  }
+  async function sampleColors(a: Item) {
+    const src = source(a)
+    if (!src || extracting.current) return
+    extracting.current = true
+    const hint = window.setTimeout(() => setSampling(true), 450)
+    let timer = 0
+    try {
+      const palette = await Promise.race([
+        extract(src),
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(Error('timeout')), 8000)
+        }),
+      ])
+      const current = sampleTarget.current
+      if (
+        current.folder !== folder ||
+        current.board !== board ||
+        current.busy ||
+        current.modal ||
+        current.editLocked ||
+        current.draft ||
+        current.picker ||
+        gesture.current
+      )
+        return
+      const bar = item(
+        'palette',
+        a.name + tr(' Palette'),
+        rect(a.x, a.y + a.h + 12 / view.z, a.w, clamp(a.w * 0.12, 24 / view.z, 60 / view.z)),
+        { palette },
+      )
+      current.change([...current.items, bar])
+      current.pick([bar.id])
+      const at = display(bar, current.view)
+      if (at.x < 56 || at.x + at.w > sizeRef.current.w - 8 || at.y < 30 || at.y + at.h > current.ah - 52)
+        current.focus([a, bar], current.view.z)
+    } catch {
+      notify(tr('Could not read colors. Check the image or use a local file.'))
+    } finally {
+      clearTimeout(timer)
+      clearTimeout(hint)
+      extracting.current = false
+      setSampling(false)
+    }
+  }
+  function enterBox(parent?: string, next = board.items, select: string[] = []) {
+    importer.cancel()
+    cancelClick()
+    const leaving = folder && parent === folder.parent
+    const prior = leaving ? returnViews.current.get(folder.id) : undefined
+    if (leaving) returnViews.current.delete(folder.id)
+    else if (parent)
+      returnViews.current.set(parent, { parent: folder?.id, view, fit: isFit.current, w: aw, h: ah })
+    setScope(parent)
+    dismiss()
+    S(select)
+    T('select')
+    if (prior && prior.parent === parent) {
+      isFit.current = prior.fit
+      V({ ...prior.view, x: prior.view.x + (aw - prior.w) / 2, y: prior.view.y + (ah - prior.h) / 2 })
+      return
+    }
+    isFit.current = true
+    V(
+      fitCanvas(
+        next.filter((i) => i.parent === parent),
+        aw,
+        ah,
+        1.28,
+      ),
+    )
+  }
+  const boxPreview = useRef<HTMLDivElement>(null)
+  const packBox = useRef(false)
+  function requestBox(pack = false) {
+    if (editLocked) return
+    packBox.current = pack
+    dismiss()
+    cancelClick()
+    if (!pack) S([])
+    T('box')
+  }
+  function nextBoxName() {
+    let i = 1
+    while (items.some((a) => a.name === 'Box ' + i)) i++
+    return 'Box ' + i
+  }
+  function placeBox(p: Point) {
+    if (editLocked) return
+    const pack = packBox.current
+    const name = nextBoxName()
+    const at = world(p, view)
+    const box = item('box', name, rect(at.x - 100, at.y - 66, 200, 132), {
+      parent: folder?.id,
+      color: defaults.box,
+    })
+    const next = [...board.items, box]
+    commit({ ...board, items: pack ? transfer(next, idSet, box.id) : next })
+    pick([box.id])
+    setRename({ where: 'canvas', id: box.id, name })
+    const r = display(box, view)
+    if (r.x < 0 || r.y < 0 || r.x + r.w > aw || r.y + r.h > ah || view.z < 0.28 || view.z > 3)
+      focus([box], 1.28)
+  }
+  function moveInto(dest?: string) {
+    const next = transfer(board.items, idSet, dest)
+    if (next === board.items) return
+    commit({ ...board, items: next })
+    if (folder && dest === folder.parent)
+      enterBox(
+        dest,
+        next,
+        selected.filter((i) => !i.locked).map((i) => i.id),
+      )
+    else pick(dest ? [dest] : [])
+  }
+  function startRename(a: Item) {
+    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-row]')).find(
+      (r) => r.dataset.row === a.id,
+    )
+    if (row) row.scrollIntoView({ block: 'nearest' })
+    else if (!intersects(display(a, view), rect(0, 25, aw, ah - 25))) focus([a], 1.28)
+    setRename({ where: row ? 'list' : 'canvas', id: a.id, name: a.name })
+  }
+  function finishName(name?: string) {
+    setRename(undefined)
+    if (!renaming || !name) return
+    const { where, id } = renaming
+    if (where === 'project') {
+      commit({ ...board, name })
+      return
+    }
+    if (where === 'group') {
+      const old = JSON.parse(id) as string[]
+      const next = [...old.slice(0, -1), name]
+      if (paths.has(JSON.stringify(next)))
+        return notify(tr('A group with this name already exists at this level'))
+      change(
+        items.map((a) => {
+          const p = groupPath(a)
+          return under(p, old) ? withGroup(a, [...next, ...p.slice(old.length)]) : a
+        }),
+      )
+    } else change(items.map((a) => (a.id === id ? { ...a, name } : a)))
+  }
+  function reorder(members: string[], slot: Slot, from?: string[]) {
+    if (editLocked) return
+    const next = moveLayers(items, members, slot, from)
+    if (next === items) return
+    change(next)
+    if (order.sort !== 'order') setOrder({ ...order, sort: 'order', reverse: false })
+    pick(members)
+  }
+  function joinGroup(members: string[], to: string[], from?: string[]) {
+    const next = regroup(items, members, to, from)
+    if (next === items) return
+    change(next)
+    pick(members)
+  }
+  const paths = useMemo(() => {
+    const paths = new Map<string, string[]>()
+    for (const a of level) {
+      const path = groupPath(a)
+      for (let n = 1; n <= path.length; n++) {
+        const prefix = path.slice(0, n)
+        paths.set(JSON.stringify(prefix), prefix)
+      }
+    }
+    return paths
+  }, [level])
+  function freshGroup(members: string[], nest: boolean) {
+    let i = 1
+    while (paths.has(JSON.stringify([tr('Group ') + i]))) i++
+    const name = tr('Group ') + i
+    const next = items.map((a) =>
+      members.includes(a.id) ? withGroup(a, [name, ...(nest ? groupPath(a) : [])]) : a,
+    )
+    if (next.some((a) => groupPath(a).length > 96)) return
+    change(next)
+    pick(members)
+  }
+  function groupChoices(members: string[], from?: string[]): Command[] {
+    const choices: Command[] = [
+      [tr('Create new group'), () => freshGroup(members, !!from), '', false, 'group'],
+    ]
+    const existing: Command[] = Array.from(paths.values())
+      .filter((p) => !from || !under(p, from))
+      .map((path) => [
+        path.join(' / ').replaceAll('\t', ' '),
+        () => joinGroup(members, path, from),
+        '',
+        false,
+        'folder',
+      ])
+    if (existing.length) choices.push(null, ...existing)
+    return choices
+  }
+  function shiftLayers(set: Set<string>, action: LayerAction) {
+    const next = layerCommand(items, set, action)
+    if (next === items || editLocked) return
+    change(next)
+    if (order.sort !== 'order') setOrder({ ...order, sort: 'order', reverse: false })
+  }
+  function layerMenu(set: Set<string>): Command {
+    const canUp = layerCommand(items, set, 'raise') !== items
+    const canDown = layerCommand(items, set, 'lower') !== items
+    return [
+      tr('Layer order'),
+      [
+        [tr('Bring to front'), () => shiftLayers(set, 'front'), '', !canUp, 'front'],
+        [tr('Bring forward'), () => shiftLayers(set, 'raise'), '', !canUp, 'up'],
+        [tr('Send backward'), () => shiftLayers(set, 'lower'), '', !canDown, 'down'],
+        [tr('Send to back'), () => shiftLayers(set, 'back'), '', !canDown, 'back'],
+      ],
+      '',
+      !canUp && !canDown,
+      'layers',
+    ]
+  }
+  function folderMenu(members: string[], path: string[], at: Point) {
+    pick(members)
+    if (editLocked) {
+      menus.popup(
+        [
+          [tr('Fit selection'), () => focus(items.filter((a) => members.includes(a.id))), 'F', false, 'fit'],
+          lockRow,
+        ],
+        at,
+      )
+      return
+    }
+    const index = path.length - 1
+    menus.popup(
+      [
+        [
+          tr('Rename group'),
+          () => setRename({ where: 'group', id: JSON.stringify(path), name: path[index] }),
+          '',
+          false,
+          'edit',
+        ],
+        layerMenu(new Set(members)),
+        [tr('Add to group'), groupChoices(members, path), '', false, 'folder'],
+        ...(index
+          ? [[tr('Move to top level'), () => joinGroup(members, [], path), '', false, 'out'] as Command]
+          : []),
+        [
+          tr('Ungroup'),
+          () =>
+            change(
+              items.map((a) => {
+                const p = groupPath(a)
+                return under(p, path)
+                  ? withGroup(
+                      a,
+                      p.filter((_, i) => i !== index),
+                    )
+                  : a
+              }),
+            ),
+          '',
+          false,
+          'ungroup',
+        ],
+        null,
+        [tr('Fit selection'), () => focus(items.filter((a) => members.includes(a.id))), 'F', false, 'fit'],
+      ],
+      at,
+    )
+  }
+  async function refitModels() {
+    if (editLocked || busy) return
+    const target = selected.filter((a) => a.kind === 'model' && !a.locked && a.asset && !a.asset.missing)
+    if (!target.length) return
+    setBusy(tr('Fit model bounds'))
+    try {
+      const { measureModel } = await import('./studio.ts')
+      const next: Item[] = []
+      for (const a of target) next.push(fitModel(a, await measureModel(a.asset!, source(a)!, a.pose)))
+      change(merge(items, next))
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  function act(action: Action) {
+    dismiss()
+    if (!one || editLocked) return
+
+    switch (action) {
+      case 'box':
+        requestBox(true)
+        break
+      case 'gray': {
+        const gray = !selected.filter((i) => i.kind === 'image').every((i) => i.grayscale)
+        change(items.map((i) => (idSet.has(i.id) && i.kind === 'image' ? { ...i, grayscale: gray } : i)))
+        break
+      }
+      case 'light':
+        if (one.kind === 'model' && !one.locked)
+          patch({ light: { ...(one.light ?? defaultLight), unlit: !one.light?.unlit } })
+        break
+      case 'fitModel':
+        void refitModels()
+        break
+      case 'resetPose':
+        if (one.kind === 'model' && !one.locked && one.pose) patch({ pose: undefined })
+        break
+      case 'extract':
+        void sampleColors(one)
+        break
+      case 'focus':
+        focus(selected)
+        break
+      case 'rename':
+        startRename(one)
+        break
+      case 'delete': {
+        const remain = selected.filter((a) => a.locked)
+        if (remain.length) notify(tr('Locked assets were kept'))
+        if (remain.length < selected.length) {
+          const removed = new Set(
+            subTree(board.items, new Set(selected.filter((a) => !a.locked).map((a) => a.id))).map(
+              (a) => a.id,
+            ),
+          )
+          commit({ ...board, items: board.items.filter((a) => !removed.has(a.id)) })
+        }
+        S(remain.map((a) => a.id))
+        break
+      }
+      case 'duplicate': {
+        const copies = copyTree(board.items, idSet, 28 / view.z)
+        if (copies.some(hasCut)) {
+          void duplicateCut(copies)
+          break
+        }
+        commit({ ...board, items: [...board.items, ...copies] })
+        S(copies.filter((a) => a.parent === folder?.id).map((a) => a.id))
+        break
+      }
+      case 'lock':
+        patch({ locked: !selected.every((a) => a.locked) })
+        break
+      case 'front':
+      case 'back':
+      case 'raise':
+      case 'lower':
+        shiftLayers(idSet, action)
+        break
+      case 'flip':
+        change(
+          merge(
+            items,
+            selected.map((a) => (a.kind === 'image' ? { ...a, flip: !a.flip } : a)),
+          ),
+        )
+        break
+      case 'group': {
+        if (one.group && selected.every((a) => a.group === one.group))
+          change(items.map((a) => (idSet.has(a.id) ? withGroup(a, groupPath(a).slice(1)) : a)))
+        else freshGroup(ids, true)
+        break
+      }
+      case 'edit':
+        inspect(one.id)
+        break
+      case 'relink':
+        void importFiles(undefined, undefined, one.id)
+        break
+    }
+  }
+  function grouped(list: Item[], alt = false) {
+    const g = new Set(list.map((a) => a.group).filter(Boolean))
+    return !g.size || alt
+      ? list.map((a) => a.id)
+      : items.filter((a) => g.has(a.group) || list.includes(a)).map((a) => a.id)
+  }
+  function local(e: { clientX: number; clientY: number }) {
+    const r = area.current!.getBoundingClientRect()
+    return pt(e.clientX - r.left, e.clientY - r.top)
+  }
+  function hit(e: PE<HTMLDivElement>) {
+    const target = e.target as HTMLElement
+    return (
+      target.closest<HTMLElement>('[data-crop-item]')?.dataset.cropItem ??
+      target.closest<HTMLElement>('[data-item]')?.dataset.item
+    )
+  }
+  function down(e: PE<HTMLDivElement>) {
+    if (gesture.current || busy || modal || (e.target as HTMLElement).closest('.draft')) return
+    if (e.altKey && tool === 'select' && !space && !draft && !editLocked && e.button <= 2) {
+      const target = e.target as HTMLElement
+      const a =
+        items.find((a) => a.id === hit(e)) ??
+        (target.closest('.corner,.shapeHandle') && selected.length === 1 ? one : undefined)
+      const edge =
+        a && canCrop(a) && e.button === 0 ? target.dataset.edge || edgeAt(local(e), display(a, view)) : ''
+      if (
+        a &&
+        (edge || (a.kind === 'model' && !a.asset?.missing)) &&
+        !a.locked &&
+        !(e.target as HTMLElement).closest('button,input')
+      ) {
+        e.preventDefault()
+        dismiss()
+        cancelClick()
+        S([a.id])
+        gesture.current = {
+          type: edge ? 'crop' : 'orbit',
+          edge,
+          button: e.button,
+          start: local(e),
+          v: view,
+          items: level,
+          ids: [a.id],
+          add: [],
+        }
+        e.currentTarget.setPointerCapture(e.pointerId)
+        return
+      }
+    }
+    if (e.button === 2) cancelClick()
+    if (e.button === 2) {
+      e.preventDefault()
+      if (draft) finishText()
+      dismiss()
+      const start = local(e)
+      gesture.current = {
+        type: 'pan',
+        start,
+        v: view,
+        items: level,
+        ids,
+        add: [],
+        right: true,
+        target: hit(e) ?? ((e.target as HTMLElement).closest('.frame,.shapeHandle') ? ids[0] : undefined),
+        alternate: e.altKey,
+      }
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
+    if (tool === 'box' && !space && e.button === 0) {
+      e.preventDefault()
+      placeBox(local(e))
+      return
+    }
+    if ((e.target as HTMLElement).closest('button,textarea,input,.seek')) return
+    if (draft) {
+      finishText()
+      return
+    }
+    const p = local(e),
+      a = items.find((a) => a.id === hit(e)),
+      handle = (e.target as HTMLElement).dataset.handle,
+      corner = (e.target as HTMLElement).dataset.corner
+    const add = e.shiftKey || e.ctrlKey || e.metaKey
+    dismiss()
+    const g: Gesture = {
+      type: 'box',
+      start: p,
+      v: view,
+      ids,
+      items: level,
+      add: add ? ids : [],
+    }
+    if (e.button === 1 || space || tool === 'pan') {
+      g.type = 'pan'
+    } else if (tool === 'text') {
+      e.preventDefault()
+      beginText(world(p, view))
+      return
+    } else if (Object.hasOwn(shapes, tool)) {
+      g.type = 'shape'
+    } else if (tool === 'pen') {
+      g.type = 'pen'
+      g.pen = beginStroke(world(p, view), defaults.pen, options.stabilization, view.z)
+      preview([...items, g.pen.draw()])
+    } else if (tool === 'erase') {
+      g.type = 'erase'
+      if (a?.kind === 'ink' && !a.locked) {
+        g.ids = [a.id]
+        preview(items.filter((b) => b.id !== a.id))
+      } else g.ids = []
+    } else if (handle !== undefined && one?.kind === 'shape' && !one.locked) {
+      g.type = 'reshape'
+      g.corner = +handle
+    } else if (corner !== undefined) {
+      g.type = 'resize'
+      g.corner = +corner
+    } else if (a) {
+      const all = grouped([a], e.altKey)
+      if (add) {
+        S(ids.includes(a.id) ? ids.filter((id) => !all.includes(id)) : [...new Set([...ids, ...all])])
+        return
+      }
+      if (ids.includes(a.id) && ids.length > all.length && !e.altKey)
+        multiClick.current = { id: a.id, ids, time: performance.now() }
+      if (a.kind === 'video' && options.videoClick && !e.altKey && idSet.has(a.id))
+        g.video = (e.target as HTMLElement).closest<HTMLElement>('[data-item]') ?? undefined
+      if (a.kind === 'box' && (e.target as HTMLElement).closest('[data-box-label]')) g.boxLabel = a
+      g.clickIds = all
+      g.ids = ids.includes(a.id) && !e.altKey ? ids : all
+      S(g.ids)
+      g.type = 'move'
+    } else S(g.add)
+    if (g.type === 'move' || g.type === 'resize' || g.type === 'reshape') g.snap = snapGroup(g.items, g.ids)
+    gesture.current = g
+    ;(
+      (e.target as HTMLElement).closest<HTMLElement>('[data-swatch],[data-item]') || e.currentTarget
+    ).setPointerCapture(e.pointerId)
+  }
+  function move(e: PE<HTMLDivElement>) {
+    const g = gesture.current,
+      p = local(e)
+    if (!g) return
+    const dx = p.x - g.start.x,
+      dy = p.y - g.start.y,
+      z = g.v.z
+    if (g.type !== 'pen' && !g.moved && Math.hypot(dx, dy) < (g.right ? 5 : g.type === 'move' ? 4 : 2)) return
+    if (!g.moved) cancelClick()
+    g.moved = true
+    if (editLocked && g.type !== 'pan' && g.type !== 'box') return
+    drag(true)
+    switch (g.type) {
+      case 'crop':
+      case 'orbit': {
+        const a = g.items.find((a) => a.id === g.ids[0])!
+        const full = uncrop(a)
+        const next =
+          g.type === 'crop'
+            ? trimEdge(a, g.edge!, dx / z, dy / z, z)
+            : g.button === 2
+              ? { ...a, light: aimLight(a.light ?? defaultLight, dx, dy) }
+              : { ...a, pose: orbit(a.pose ?? initialPose, g.button!, dx, dy, full.w * z, full.h * z) }
+        preview(merge(g.items, [next]))
+        break
+      }
+      case 'pan':
+        isFit.current = false
+        V({ ...g.v, x: g.v.x + dx, y: g.v.y + dy })
+        break
+      case 'shape': {
+        const shape = makeShape(
+          tool as keyof typeof shapes,
+          world(g.start, g.v),
+          world(p, g.v),
+          weight,
+          color,
+          e.shiftKey,
+        )
+        preview([...g.items, { ...shape, pattern }])
+        break
+      }
+      case 'move': {
+        const group = g.snap
+        if (!group) break
+        const at = world(p, g.v)
+        const target = g.items
+          .slice()
+          .reverse()
+          .find(
+            (a) =>
+              a.kind === 'box' && !g.ids.includes(a.id) && !a.locked && intersects(a, rect(at.x, at.y, 0, 0)),
+          )
+        g.target = target?.id
+        highlightBox(g.target)
+        const snap = snapMove(
+          group.frame,
+          pt(dx / z, dy / z),
+          !target && options.snapObjects ? group.others : [],
+          z,
+          !target && options.snapGrid ? gridStep(canvas.pitch, z) : 0,
+        )
+        setGuides(snap.guides)
+        preview(
+          g.items.map((a) =>
+            group.ids.has(a.id) ? { ...a, x: a.x + snap.delta.x, y: a.y + snap.delta.y } : a,
+          ),
+        )
+        break
+      }
+      case 'reshape':
+      case 'resize': {
+        const group = g.snap
+        if (!group) break
+        const delta = pt(dx / z, dy / z)
+        const others = options.snapObjects ? group.others : []
+        const step = options.snapGrid ? gridStep(canvas.pitch, z) : 0
+        if (g.type === 'reshape') {
+          const original = g.items.find((a) => a.id === g.ids[0])!
+          const snapped = snapReshape(original, g.corner!, delta, e.shiftKey, others, z, step)
+          setGuides(snapped.guides)
+          preview(merge(g.items, [snapped.item]))
+          break
+        }
+        const { anchor, scale, guides } = snapResize(group.frame, g.corner!, delta, others, z, step)
+        setGuides(guides)
+        preview(
+          g.items.map((a) =>
+            group.ids.has(a.id)
+              ? {
+                  ...a,
+                  x: anchor.x + (a.x - anchor.x) * scale,
+                  y: anchor.y + (a.y - anchor.y) * scale,
+                  ...scaleSize(a, scale),
+                }
+              : a,
+          ),
+        )
+        break
+      }
+      case 'box': {
+        const r = box(p, g.start)
+        outline(r)
+        S([
+          ...new Set([
+            ...g.add,
+            ...grouped(
+              g.items.filter((a) => intersects(r, display(a, g.v))),
+              e.altKey,
+            ),
+          ]),
+        ])
+        break
+      }
+      case 'pen': {
+        const pen = g.pen!
+        const points = e.nativeEvent.getCoalescedEvents?.() || []
+        for (const q of points)
+          pen.append(world(pt(p.x + q.clientX - e.clientX, p.y + q.clientY - e.clientY), g.v))
+        pen.append(world(p, g.v))
+        preview([...g.items, pen.draw()])
+        break
+      }
+      case 'erase': {
+        const a = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-item]')
+          ?.dataset.item
+        if (a && g.items.some((i) => i.id === a && i.kind === 'ink' && !i.locked)) {
+          g.ids.push(a)
+          preview(g.items.filter((i) => !g.ids.includes(i.id)))
+        }
+        break
+      }
+    }
+  }
+  function end(cancel = false, release?: Point) {
+    if (!gesture.current) return
+    const g = gesture.current
+    if (!cancel && !g.moved && g.right) {
+      const a = g.items.find((i) => i.id === g.target)
+      // Only the hit target chooses the menu. A blank click preserves selection.
+      if (a) {
+        T('select')
+        if (!g.ids.includes(a.id)) S(grouped([a], g.alternate))
+      }
+      contextRequest.current = { p: g.start, onItem: !!a }
+      setContextPending(true)
+    }
+    if (!cancel && !g.moved && g.clickIds) {
+      S(g.clickIds)
+      if (g.video) pendingClick(g.video)
+      if (g.boxLabel && !editLocked) {
+        const { id, name } = g.boxLabel
+        const now = performance.now(),
+          gap = now - lastBoxName.current.at
+        if (lastBoxName.current.id === id && gap >= 450 && gap <= 1800) {
+          setRename({ where: 'canvas', id, name })
+          lastBoxName.current = { id: '', at: 0 }
+        } else lastBoxName.current = { id, at: now }
+      } else lastBoxName.current = { id: '', at: 0 }
+    }
+    if (g.pen && !cancel) {
+      if (release) g.pen.append(world(release, g.v))
+      change([...g.items, g.pen.draw()])
+    } else if (temp && !cancel) {
+      if (g.type === 'move' && g.target) moveInto(g.target)
+      else {
+        change(temp)
+        if (g.type === 'shape') pick([temp[temp.length - 1].id])
+      }
+    }
+    setGuides([])
+    highlightBox(undefined)
+    gesture.current = null
+    preview(null)
+    outline(null)
+    drag(false)
+  }
+  function drop(data: File[] | string[], p?: Point) {
+    if (busy || modal || picker || draft || !data.length) return
+    const first = data[0]
+    if (/\.goref$/i.test(typeof first === 'string' ? first : first.name)) guard(() => void openProject(first))
+    else void importFiles(data, p)
+  }
+
+  async function exportAsset(a: Item) {
+    if (busy) return
+    setBusy(tr('Exporting assets'))
+    try {
+      await exportOne(a, canvas)
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  async function duplicateCut(copies: Item[]) {
+    setBusy(tr('Copying cropped area'))
+    try {
+      const out = await materialize(copies, canvas)
+      commit({ ...board, items: [...board.items, ...out.items] })
+      S(out.items.filter((a) => a.parent === folder?.id).map((a) => a.id))
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  function copySelection() {
+    if (!selected.length || draft || renaming || gesture.current) return
+    dismiss()
+    const tree = captureTree(board.items, idSet)
+    const token = uid()
+    const task = tree.some(hasCut)
+      ? materialize(tree, canvas).then(async (out) => {
+          if (clipboard.current?.token !== token) {
+            await discard(out.generated)
+            return
+          }
+          tree.splice(0, tree.length, ...out.items)
+          try {
+            await publish(tree, token)
+          } catch (e) {
+            await discard(out.generated)
+            throw e
+          }
+        })
+      : publish(tree, token)
+    const ready = task
+      .then(() => true)
+      .catch((e) => {
+        error(e)
+        return false
+      })
+    clipboard.current = { tree, token, ready }
+  }
+  const pasteHere = useRef<(tree: Item[], p?: Point) => void>(() => {})
+  pasteHere.current = (tree, p) => {
+    if (busy || draft || renaming || modal || picker || editLocked || gesture.current) return
+    const at = world(p ?? pasteAt(), view)
+    const { copies, roots } = pasteTree(tree, items, folder?.id, at)
+    commit({ ...board, items: [...board.items, ...copies] })
+    pick(roots)
+  }
+  async function pasteCopied(p?: Point, fromEvent = false) {
+    const point = p ?? pasteAt()
+    const clip = clipboard.current
+    if (!clip || !(await clip.ready)) return false
+    if (clip !== clipboard.current) return false
+    try {
+      if (desktop && !(await invoke<boolean>('owns_clipboard', { token: clip.token }))) {
+        if (!fromEvent) notify(tr('The clipboard changed. Press Ctrl + V to paste its new contents.'))
+        clipboard.current = null
+        return false
+      }
+      pasteHere.current(clip.tree, point)
+      return true
+    } catch (e) {
+      error(e)
+      return true
+    }
+  }
+  function keys(e: KeyboardEvent) {
+    if (e.key === 'Alt' && !e.repeat) setAlt(true)
+    if (picker) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        picker.close(true)
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        picker.close()
+        requestAnimationFrame(() => state.current.save())
+      }
+      return
+    }
+    const k = e.key.toLowerCase(),
+      ctrl = e.ctrlKey || e.metaKey
+    if (e.isComposing || busy) return
+    if (desktop && (k === 'f5' || (ctrl && k === 'r'))) {
+      e.preventDefault()
+      return
+    }
+    if (k === 'f1') {
+      e.preventDefault()
+      if (!draft && !modal) modalOpen('help')
+      return
+    }
+    if (ctrl && k === 'l' && drawer && !modal && !draft && !busy) {
+      e.preventDefault()
+      toggleLibrary()
+      return
+    }
+    if (k === 'escape' && menus.body) {
+      menus.clear()
+      return
+    }
+    if (draft && ctrl && k === 's') {
+      e.preventDefault()
+      finishText()
+      requestAnimationFrame(() => state.current.save())
+      return
+    }
+    if (k === 'escape') {
+      if (gesture.current) {
+        end(true)
+        return
+      }
+      if (draft) {
+        edit(null)
+        T('select')
+        return
+      }
+      if (modal) {
+        e.preventDefault()
+        if (desktop && modal === 'confirm') return
+        D('')
+        return
+      }
+      if (menu) {
+        dismiss()
+        return
+      }
+      if (tool === 'box') {
+        T('select')
+        return
+      }
+      if (hidden) {
+        hide(false)
+        return
+      }
+      if (drawer) {
+        toggleLibrary()
+        return
+      }
+      S([])
+      T('select')
+      return
+    }
+    if (
+      busy ||
+      modal ||
+      draft ||
+      gesture.current ||
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement ||
+      e.target instanceof HTMLSelectElement
+    )
+      return
+    if (ctrl) {
+      if (k === 'b' && e.shiftKey && selected.length === 1) {
+        e.preventDefault()
+        if (!e.repeat) bakeStill(one)
+        return
+      }
+      if (k === 'c' && one) {
+        e.preventDefault()
+        if (!e.repeat) copySelection()
+        return
+      }
+      if (k === 'v' && !editLocked && clipboard.current) {
+        // WebView2 may skip DOM paste when Explorer's file-drop format is the only public type.
+        clearTimeout(pasteTimer.current)
+        const point = pasteAt()
+        pasteTimer.current = window.setTimeout(() => {
+          void pasteCopied(point, true)
+        }, 120)
+        return
+      }
+      if (!['a', 's', 'y', 'o', 'n', 'd', 'z', 'k', 'g', 'i', '=', '-', '0', 'l', ','].includes(k)) return
+      e.preventDefault()
+      if (k === 'l') toggleLibrary()
+      if (k === ',') settings()
+      if (k === 'a') pick(items.map((a) => a.id))
+      if (k === 's') void write(e.shiftKey)
+      if (k === 'o') guard(() => void openProject())
+      if (k === 'n' && !e.repeat) {
+        if (e.shiftKey) newProjectWindow()
+        else guard(() => newBoard({ name: tr('Untitled project'), items: [] }))
+      }
+      if (k === 'z' || k === 'y') history(k === 'y' || e.shiftKey)
+      if (k === 'd') act('duplicate')
+      if (k === 'k') link()
+      if (k === 'g') act('group')
+      if (k === 'i') void importFiles()
+      if (k === '=' || k === '-') zoomBy(k === '=' ? 1.2 : 1 / 1.2)
+      if (k === '0') zoomBy(1 / view.z)
+      return
+    }
+    if (e.altKey && ['f', 'i', 'e', 's', 'a', 'v'].includes(k)) {
+      e.preventDefault()
+      document.getElementById('menu' + ['f', 'i', 'e', 's', 'a', 'v'].indexOf(k))?.click()
+      return
+    }
+    if (e.key === 'ContextMenu' || (e.shiftKey && k === 'f10')) {
+      e.preventDefault()
+      openContext(!!one, one ? center(frame) : mid)
+      return
+    }
+    if (
+      e.target instanceof HTMLButtonElement &&
+      e.target.matches('.play,.startPlay,.mute,.choice') &&
+      (k === ' ' || k === 'enter')
+    )
+      return
+    if (k === ' ') {
+      setSpace(true)
+      e.preventDefault()
+    }
+    if (k === 'tab') {
+      e.preventDefault()
+      hide(!hidden)
+      dismiss()
+    }
+    if (e.altKey && k === 'arrowleft' && folder) {
+      e.preventDefault()
+      enterBox(folder.parent)
+      return
+    }
+    if (k === 'b') requestBox()
+    if (k === 'f2' && selected.length === 1) {
+      e.preventDefault()
+      act('rename')
+    }
+    if (k === 'g' && selected.some((a) => a.kind === 'image')) act('gray')
+    if (k === 'delete' || k === 'backspace') act('delete')
+    if (k === 'f' || k === '0') focus(k === 'f' && selected.length ? selected : items)
+    if (k === 'enter' && one) selected.length > 1 ? focus(selected) : inspect(one.id)
+    const shortcuts: Record<string, Tool> = {
+      v: 'select',
+      h: 'pan',
+      p: 'pen',
+      t: 'text',
+      e: 'erase',
+      r: 'rectangle',
+      l: 'line',
+      a: 'arrow',
+    }
+    if (shortcuts[k]) chooseTool(shortcuts[k])
+    if (
+      !e.shiftKey &&
+      !e.altKey &&
+      (k === 'arrowright' || k === 'arrowleft') &&
+      skipPlaying(idSet, k === 'arrowright' ? 5 : -5)
+    ) {
+      e.preventDefault()
+      return
+    }
+    if (!editLocked && k.startsWith('arrow') && one) {
+      e.preventDefault()
+      const d = (e.shiftKey ? 10 : 1) / view.z
+      change(
+        merge(
+          items,
+          selected.map((a) =>
+            a.locked
+              ? a
+              : {
+                  ...a,
+                  x: a.x + (k === 'arrowright' ? d : k === 'arrowleft' ? -d : 0),
+                  y: a.y + (k === 'arrowdown' ? d : k === 'arrowup' ? -d : 0),
+                },
+          ),
+        ),
+      )
+    }
+  }
+  const state = useRef({
+    applyUpdate: (_version: string) => {},
+    drop,
+    save: () => {},
+    exit: () => {},
+    wheel: (_e: WheelEvent) => {},
+    key: keys,
+    paste: (_e: ClipboardEvent) => {},
+    altUp: () => {},
+    blur: () => {},
+    dirty: false,
+  })
+  useEffect(() => {
+    if (!desktop) return
+    const unlisten = listen<{ version: string }>('apply-update', (e) =>
+      state.current.applyUpdate(e.payload.version),
+    )
+    return () => {
+      void unlisten.then((f) => f())
+    }
+  }, [])
+  state.current = {
+    applyUpdate: (version) => {
+      void win?.setFocus()
+      if (busy || modal || picker || renaming || gesture.current || importer.active.current || sampling) {
+        notify(tr('Update canceled'))
+        return
+      }
+      if (draft) {
+        finishText()
+        requestAnimationFrame(() => state.current.applyUpdate(version))
+        return
+      }
+      guard(() => void installRelease(version))
+    },
+    drop,
+    save: () => {
+      if (draft) {
+        finishText()
+        requestAnimationFrame(() => state.current.save())
+      } else void write()
+    },
+    dirty,
+    altUp: () => {
+      setAlt(false)
+      if (gesture.current?.type === 'orbit' || gesture.current?.type === 'crop') end()
+    },
+    exit: () => {
+      if (!busy)
+        guard(() => {
+          playheads.flush()
+          void win?.destroy()
+        })
+    },
+    key: keys,
+    blur: () => {
+      setAlt(false)
+      setSpace(false)
+      end(!!gesture.current?.right || (!!gesture.current?.video && !gesture.current.moved))
+    },
+    wheel: (e) => {
+      e.preventDefault()
+      if (busy || draft || gesture.current) return
+      const factor = Math.exp(
+        (-clamp(e.deltaY * (e.deltaMode ? 20 : 1), -200, 200) * 0.0017 * options.wheel) / 100,
+      )
+      if (e.altKey && selected.length === 1 && one.kind === 'model') {
+        if (!editLocked && !one.locked && !one.asset?.missing) {
+          const pose = wheelPose(one.pose ?? initialPose, factor)
+          setWheelModel((prev) => (prev?.id === one.id ? prev : one))
+          clearTimeout(wheelTimer.current)
+          wheelTimer.current = window.setTimeout(() => setWheelModel(undefined), 180)
+          change(merge(items, [{ ...one, pose }]), 'modelZoom-' + one.id)
+        }
+        return
+      }
+      zoomBy(factor, local(e))
+    },
+    paste: async (e) => {
+      clearTimeout(pasteTimer.current)
+      if (
+        editLocked ||
+        busy ||
+        draft ||
+        picker ||
+        modal ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return
+      const files = Array.from(e.clipboardData?.files || [])
+      const point = pasteAt()
+      const text = e.clipboardData?.getData('text')
+      const pastedURL = e.clipboardData && transferURL(e.clipboardData)
+      e.preventDefault()
+      if (
+        clipboard.current &&
+        (desktop || text === plainText(clipboard.current.tree)) &&
+        (await pasteCopied(point, true))
+      )
+        return
+      if (files.length && (!pastedURL || files.some((f) => kindOf(f.name) !== 'link')))
+        void importFiles(files, point)
+      else if (pastedURL) void addURL(pastedURL.url, 'auto', '', point, undefined, pastedURL.hint)
+      else if (text) dropText(text, point)
+    },
+  }
+  useEffect(() => {
+    const canvas = area.current!
+    const resize = new ResizeObserver(() => {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight
+      const prev = sizeRef.current
+      if (prev.w !== w || prev.h !== h) {
+        if (isFit.current) V(fitCanvas(layoutRef.current, w, h, 1.28))
+        else V((v) => ({ ...v, x: v.x + (w - prev.w) / 2, y: v.y + (h - prev.h) / 2 }))
+        sizeRef.current = { w, h }
+        setSize({ w, h })
+      }
+    })
+    resize.observe(canvas)
+    const wheel = (e: WheelEvent) => state.current.wheel(e)
+    const kd = (e: KeyboardEvent) => state.current.key(e)
+    const ku = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') state.current.altUp()
+      if (e.code === 'Space') setSpace(false)
+    }
+    const paste = (e: ClipboardEvent) => state.current.paste(e)
+    const playerFocus = (active: boolean) => canvas.toggleAttribute('data-inactive', !active)
+    const focus = () => playerFocus(true)
+    const blur = () => {
+      state.current.blur()
+      // Focusing an iframe fires blur on the parent while the app still has focus.
+      if (!document.hasFocus()) playerFocus(false)
+    }
+    const nativeFocus = win?.onFocusChanged(({ payload }) => playerFocus(payload))
+    const unload = (e: BeforeUnloadEvent) => {
+      if (!desktop && state.current.dirty) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    canvas.addEventListener('wheel', wheel, { passive: false })
+    window.addEventListener('keydown', kd)
+    window.addEventListener('keyup', ku)
+    window.addEventListener('paste', paste)
+    window.addEventListener('blur', blur)
+    window.addEventListener('focus', focus)
+    window.addEventListener('beforeunload', unload)
+    const exit = win?.onCloseRequested((e) => {
+      e.preventDefault()
+      state.current.exit()
+    })
+    return () => {
+      resize.disconnect()
+      canvas.removeEventListener('wheel', wheel)
+      window.removeEventListener('keydown', kd)
+      window.removeEventListener('keyup', ku)
+      window.removeEventListener('paste', paste)
+      window.removeEventListener('blur', blur)
+      window.removeEventListener('focus', focus)
+      void nativeFocus?.then((stop) => stop())
+      window.removeEventListener('beforeunload', unload)
+
+      void exit?.then((f) => f())
+    }
+  }, [])
+  const rename = () => {
+    dismiss()
+    setRename({ where: 'project', id: project, name: board.name })
+  }
+  const addPalette = (where?: Point) =>
+    add([item('palette', tr('Custom palette'), rect(0, 0, 300, 48), paletteColors(defaults.palette))], where)
+  function toggleLibrary() {
+    dismiss()
+    library((v) => !v)
+  }
+  function settings() {
+    dismiss()
+    if (desktop) void invoke('open_settings').catch(error)
+    else D('prefs')
+  }
+  const fitSelected = () => focus(selected.length ? selected : items)
+  const all = () => pick(items.map((a) => a.id))
+  const imports = (p?: Point): Command[] => [
+    [tr('Import assets…'), () => void importFiles(undefined, p), 'Ctrl+I', editLocked, 'picture'],
+    [tr('Add URL…'), () => link('', p), 'Ctrl+K', editLocked, 'link'],
+    [tr('Add palette'), () => addPalette(p), '', editLocked, 'colors'],
+    [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox'],
+  ]
+  const undo: Command = [tr('Undo'), () => history(), 'Ctrl+Z', editLocked || !past.current.length, 'undo']
+  const redo: Command = [
+    tr('Redo'),
+    () => history(true),
+    'Ctrl+Y',
+    editLocked || !future.current.length,
+    'redo',
+  ]
+  const selectAll: Command = [tr('Select all'), all, 'Ctrl+A', !items.length, 'selectAll']
+  const duplicate: Command = [
+    tr('Duplicate'),
+    () => act('duplicate'),
+    'Ctrl+D',
+    editLocked || !one,
+    'duplicate',
+  ]
+  const group: Command = [
+    one?.group && selected.every((a) => a.group === one.group) ? tr('Ungroup') : tr('Create group'),
+    () => act('group'),
+    'Ctrl+G',
+    editLocked || (selected.length < 2 && !one?.group),
+    one?.group && selected.every((a) => a.group === one.group) ? 'ungroup' : 'group',
+  ]
+  const remove: Command = [
+    tr('Delete'),
+    () => act('delete'),
+    'Del',
+    editLocked || !one || selected.every((a) => a.locked),
+    'trash',
+  ]
+  const lockRow: Command = [tr('Lock editing'), toggleEditLock, '', false, 'lock', editLocked]
+  const copyRow: Command = [tr('Copy'), copySelection, 'Ctrl+C', !one, 'duplicate']
+  const pasteRow = (p?: Point): Command => [
+    tr('Paste objects'),
+    () => void pasteCopied(p),
+    'Ctrl+V',
+    editLocked || !clipboard.current,
+    'paste',
+  ]
+  const editRows: Command[] = [
+    undo,
+    redo,
+    null,
+    selectAll,
+    copyRow,
+    pasteRow(),
+    duplicate,
+    group,
+    remove,
+    null,
+    lockRow,
+  ]
+  const fitRows: Command[] = [
+    [tr('Fit selection'), fitSelected, 'F', !one, 'fit'],
+    [tr('Fit all'), () => focus(), '0', !items.length, 'view'],
+    [tr('Actual size'), () => zoomBy(1 / view.z), 'Ctrl+0', false, 'zoom'],
+    lockRow,
+  ]
+  const libraryRow: Command = [
+    drawer ? tr('Close asset library') : tr('Asset library'),
+    toggleLibrary,
+    'Ctrl+L',
+    false,
+    'layers',
+  ]
+  const prefRow: Command = [tr('Settings…'), settings, 'Ctrl+,', false, 'settings']
+  const canvasGrid: Command = [
+    tr('Background grid'),
+    (
+      [
+        ['none', tr('Hide')],
+        ['dots', tr('Dots')],
+        ['lines', tr('Squares')],
+        ['cross', tr('Crosses')],
+      ] as const
+    ).map(
+      ([id, name]) => [name, () => updatePrefs({ grid: id }), '', false, undefined, id === grid] as Command,
+    ),
+    '',
+    editLocked,
+    'grid',
+  ]
+  const namesRow: Command = [
+    tr('Show object names'),
+    () => {
+      localStorage.setItem('goref-object-names', showNames ? 'off' : 'on')
+      setShowNames(!showNames)
+    },
+    '',
+    false,
+    'rename',
+    showNames,
+  ]
+  const viewRows: Command[] = [
+    ...fitRows,
+    null,
+    libraryRow,
+    namesRow,
+    [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), 'Tab', false, 'view'],
+    canvasGrid,
+  ]
+  function arrangementRows(scopeSelected: boolean): Command[] {
+    const target = scopeSelected ? selected : items
+    const canArrange = !editLocked && target.filter((a) => !a.locked).length >= 2
+    const arrangeRows: Command[] = layouts.map(([id, label]) => [
+      label,
+      () => arrangeNow(id, orderedItems(target, order.sort, order.reverse)),
+      '',
+      !canArrange,
+      id,
+    ])
+    const arrangeAll: Command[] = layouts.map(([id, label]) => [
+      label,
+      () => arrangeNow(id, orderedItems(items, order.sort, order.reverse)),
+      '',
+      false,
+      id,
+    ])
+    const lineUp: Command[] = alignments.map(([id, label]) => [
+      label,
+      () => arrangeNow(id, orderedItems(target, order.sort, order.reverse)),
+      '',
+      !canArrange ||
+        ((id === 'equalW' || id === 'equalH') && target.filter((a) => !a.locked && resizable(a)).length < 2),
+      id,
+    ])
+    lineUp.splice(8, 0, null)
+    lineUp.splice(6, 0, null)
+    const sortRows: Command[] = Object.entries(sorts).map(([id, label]) => [
+      label,
+      () => {
+        const updated = { ...order, sort: id as Sort }
+        setOrder(updated)
+        arrangeNow('grid', orderedItems(target, updated.sort, updated.reverse))
+      },
+      '',
+      false,
+      undefined,
+      order.sort === id,
+    ])
+    sortRows.push(null, [
+      order.reverse ? tr('Sort ascending') : tr('Sort descending'),
+      () => {
+        setOrder({ ...order, reverse: !order.reverse })
+        arrangeNow('grid', orderedItems(target, order.sort, !order.reverse))
+      },
+      '',
+      false,
+      'sort',
+    ])
+    if (scopeSelected)
+      arrangeRows.push(null, [
+        tr('Columns, spacing, and sort order…'),
+        () => {
+          hide(false)
+          if (!intersects(frame, screenRect)) focus(selected)
+          M('align')
+        },
+        '',
+        false,
+        'settings',
+      ])
+
+    return [
+      [tr('Quick layout'), arrangeRows, '', !canArrange, 'grid'],
+      [tr('Align and distribute'), lineUp, '', !canArrange, 'align'],
+      [
+        scopeSelected ? tr('Sort selection and arrange in a grid') : tr('Sort all and arrange in a grid'),
+        sortRows,
+        '',
+        !canArrange,
+        'sort',
+      ],
+      ...(!scopeSelected
+        ? []
+        : [
+            [
+              tr('Arrange all'),
+              arrangeAll,
+              '',
+              editLocked || items.filter((a) => !a.locked).length < 2,
+              'grid',
+            ] as Command,
+          ]),
+    ]
+  }
+  function selectionRows(p?: Point): Command[] {
+    const single = selected.length === 1
+    const locked = selected.every((a) => a.locked)
+    const rows: Command[] = [
+      fitRows[0],
+      [tr('View canvas'), [...fitRows.slice(1), namesRow], '', false, 'view'],
+    ]
+    if (single && (one.kind === 'video' || one.kind === 'audio')) {
+      const player = Array.from(area.current?.querySelectorAll<HTMLElement>('.node.video,.node.audio') ?? [])
+        .find((n) => n.dataset.item === one.id)
+        ?.querySelector<HTMLButtonElement>('.play')
+      if (player) {
+        const exitPlayer = player.classList.contains('exitPlayer')
+        const playing = exitPlayer || player.getAttribute('aria-label')?.startsWith(tr('Pause'))
+        rows.push([
+          exitPlayer
+            ? tr('Close player')
+            : (playing ? tr('Pause') : tr('Play')) + (one.kind === 'audio' ? tr('Audio') : tr('Video')),
+          () => player.click(),
+          '',
+          false,
+          playing ? 'pause' : 'play',
+        ])
+      }
+    }
+    if (single && !['box', 'link'].includes(one.kind) && !embedded(source(one)))
+      rows.push([tr('Export asset…'), () => void exportAsset(one), '', !!one.asset?.missing, 'share'])
+    if (single && one.kind === 'box')
+      rows.push([tr('Enter Box'), () => enterBox(one.id), 'Enter', false, 'folder'])
+    if (editLocked) {
+      if (single && validURL(one.src || one.pinUrl || ''))
+        rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
+      return [...rows, null, copyRow, lockRow]
+    }
+    if (single && ['text', 'ink', 'shape'].includes(one.kind))
+      rows.push([tr('Edit content'), () => inspect(one.id), 'Enter', false, 'edit'])
+    if (selected.some((a) => a.kind === 'audio' && a.trim))
+      rows.push([
+        tr('Restore full audio'),
+        () =>
+          change(items.map((a) => (idSet.has(a.id) && a.trim && !a.locked ? { ...a, trim: undefined } : a))),
+        '',
+        !selected.some((a) => a.trim && !a.locked),
+        'undo',
+      ])
+    if (selected.some((a) => a.crop))
+      rows.push([
+        tr('Reset crop'),
+        () => change(items.map((a) => (idSet.has(a.id) && !a.locked ? uncrop(a) : a))),
+        '',
+        !selected.some((a) => a.crop && !a.locked),
+        'undo',
+      ])
+    if (single && (one.kind === 'video' || one.kind === 'model'))
+      rows.push([
+        one.kind === 'model' ? tr('Bake to image') : tr('Bake current frame to an image'),
+        () => bakeStill(one),
+        'Ctrl+Shift+B',
+        !!one.asset?.missing || !!one.audioOnly || embedded(source(one)),
+        'picture',
+      ])
+    if (selected.some((a) => a.kind === 'model'))
+      rows.push([
+        tr('Fit model bounds'),
+        () => act('fitModel'),
+        '',
+        !selected.some((a) => a.kind === 'model' && !a.locked && !a.asset?.missing),
+        'view',
+      ])
+    if (single && one.kind === 'model')
+      rows.push([tr('Reset 3D view'), () => act('resetPose'), '', locked || !one.pose, 'undo'])
+    if (single && one.kind === 'image')
+      rows.push([tr('Extract palette'), () => act('extract'), '', !!one.asset?.missing, 'colors'])
+    if (single && (one.asset || one.src?.startsWith('/sample/')))
+      rows.push([tr('Relink…'), () => act('relink'), '', false, 'relink'])
+    if (single && validURL(one.src || one.pinUrl || ''))
+      rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
+    if (!single) rows.push(null, ...arrangementRows(true), group)
+    rows.push([tr('Add to group'), groupChoices(ids), '', false, 'folder'])
+    if (selected.some((a) => a.group))
+      rows.push([tr('Remove from group'), () => joinGroup(ids, []), '', false, 'ungroup'])
+    rows.push(null, layerMenu(idSet))
+    if (selected.some((a) => a.kind === 'image'))
+      rows.push(
+        [
+          tr('Grayscale preview'),
+          () => act('gray'),
+          'G',
+          false,
+          'gray',
+          selected.filter((a) => a.kind === 'image').every((a) => a.grayscale),
+        ],
+        [tr('Flip image horizontally'), () => act('flip'), '', false, 'flip'],
+      )
+    const targets = items.filter((a) => a.kind === 'box' && !idSet.has(a.id) && !a.locked)
+    const destinations: Command[] = [
+      [tr('Add Box…'), () => requestBox(true), '', false, 'newBox'],
+      ...targets.map((a) => [a.name, () => moveInto(a.id), '', false, 'folder'] as Command),
+    ]
+    if (folder)
+      destinations.push(null, [tr('Move up one level'), () => moveInto(folder.parent), '', false, 'out'])
+    rows.push([tr('Move to Box'), destinations, '', locked, 'into'])
+    rows.push(
+      [locked ? tr('Unlock') : tr('Lock position'), () => act('lock'), '', false, locked ? 'unlock' : 'lock'],
+      ...(single ? [[tr('Rename'), () => act('rename'), 'F2', false, 'rename'] as Command] : []),
+      ...(single && validURL(one.src ?? '')
+        ? [
+            [
+              tr('Edit URL…'),
+              () => {
+                setURL(one.src!)
+                modalOpen('editUrl')
+              },
+              '',
+              false,
+              'link',
+            ] as Command,
+          ]
+        : []),
+      null,
+      copyRow,
+      pasteRow(p),
+      duplicate,
+      remove,
+    )
+
+    return rows
+  }
+  function fileMenu(i: number, p: Point, keyboard: boolean) {
+    M('')
+    const recentRows: Command[] = recents.map((file, i) => {
+      const parts = file.split(/[\\/]/)
+      let depth = 1
+      const suffix = (v: string) => v.split(/[\\/]/).slice(-depth).join('\\')
+      while (
+        depth < parts.length &&
+        recents.some((other) => other !== file && suffix(other) === suffix(file))
+      )
+        depth++
+      const name = suffix(file).replace(/[\t\r\n]/g, ' ')
+      return [i + 1 + '   ' + name, () => guard(() => void openProject(file, true)), '', false, 'folder']
+    })
+    if (recentRows.length)
+      recentRows.push(null, [
+        tr('Clear recent projects'),
+        () => recentProjects(undefined, true),
+        '',
+        false,
+        'trash',
+      ])
+    else recentRows.push([tr('No recent projects'), () => {}, '', true])
+    const fileRows: Command[] = [
+      [
+        tr('New blank project'),
+        () => guard(() => newBoard({ name: tr('Untitled project'), items: [] })),
+        'Ctrl+N',
+        false,
+        'add',
+      ],
+      ...(desktop
+        ? [[tr('New project in new window'), newProjectWindow, 'Ctrl+Shift+N', false, 'newWindow'] as Command]
+        : []),
+      [tr('Open project…'), () => guard(() => void openProject()), 'Ctrl+O', false, 'folder'],
+      [tr('Open recent'), recentRows, '', false, 'recent'],
+      [tr('Save'), () => void write(), 'Ctrl+S', false, 'save'],
+      [tr('Save as…'), () => void write(true), 'Ctrl+Shift+S', false, 'saveAs'],
+      [tr('Export project for sharing…'), () => void write(false, 'copy', true), '', false, 'share'],
+      [tr('Rename project…'), rename, '', editLocked, 'edit'],
+      null,
+      prefRow,
+      [tr('Keyboard shortcuts'), () => modalOpen('help'), 'F1', false, 'help'],
+      ...(desktop
+        ? [null, [tr('Quit GoRef'), () => state.current.exit(), 'Alt+F4', false, 'close'] as Command]
+        : []),
+    ]
+    const kindIcons = {
+      box: 'folder',
+      shape: 'shape',
+      model: 'model',
+      image: 'image',
+      video: 'video',
+      audio: 'audio',
+      link: 'link',
+      text: 'text',
+      ink: 'pen',
+      palette: 'colors',
+    } as const
+    const byType: Command[] = Object.entries(types)
+      .filter(([kind]) => items.some((a) => a.kind === kind))
+      .map(([kind, label]) => [
+        label,
+        () => pick(items.filter((a) => a.kind === kind).map((a) => a.id)),
+        '',
+        false,
+        kindIcons[kind as Item['kind']],
+      ])
+    const selection: Command[] = [
+      selectAll,
+      [tr('Deselect'), () => pick([]), 'Esc', !one, 'deselect'],
+      [
+        tr('Invert selection'),
+        () => pick(items.filter((a) => !idSet.has(a.id)).map((a) => a.id)),
+        '',
+        !items.length,
+        'inverse',
+      ],
+      [tr('Select by type'), byType, '', !byType.length, 'selectAll'],
+    ]
+    if (one) selection.push(null, ...selectionRows())
+    const sortLibrary = (sort: Sort, reverse: boolean) => {
+      setOrder({ ...order, sort, reverse })
+      library(true)
+    }
+    const librarySort: Command[] = Object.entries(sorts).map(([id, label]) => [
+      label,
+      () => sortLibrary(id as Sort, order.reverse),
+      '',
+      false,
+      undefined,
+      id === order.sort,
+    ])
+    librarySort.push(null, [
+      order.reverse ? tr('Sort ascending') : tr('Sort descending'),
+      () => sortLibrary(order.sort, !order.reverse),
+      '',
+      false,
+      'sort',
+    ])
+    const arrange: Command[] = [
+      [tr('Asset library sort order'), librarySort, '', !items.length, 'sort'],
+      null,
+      ...arrangementRows(!!one),
+    ]
+    if (one && !editLocked) arrange.push(null, layerMenu(idSet), group)
+    const insert: Command[] = [
+      ...imports(),
+      null,
+      [tr('Add text'), () => chooseTool('text'), 'T', editLocked, 'text'],
+      ...tools
+        .filter(([id]) => ['pen', 'rectangle', 'line', 'arrow'].includes(id))
+        .map(
+          ([id, , label]) =>
+            [label.split('  ')[0], () => chooseTool(id), label.split('  ')[1], editLocked, id] as Command,
+        ),
+    ]
+    const bar = [fileRows, insert, editRows, selection, arrange, viewRows]
+    menus.popup(bar[i], p, bar, i, keyboard)
+  }
+  const contextRequest = useRef<{ p: Point; onItem: boolean } | null>(null)
+  const [contextPending, setContextPending] = useState(false)
+  useEffect(() => {
+    if (contextPending && contextRequest.current) {
+      const { p, onItem } = contextRequest.current
+      contextRequest.current = null
+      setContextPending(false)
+      openContext(onItem, p)
+    }
+  }, [contextPending])
+  function openContext(onItem: boolean, p: Point) {
+    const at = {
+      x: clamp(p.x, 0, aw),
+      y: clamp(p.y, 0, ah) + (area.current?.getBoundingClientRect().top || 0),
+    }
+    const toolRows: Command[] = tools.map(([id, , label]) => [
+      label.split('  ')[0],
+      () => chooseTool(id),
+      label.split('  ')[1],
+      false,
+      id === 'box' ? 'newBox' : id,
+      id === tool,
+    ])
+    if ((!onItem || !one) && editLocked) {
+      menus.popup([selectAll, ...fitRows.slice(1), null, libraryRow, namesRow, prefRow], at)
+      return
+    }
+    if (!onItem || !one) {
+      menus.popup(
+        [
+          pasteRow(p),
+          ...imports(p),
+          [tr('Add text'), () => beginText(world(p, view)), 'T', false, 'text'],
+          null,
+          undo,
+          redo,
+          selectAll,
+          [
+            tr('Arrange all'),
+            layouts.map(
+              ([id, label]) =>
+                [
+                  label,
+                  () => arrangeNow(id, orderedItems(items, order.sort, order.reverse)),
+                  '',
+                  false,
+                  id,
+                ] as Command,
+            ),
+            '',
+            items.filter((i) => !i.locked).length < 2,
+            'grid',
+          ],
+          [tr('Switch tool'), toolRows, '', false, 'tools'],
+          null,
+          [
+            tr('View canvas'),
+            [
+              ...fitRows.slice(1),
+              namesRow,
+              [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), 'Tab'],
+            ],
+            '',
+            false,
+            'view',
+          ],
+          canvasGrid,
+          libraryRow,
+          prefRow,
+        ],
+        at,
+      )
+      return
+    }
+    menus.popup(selectionRows(p), at)
+  }
+  function doubleClick(a: Item) {
+    cancelClick()
+    if (a.kind === 'model' && a.asset?.missing) return inspect(a.id)
+    if (a.kind === 'image' || a.kind === 'video' || a.kind === 'audio' || a.kind === 'model') {
+      const multi = multiClick.current
+      const list =
+        multi?.id === a.id && performance.now() - multi.time < 700
+          ? items.filter((i) => multi.ids.includes(i.id))
+          : selected.includes(a)
+            ? selected
+            : [a]
+      multiClick.current = null
+      S(list.map((i) => i.id))
+      focus(list)
+    } else inspect(a.id)
+  }
+  const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
+  const drawn = selected.length > 0 && intersects(frame, screenRect) && tool === 'select' && !hidden
+  return (
+    <PlaybackContext.Provider value={playback}>
+      <StudioContext.Provider value={previewPrefs}>
+        <main
+          className={hidden ? 'hide' : ''}
+          style={
+            {
+              '--model-background':
+                canvas.modelBackground === 'transparent' ? undefined : canvas.modelBackground,
+            } as React.CSSProperties
+          }
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => e.preventDefault()}
+          onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={(e) => {
+            if (draft && !(e.target as HTMLElement).closest('.board,.format,.quickWrap')) finishText()
+            if (!(e.target as HTMLElement).closest('.menu,.quickWrap,.menuTrigger,.align')) dismiss()
+            if (
+              !(e.target as HTMLElement).closest('input,textarea,select') &&
+              document.activeElement instanceof HTMLSelectElement
+            )
+              document.activeElement.blur()
+          }}
+        >
+          <input
+            type="file"
+            multiple
+            hidden
+            accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.flac,.weba,.glb,.gltf,.obj,.stl,image/jpeg,image/webp,image/png,image/gif,image/bmp,image/avif,video/mp4,video/webm,video/quicktime,video/ogg"
+            ref={upload}
+            onChange={(e) => {
+              void importFiles(Array.from(e.target.files || []), undefined, replace.current)
+              e.target.value = ''
+            }}
+          />
+          <input
+            type="file"
+            hidden
+            accept=".goref"
+            ref={file}
+            onChange={(e) => {
+              if (e.target.files?.[0]) void openProject(e.target.files[0])
+              e.target.value = ''
+            }}
+          />
+          <Titlebar
+            autoHide={options.autoHideTitlebar}
+            keepVisible={renaming?.where === 'project'}
+            title={title}
+            dirty={dirty}
+            fileMenu={fileMenu}
+            activeMenu={menus.active}
+            drawer={drawer}
+            toggleLibrary={toggleLibrary}
+            close={() => state.current.exit()}
+            focus={fitSelected}
+          >
+            {renaming?.where === 'project' && (
+              <div className="projectEdit">
+                <InlineName name={renaming.name} label={tr('Project name')} done={finishName} />
+              </div>
+            )}
+          </Titlebar>
+          {menus.body}
+          <div className="stage">
+            <div
+              className={
+                'board tool-' +
+                (space ? 'pan' : tool) +
+                (active
+                  ? gesture.current?.type === 'pan'
+                    ? ' moving panning'
+                    : gesture.current?.type === 'orbit'
+                      ? ' moving orbiting orbit' + gesture.current.button
+                      : gesture.current?.type === 'move' && selected.some((a) => !a.locked)
+                        ? ' moving moveItem'
+                        : ' moving'
+                  : '')
+              }
+              ref={area}
+              onPointerMoveCapture={(e) => {
+                const pos = (pointer.current = local(e))
+                const ghost = boxPreview.current
+                if (ghost) {
+                  ghost.style.left = pos.x + 'px'
+                  ghost.style.top = pos.y + 'px'
+                  ghost.hidden = false
+                }
+              }}
+              onPointerLeave={() => {
+                if (boxPreview.current) boxPreview.current.hidden = true
+              }}
+              onPointerDownCapture={(e) => {
+                pointer.current = local(e)
+              }}
+              onPointerDown={down}
+              onDoubleClick={(e) => {
+                if (e.target === e.currentTarget && tool === 'select') focus()
+              }}
+              onPointerMove={move}
+              onPointerUp={(e) => end(false, local(e))}
+              onPointerCancel={() => end(true)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                if (busy || modal || picker || draft) return
+                const at = local(e)
+                const url = transferURL(e.dataTransfer)
+                const files = Array.from(e.dataTransfer.files)
+                if (
+                  files.length &&
+                  (!url || files.some((f) => kindOf(f.name) !== 'link' || /\.goref$/i.test(f.name)))
+                ) {
+                  void droppedFiles(files)
+                    .then((files) => state.current.drop(files, at))
+                    .catch(error)
+                } else {
+                  const text = e.dataTransfer.getData('text/plain')
+                  if (url) void addURL(url.url, 'auto', '', at, undefined, url.hint)
+                  else dropText(text, at)
+                }
+              }}
+              style={{
+                ...gridStyle(canvas, view.z, view.x, view.y),
+                cursor:
+                  active && gesture.current?.type === 'crop' ? cropCursor(gesture.current.edge!) : undefined,
+              }}
+            >
+              {tool === 'box' && !space && !active && (
+                <div
+                  className="boxPreview"
+                  ref={boxPreview}
+                  aria-hidden="true"
+                  hidden={!pointer.current}
+                  style={{
+                    left: pointer.current?.x,
+                    top: pointer.current?.y,
+                    transform: 'translate(-50%, -50%) scale(' + view.z + ')',
+                  }}
+                >
+                  <BoxFace
+                    a={{
+                      id: 'preview',
+                      color: defaults.box,
+                      name: nextBoxName(),
+                      kind: 'box',
+                      x: 0,
+                      y: 0,
+                      w: 200,
+                      h: 132,
+                      added: 0,
+                    }}
+                    contents={[]}
+                    target={false}
+                  />
+                </div>
+              )}
+              {!items.length && !draft && !editLocked && tool !== 'box' && (
+                <div className="empty">
+                  <div className="dropIcon">
+                    <ImagePlus />
+                  </div>
+                  <h2>{tr('Drop images, videos, audio, or 3D models here')}</h2>
+                  <p>{tr('Press Ctrl + V to paste an image, text, or a URL')}</p>
+                  <div>
+                    <button className="primary" onClick={() => void importFiles()}>
+                      <Plus />
+                      {tr('Import assets')}{' '}
+                    </button>
+                    <button onClick={() => link()}>
+                      <Link2 />
+                      {tr('Add URL')}{' '}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {layers.map((a) => {
+                if (draft?.id === a.id) return null
+                const r = display(a, view)
+                if (
+                  a.kind !== 'video' &&
+                  a.kind !== 'audio' &&
+                  renaming?.id !== a.id &&
+                  !intersects(r, screenRect) &&
+                  !(active && idSet.has(a.id))
+                )
+                  return null
+                return (
+                  <div
+                    key={project + ':' + a.id}
+                    data-item={a.id}
+                    aria-label={a.name}
+                    onPointerDownCapture={
+                      a.kind === 'audio'
+                        ? (e) => {
+                            if (
+                              e.button === 0 &&
+                              !space &&
+                              tool === 'select' &&
+                              !draft &&
+                              !idSet.has(a.id) &&
+                              (e.target as HTMLElement).closest('.waveform,input,button')
+                            )
+                              S(grouped([a], e.altKey))
+                          }
+                        : undefined
+                    }
+                    className={
+                      'node ' +
+                      a.kind +
+                      (hasTag(a) && r.w >= 48 ? ' named' : '') +
+                      (drawn && idSet.has(a.id) ? ' selected' : '') +
+                      (a.id === destination ? ' dest' : '') +
+                      (a.crop ? ' cropped' : '') +
+                      (a.flip ? ' flip' : '') +
+                      (a.locked ? ' locked' : '')
+                    }
+                    style={
+                      ['text', 'ink', 'shape', 'box'].includes(a.kind)
+                        ? {
+                            ...pos(r),
+                            width: a.kind === 'box' ? 200 : a.w / textScale(a),
+                            height: a.kind === 'box' ? 132 : a.h / textScale(a),
+                            transform:
+                              'scale(' + view.z * (a.kind === 'box' ? a.w / 200 : textScale(a)) + ')',
+                            transformOrigin: '0 0',
+                          }
+                        : pos(r)
+                    }
+                    onDoubleClick={(e) => {
+                      if (
+                        !e.altKey &&
+                        tool === 'select' &&
+                        !(e.target as HTMLElement).closest('button,input,.seek,.waveform')
+                      )
+                        doubleClick(a)
+                    }}
+                  >
+                    <CropView crop={a.kind === 'video' ? undefined : a.crop}>
+                      {a.kind === 'box' ? (
+                        <BoxFace a={a} contents={contents.get(a.id) ?? []} target={a.id === destination}>
+                          {renaming?.where === 'canvas' && renaming.id === a.id ? (
+                            <InlineName label={tr('Asset name')} name={a.name} done={finishName} />
+                          ) : undefined}
+                        </BoxFace>
+                      ) : (
+                        <Content
+                          zoom={view.z}
+                          audioEdit={
+                            a.kind === 'audio' && tool === 'select' && !editLocked && !a.locked
+                              ? {
+                                  alt,
+                                  change: (trim) =>
+                                    change(items.map((b) => (b.id === a.id ? { ...b, trim } : b))),
+                                }
+                              : undefined
+                          }
+                          live={
+                            (active && gesture.current?.type === 'orbit' && idSet.has(a.id)) ||
+                            wheelModel?.id === a.id
+                          }
+                          a={a.crop && (a.kind === 'shape' || a.kind === 'ink') ? uncrop(a) : a}
+                          notify={notify}
+                          relink={
+                            !editLocked ? () => void importFiles(undefined, undefined, a.id) : undefined
+                          }
+                          recolor={
+                            tool === 'select' && !editLocked
+                              ? (i, el) =>
+                                  chooseColor(
+                                    el,
+                                    a.palette![i],
+                                    (c) => ({
+                                      ...a,
+                                      palette: a.palette!.map((v, j) => (i === j ? c : v)),
+                                    }),
+                                    (color) => {
+                                      const swatches = [...defaults.palette.swatches]
+                                      while (swatches.length <= i)
+                                        swatches.push(colors[swatches.length % colors.length])
+                                      swatches[i] = color
+                                      remember({ palette: { ...defaults.palette, swatches } })
+                                    },
+                                  )
+                              : undefined
+                          }
+                        />
+                      )}
+                    </CropView>
+                    {a.locked && !hidden && (
+                      <span className="padlock">
+                        <Lock />
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+              {items.map((a) => {
+                if (a.kind === 'box') return null
+                const editing = renaming?.where === 'canvas' && renaming.id === a.id
+                if (!editing && (!hasTag(a) || hidden || draft?.id === a.id)) return null
+                const r = display(a, view)
+                if (!editing && (r.w < 48 || !intersects(r, screenRect))) return null
+                const x = editing ? clamp(r.x, 4, aw - 190) : r.x
+                const y = editing ? clamp(r.y - 24, 1, ah - 26) : r.y - 20
+                return (
+                  <div
+                    key={a.id}
+                    data-item={a.id}
+                    className={'nameTag' + (editing ? ' editing' : '') + (idSet.has(a.id) ? ' chosen' : '')}
+                    style={{ left: x, top: y, maxWidth: editing ? 188 : Math.min(225, r.w) }}
+                  >
+                    {editing ? (
+                      <InlineName label={tr('Asset name')} name={a.name} done={finishName} />
+                    ) : (
+                      <button
+                        title={a.name}
+                        onPointerDown={(e) => {
+                          if (e.button === 0 && !space) e.stopPropagation()
+                        }}
+                        onClick={() => {
+                          if (!space) {
+                            pick([a.id])
+                            if (!editLocked) setRename({ where: 'canvas', id: a.id, name: a.name })
+                          }
+                        }}
+                      >
+                        {a.name}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+              {alt &&
+                !active &&
+                !draft &&
+                !editLocked &&
+                !space &&
+                tool === 'select' &&
+                layers.map((a) =>
+                  canCrop(a) && !a.locked && intersects(display(a, view), screenRect) ? (
+                    <CropEdges key={a.id} r={display(a, view)} id={a.id} />
+                  ) : null,
+                )}
+              {active && gesture.current?.type === 'crop' && one && (
+                <div className="cropGhost" style={pos(display(uncrop(one), view))} />
+              )}
+              {active && gesture.current?.type === 'orbit' && gesture.current.button === 2 && one && (
+                <LightBall prefs={canvas} a={one} frame={frame} w={aw} h={ah} />
+              )}
+              {drawn && selected.length === 1 && one.kind === 'shape' && !one.crop
+                ? !editLocked &&
+                  !one.locked &&
+                  shapeHandles(one).map((p, i) => {
+                    const at = screen(p, view)
+                    return (
+                      <span
+                        key={i}
+                        data-handle={i}
+                        className={'shapeHandle ' + (one.shape === 'rectangle' ? 'handle' + i : 'endpoint')}
+                        style={{ left: at.x, top: at.y }}
+                      />
+                    )
+                  })
+                : drawn && (
+                    <div className="frame" style={pos(frame)}>
+                      {!editLocked &&
+                        selected.every((a) => resizable(a) && !a.locked) &&
+                        [0, 1, 2, 3].map((i) => <span key={i} data-corner={i} className={'corner c' + i} />)}
+                    </div>
+                  )}
+              {guides.map((g, i) => {
+                const vertical = g.axis === 'x'
+                const start = screen(vertical ? pt(g.value, g.from) : pt(g.from, g.value), view)
+                const length = (g.to - g.from) * view.z
+                return (
+                  <span
+                    key={g.axis + i}
+                    aria-hidden
+                    className={'snapGuide ' + g.axis + (g.gap ? ' distance' : '')}
+                    style={{
+                      left: Math.round(start.x),
+                      top: Math.round(start.y),
+                      width: vertical ? 1 : length,
+                      height: vertical ? length : 1,
+                    }}
+                  >
+                    {g.gap !== undefined && <b>{Number(g.gap.toFixed(2))} px</b>}
+                  </span>
+                )
+              })}
+              {marquee && <div className="marquee" style={pos(marquee)} />}
+              {draft && (
+                <TextEditor
+                  key={draft.id}
+                  a={draft}
+                  view={view}
+                  span={span}
+                  select={setSpan}
+                  revision={revision}
+                  picking={!!picker}
+                  finish={finishText}
+                  update={(text) => edit((a) => (a ? measure(retext(a, text)) : a))}
+                />
+              )}
+            </div>
+            {!hidden && (
+              <>
+                {folder && (
+                  <div className="boxTrail panel">
+                    <button title={tr('Go up one level  Alt+←')} onClick={() => enterBox(folder.parent)}>
+                      <CornerLeftUp />
+                      <span>
+                        {board.items.find((a) => a.id === folder.parent)?.name ?? tr('Main canvas')}
+                      </span>
+                    </button>
+                    <i />
+                    <b title={folder.name}>{folder.name}</b>
+                    {one && !editLocked && (
+                      <button
+                        title={tr('Move up one level')}
+                        disabled={selected.every((a) => a.locked)}
+                        onClick={() => moveInto(folder.parent)}
+                      >
+                        {tr('Move out')}{' '}
+                      </button>
+                    )}
+                  </div>
+                )}
+                <nav className="panel rail">
+                  {tools.map(([k, Icon, title], i) => (
+                    <div key={k}>
+                      {(i === 2 || i === 5) && <hr />}
+                      <Button
+                        title={title}
+                        disabled={editLocked && k !== 'pan' && k !== 'select'}
+                        active={space ? k === 'pan' : tool === k}
+                        onClick={() => chooseTool(k)}
+                      >
+                        <Icon fill={k === 'select' ? 'currentColor' : 'none'} />
+                      </Button>
+                    </div>
+                  ))}
+                  <hr />
+                  <Button
+                    active={tool === 'box' && !space}
+                    disabled={editLocked}
+                    title={tr('Add Box  B')}
+                    onClick={() => requestBox()}
+                  >
+                    <FolderPlus />
+                  </Button>
+                  <Button
+                    disabled={editLocked}
+                    title={tr('Import images, videos, audio, or 3D models')}
+                    onClick={() => void importFiles()}
+                  >
+                    <ImagePlus />
+                  </Button>
+                  <Button disabled={editLocked} title={tr('Add URL  Ctrl K')} onClick={() => link()}>
+                    <Link2 />
+                  </Button>
+                  <Button disabled={editLocked} title={tr('Add palette')} onClick={() => addPalette()}>
+                    <Palette />
+                  </Button>
+                  <hr />
+                  <Button
+                    cls="snapToggle"
+                    title={tr('Snap to objects')}
+                    active={options.snapObjects}
+                    onClick={() => updatePrefs({ snapObjects: !options.snapObjects })}
+                  >
+                    <Magnet />
+                  </Button>
+                </nav>
+                {!draft && !active && (toolsStyle || tool === 'text') && (
+                  <div
+                    className="format quick panel"
+                    aria-label="QuickBar"
+                    onWheel={(e) => {
+                      if (e.deltaY) {
+                        e.stopPropagation()
+                        formatWheel?.((e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 10 : 1))
+                      }
+                    }}
+                    onPointerDown={(e) => {
+                      if (!(e.target as HTMLElement).closest('input,select')) e.preventDefault()
+                    }}
+                  >
+                    {format}
+                  </div>
+                )}
+                <div className="bottom">
+                  <div className="panel zoom">
+                    <Button title={tr('Zoom out')} onClick={() => zoomBy(1 / 1.2)}>
+                      <Minus />
+                    </Button>
+                    <button
+                      title={tr('Reset to 100%')}
+                      className="percent"
+                      onClick={() => zoomBy(1 / view.z)}
+                    >
+                      {Math.round(view.z * 100)}%
+                    </button>
+                    <Button title={tr('Zoom in')} onClick={() => zoomBy(1.2)}>
+                      <Plus />
+                    </Button>
+                    <i />
+                    <Button title={tr('Fit all  0')} onClick={() => focus()}>
+                      <Scan />
+                    </Button>
+                    <Button
+                      cls="snapToggle"
+                      title={tr('Snap to grid')}
+                      active={options.snapGrid}
+                      onClick={() => updatePrefs({ snapGrid: !options.snapGrid })}
+                    >
+                      <Grid3X3 />
+                    </Button>
+                    <Button
+                      cls="editLock"
+                      active={editLocked}
+                      title={editLocked ? tr('Unlock editing') : tr('Lock editing')}
+                      onClick={toggleEditLock}
+                    >
+                      {editLocked ? <Lock /> : <LockOpen />}
+                    </Button>
+                  </div>
+                  <Button title={tr('Settings  Ctrl ,')} cls="panel" onClick={settings}>
+                    <Settings2 />
+                  </Button>
+                </div>
+                {drawer && (
+                  <Library
+                    key={folder?.id ?? project}
+                    list={
+                      gesture.current?.type === 'orbit'
+                        ? level
+                        : wheelModel
+                          ? merge(items, [wheelModel])
+                          : items
+                    }
+                    editLocked={editLocked}
+                    ids={ids}
+                    select={pick}
+                    locate={locate}
+                    o={order}
+                    set={setOrder}
+                    layout={arrangeNow}
+                    close={toggleLibrary}
+                    preview={inspect}
+                    renaming={renaming}
+                    rename={setRename}
+                    done={finishName}
+                    reorder={reorder}
+                    folderMenu={folderMenu}
+                    context={(id, at) => {
+                      dismiss()
+                      T('select')
+                      if (!idSet.has(id)) S([id])
+                      contextRequest.current = { p: local({ clientX: at.x, clientY: at.y }), onItem: true }
+                      setContextPending(true)
+                    }}
+                  />
+                )}
+                {!editLocked &&
+                  (draft || (drawn && (options.quick || menu === 'align' || menu === 'stroke'))) &&
+                  !renaming &&
+                  !active &&
+                  !modal && (
+                    <QuickBar
+                      drawer={drawer}
+                      format={format}
+                      wheel={formatWheel}
+                      editing={!!draft}
+                      items={draft ? [draft] : selected}
+                      act={act}
+                      arrange={arrangeNow}
+                      o={order}
+                      set={setOrder}
+                      at={quickAt}
+                      width={aw}
+                      height={ah}
+                      menu={menu}
+                      toggle={toggle}
+                    />
+                  )}
+              </>
+            )}
+            {hidden && (
+              <button
+                className="restore panel"
+                title={tr('Exit focus mode  Tab')}
+                onClick={() => hide(false)}
+              >
+                <Focus />
+              </button>
+            )}
+          </div>
+
+          {picker && <ColorPicker session={picker} />}
+          {modal === 'help' && (
+            <Modal title={tr('Keyboard shortcuts')} close={() => D('')}>
+              <Help />
+              <button
+                className="license"
+                onClick={() => {
+                  void fetch('/NOTICE.txt')
+                    .then((r) => r.text())
+                    .then(setNotices)
+                    .catch(error)
+                  D('licenses')
+                }}
+              >
+                GoRef {version}
+                {tr('· Third-party licenses')}{' '}
+              </button>
+            </Modal>
+          )}
+          {modal === 'licenses' && (
+            <Modal title={tr('Third-party licenses')} close={() => D('help')}>
+              <pre className="notices">{notices}</pre>
+            </Modal>
+          )}
+          {modal === 'url' && (
+            <Modal title={tr('Add URL')} close={() => D('')}>
+              <UrlForm
+                initial={url}
+                mode={defaults.urlMode}
+                add={(src, kind, name) => {
+                  remember({ urlMode: kind })
+                  void addURL(src, kind, name, urlAt.current)
+                }}
+              />
+            </Modal>
+          )}
+          {modal === 'editUrl' && one && (
+            <Modal title={tr('Edit URL')} close={() => D('')}>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const src = validURL(url)
+                  if (src) {
+                    void addURL(src, 'auto', one.name, undefined, one.id)
+                  }
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label={tr('Source URL')}
+                  type="url"
+                  value={url}
+                  onChange={(e) => setURL(e.target.value)}
+                />
+                <button className="primary" disabled={!validURL(url)}>
+                  {tr('Apply')}{' '}
+                </button>
+              </form>
+            </Modal>
+          )}
+          {!desktop && modal === 'confirm' && (
+            <Modal title={tr('Save changes?')} close={() => D('')}>
+              <p>{tr('“{name}” has unsaved changes.').replace('{name}', () => board.name)}</p>
+              <div className="actions">
+                <button
+                  className="danger"
+                  onClick={() => {
+                    D('')
+                    awaiting?.()
+                  }}
+                >
+                  {tr('Discard changes')}{' '}
+                </button>
+                <div className="spacer" />
+                <button onClick={() => D('')}>{tr('Cancel')}</button>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    void write().then((ok) => {
+                      if (ok) awaiting?.()
+                    })
+                  }
+                >
+                  {tr('Save')}{' '}
+                </button>
+              </div>
+            </Modal>
+          )}
+          {modal === 'prefs' && (
+            <aside className="browserSettings panel">
+              <SettingsPanel value={prefs} update={updatePrefs} />
+              <button onClick={() => D('')}>{tr('Close')}</button>
+            </aside>
+          )}
+          {sampling && !busy && !importer.progress && !toast && (
+            <div role="status" className="panel importStatus">
+              <span className="spin" />
+              {tr('Extracting palette')}{' '}
+            </div>
+          )}
+          {importer.progress && (
+            <div role="status" className="panel importStatus">
+              <span>
+                {tr('Importing')}{' '}
+                {importer.progress.total > 1
+                  ? ' ' + importer.progress.done + ' / ' + importer.progress.total
+                  : ''}
+              </span>
+              <div className="importTrack">
+                {importer.progress.total > 1 ? (
+                  <i style={{ width: (100 * importer.progress.done) / importer.progress.total + '%' }} />
+                ) : (
+                  <i className="indeterminate" />
+                )}
+              </div>
+              <CloseButton title={tr('Cancel import')} onClick={importer.cancel} />
+            </div>
+          )}
+          {busy && (
+            <div className="veil busy">
+              <div className="panel" role="status">
+                {savePercent === undefined ? <span className="spin" /> : null}
+                {busy}
+                {savePercent !== undefined && (
+                  <>
+                    <div
+                      className="importTrack"
+                      role="progressbar"
+                      aria-label={busy}
+                      aria-valuenow={savePercent}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <i style={{ width: savePercent + '%' }} />
+                    </div>
+                    <span className="savePercent">{savePercent}%</span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+          {toast && !importer.progress && (
+            <div role="status" className="toast">
+              {toast}
+            </div>
+          )}
+        </main>
+      </StudioContext.Provider>
+    </PlaybackContext.Provider>
+  )
+}
+createRoot(document.getElementById('root')!).render(
+  win?.label === 'update' ? (
+    <UpdatePrompt />
+  ) : win?.label === 'save-changes' ? (
+    <SaveChanges />
+  ) : win?.label === 'settings' ? (
+    <Preferences />
+  ) : (
+    <App />
+  ),
+)

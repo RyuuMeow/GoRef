@@ -1,0 +1,50 @@
+name: Release GoRef for Windows
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: node tools/sync-version.mjs --check
+      - run: npm ci
+      - run: npm test
+      - run: npm run tauri -- build
+      - run: cargo test --manifest-path src-tauri/thumbnail/Cargo.toml --locked --release
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
+      - name: Sign release files
+        env:
+          GOREF_UPDATE_PRIVATE_KEY: ${{ secrets.GOREF_UPDATE_PRIVATE_KEY }}
+        run: node tools/release.mjs --check
+      - name: Verify both files with the Windows updater
+        shell: pwsh
+        run: |
+          foreach ($file in (Get-ChildItem release -Filter *.exe)) {
+            $env:GOREF_RELEASE_FIXTURE = $file.FullName
+            cargo test --manifest-path src-tauri/Cargo.toml --release --locked signed_release_fixture
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Package the source and license
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=GoRef/ --output="release/GoRef-$env:GITHUB_REF_NAME-source.zip" HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath LICENSE,public/NOTICE.txt -Destination release
+          $hashes = Get-ChildItem -LiteralPath release -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name }
+          Set-Content -LiteralPath release/SHA256SUMS.txt -Value $hashes -Encoding utf8
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $files = (Get-ChildItem release -File).FullName
+          gh release create $env:GITHUB_REF_NAME @files --verify-tag --generate-notes --title "GoRef $env:GITHUB_REF_NAME"

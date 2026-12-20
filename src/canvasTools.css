@@ -1,0 +1,222 @@
+.lightBall {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  box-shadow: 0 2px 10px #0004;
+  background: #fff8;
+}
+.node.image {
+  box-shadow: none;
+  background: transparent;
+}
+.cropWindow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.cropSource {
+  position: absolute;
+}
+.node.shape.cropped,
+.node.ink.cropped {
+  pointer-events: auto;
+}
+.cropEdges,
+.cropGhost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 5;
+}
+.cropGhost {
+  outline: 1px dashed var(--mint);
+  opacity: 0.65;
+}
+.cropEdges span {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+.cropEdges span:is([data-edge='n'], [data-edge='s']) {
+  height: 9px;
+  left: 0;
+  right: 0;
+}
+.cropEdges span:is([data-edge='e'], [data-edge='w']) {
+  width: 9px;
+  top: 0;
+  bottom: 0;
+}
+.cropEdges span[data-edge^='n'] {
+  top: -4.5px;
+}
+.cropEdges span[data-edge^='s'] {
+  bottom: -4.5px;
+}
+.cropEdges span[data-edge$='e'] {
+  right: -4.5px;
+}
+.cropEdges span[data-edge$='w'] {
+  left: -4.5px;
+}
+.cropEdges span:is([data-edge='nw'], [data-edge='ne'], [data-edge='sw'], [data-edge='se']) {
+  width: 9px;
+  height: 9px;
+}
+.board.moving[style*='resize'] * {
+  cursor: inherit !important;
+}
+.node.model {
+  border-radius: 7px;
+}
+.studioTile {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--model-background, transparent);
+  display: grid;
+  place-items: center;
+}
+.thumb .studioTile {
+  background: var(--model-background, var(--hover));
+}
+.studioTile canvas,
+.studioTile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.studioPlaceholder {
+  color: var(--sub);
+  opacity: 0.7;
+}
+.orbitHint {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 0 5px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.orbitHint svg {
+  width: 16px;
+  height: 16px;
+  color: var(--mint);
+}
+.board.orbiting,
+.board.orbiting * {
+  cursor: grabbing;
+}
+.board.orbit2,
+.board.orbit2 * {
+  cursor: crosshair;
+}
+.zoom .icon.snapToggle.active,
+.zoom .icon.snapToggle.active:hover:not(:disabled) {
+  background: var(--mint);
+  color: var(--ink);
+}
+.icon.snapToggle.active:after {
+  display: none;
+}
+.snapGuide {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  color: var(--mint);
+  background: currentColor;
+  box-shadow: 0 0 0 0.5px #fff6;
+}
+.snapGuide::before,
+.snapGuide::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background:
+    linear-gradient(currentColor, currentColor) center/1px 100% no-repeat,
+    linear-gradient(currentColor, currentColor) center/100% 1px no-repeat;
+  transform: rotate(45deg);
+}
+.snapGuide::before {
+  left: -3px;
+  top: -3px;
+}
+.snapGuide::after {
+  right: -3px;
+  bottom: -3px;
+}
+.snapGuide.distance {
+  z-index: 5;
+}
+.snapGuide.distance::after,
+.snapGuide.distance::before {
+  transform: none;
+  background: currentColor;
+}
+.snapGuide.distance.y::before,
+.snapGuide.distance.y::after {
+  width: 1px;
+  height: 9px;
+  top: -4px;
+  bottom: auto;
+}
+.snapGuide.distance.y::before {
+  left: 0;
+}
+.snapGuide.distance.y::after {
+  right: 0;
+}
+.snapGuide.distance.x::before,
+.snapGuide.distance.x::after {
+  height: 1px;
+  width: 9px;
+  left: -4px;
+  right: auto;
+}
+.snapGuide.distance.x::before {
+  top: 0;
+}
+.snapGuide.distance.x::after {
+  bottom: 0;
+}
+.snapGuide b {
+  position: absolute;
+  white-space: nowrap;
+  background: var(--mint);
+  color: var(--ink);
+  padding: 1px 5px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px #0002;
+}
+.snapGuide.y b {
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.snapGuide.x b {
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+@media (max-height: 510px) {
+  .stage .rail button {
+    height: clamp(22px, calc((100vh - 86px) / 13), 30px);
+  }
+  .stage .rail {
+    gap: 0;
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "identifier": "studio.goref.board",
+  "productName": "GoRef",
+  "version": "../package.json",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "GoRef",
+        "width": 1320,
+        "height": 850,
+        "minWidth": 480,
+        "minHeight": 400,
+        "center": true,
+        "decorations": false,
+        "backgroundColor": "#e4e6e9",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "desktop",
+          "windows": ["main"],
+          "permissions": [
+            "core:default",
+            "core:window:allow-close",
+            "core:window:allow-destroy",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-start-dragging",
+            "core:window:allow-set-always-on-top",
+            "core:window:allow-set-title",
+            "core:window:allow-set-focus",
+            "core:window:allow-set-size",
+            "core:window:allow-maximize"
+          ]
+        },
+        {
+          "identifier": "settings-window",
+          "windows": ["settings"],
+          "permissions": [
+            "core:default",
+            "core:window:allow-close",
+            "core:window:allow-start-dragging",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-set-size",
+            "core:window:allow-internal-toggle-maximize"
+          ]
+        },
+        {
+          "identifier": "update",
+          "windows": ["update"],
+          "permissions": ["core:default","core:window:allow-close","core:window:allow-start-dragging"]
+        },
+        {
+          "identifier": "prompt",
+          "windows": ["save-changes"],
+          "permissions": ["core:default", "core:window:allow-close", "core:window:allow-start-dragging"]
+        }
+      ],
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https: http: media:; media-src 'self' blob: https: http: media:; connect-src 'self' blob: data: ipc: http://ipc.localhost http://gorefmedia.localhost https://gorefmedia.localhost https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://player.bilibili.com https://open.spotify.com https://w.soundcloud.com; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "license": "GPL-3.0-only",
+    "useLocalToolsDir": true,
+    "windows": {
+      "nsis": {
+        "languages": ["TradChinese", "English"],
+        "installerHooks": "./installer.nsh"
+      }
+    },
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"]
+  }
+}

@@ -1,0 +1,26 @@
+import { testProject } from './board.mjs'
+import { chromium } from 'playwright-core'
+const browser = await chromium.launch({ channel: 'msedge', headless: true })
+const page = await browser.newPage({ viewport: { width: 1320, height: 850 } })
+page.on('pageerror', (e) => console.log(e.message))
+await page.route('**/*', async (route) => {
+  const u = new URL(route.request().url())
+  if (u.hostname !== 'localhost') return route.abort()
+  const file = 'dist' + (u.pathname === '/' ? '/index.html' : u.pathname)
+  return route.fulfill({ path: file })
+})
+await page.goto('http://localhost/')
+await page
+  .locator('input[type=file]')
+  .last()
+  .setInputFiles([{ name: 'test.goref', mimeType: 'application/octet-stream', buffer: await testProject() }])
+await page.waitForSelector('.node')
+await page.waitForTimeout(500)
+await page.screenshot({ path: '../first.png' })
+await page.mouse.move(100, 120)
+await page.mouse.down()
+await page.mouse.move(1200, 780, { steps: 20 })
+await page.mouse.up()
+await page.waitForTimeout(200)
+await page.screenshot({ path: '../quick.png' })
+await browser.close()

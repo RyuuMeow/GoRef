@@ -1,0 +1,456 @@
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{self, Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+use tempfile::NamedTempFile;
+use uuid::Uuid;
+
+pub type Result<T> = std::result::Result<T, String>;
+pub fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+pub fn id() -> String {
+    Uuid::new_v4().to_string()
+}
+pub const EXT: &[&str] = &[
+    "jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "mp4", "m4v", "webm", "mov", "ogv", "glb",
+    "gltf", "obj", "stl", "wav", "mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "weba",
+];
+pub fn mime(name: &str) -> Option<&'static str> {
+    Some(match name.rsplit_once('.')?.1.to_lowercase().as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "weba" => "audio/webm",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "ogv" => "video/ogg",
+        "glb" => "model/gltf-binary",
+        "gltf" => "model/gltf+json",
+        "obj" => "model/obj",
+        "stl" => "model/stl",
+        _ => return None,
+    })
+}
+const MAGIC: &[u8] = b"GOREF01\n";
+const LIMIT: u64 = 64 * 1024 * 1024;
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Entry {
+    pub name: String,
+    pub size: u64,
+    pub offset: Option<u64>,
+    pub path: Option<PathBuf>,
+}
+#[derive(Serialize, Deserialize)]
+pub struct Manifest {
+    pub board: String,
+    pub assets: HashMap<String, Entry>,
+    pub mode: String,
+}
+#[derive(Clone)]
+pub struct Media {
+    pub meta: Entry,
+    // Separate handles let old undo snapshots survive an atomic project replacement.
+    pub file: Option<Arc<Mutex<File>>>,
+}
+impl Media {
+    pub fn import(path: PathBuf) -> Result<Self> {
+        let name = path
+            .file_name()
+            .ok_or(crate::i18n::tr("File name not found"))?
+            .to_string_lossy()
+            .to_string();
+        mime(&name).ok_or(crate::i18n::tr("This format is unsupported"))?;
+        let f = File::open(&path).map_err(err)?;
+        let info = f.metadata().map_err(err)?;
+        if !info.is_file() {
+            return Err(crate::i18n::tr("Select a file").into());
+        }
+        Ok(Self {
+            meta: Entry {
+                name,
+                size: info.len(),
+                path: Some(path),
+                offset: None,
+            },
+            file: Some(Arc::new(Mutex::new(f))),
+        })
+    }
+    pub fn transfer(&self, start: u64, len: u64, mut target: impl Write) -> Result<()> {
+        let mut f = self
+            .file
+            .as_ref()
+            .ok_or_else(|| crate::i18n::fill("Relink {}", &[&self.meta.name]))?
+            .lock()
+            .map_err(err)?;
+        f.seek(SeekFrom::Start(self.meta.offset.unwrap_or(0) + start))
+            .map_err(err)?;
+        let bytes = io::copy(&mut (&mut *f).take(len), &mut target).map_err(err)?;
+        if bytes != len {
+            return Err(crate::i18n::fill(
+                "The file size changed. Reimport {}.",
+                &[&self.meta.name],
+            ));
+        }
+        Ok(())
+    }
+    fn digest(&self, progress: &mut impl FnMut(u64)) -> Result<String> {
+        let mut h = Sha256::new();
+        self.transfer(0, self.meta.size, Meter(&mut h, progress))?;
+        Ok(format!("{:x}", h.finalize()))
+    }
+}
+pub type Assets = HashMap<String, Media>;
+fn local(p: &Path) -> bool {
+    let s = p.to_string_lossy();
+    p.is_absolute() && !s.starts_with(['\\', '/'])
+        || (cfg!(unix) && p.is_absolute() && !s.starts_with("//"))
+}
+
+pub fn read(path: &Path) -> Result<(Manifest, Assets)> {
+    let mut f = File::open(path).map_err(err)?;
+    let len = f.metadata().map_err(err)?.len();
+    let mut buf = [0; 8];
+    f.read_exact(&mut buf).map_err(err)?;
+    if buf != MAGIC || len < 16 {
+        return Err(crate::i18n::tr("Could not recognize this GoRef file").into());
+    }
+    f.seek(SeekFrom::End(-8)).map_err(err)?;
+    f.read_exact(&mut buf).map_err(err)?;
+    let n = u64::from_le_bytes(buf);
+    if n > LIMIT || n > len - 16 {
+        return Err(crate::i18n::tr("Project index error").into());
+    }
+    let end = len - 8 - n;
+    f.seek(SeekFrom::Start(end)).map_err(err)?;
+    let mut json = vec![0; n as usize];
+    f.read_exact(&mut json).map_err(err)?;
+    let m: Manifest = serde_json::from_slice(&json).map_err(err)?;
+    let shared = Arc::new(Mutex::new(f));
+    let mut assets = Assets::new();
+    for (key, e) in &m.assets {
+        if mime(&e.name).is_none() {
+            return Err(crate::i18n::tr("Unsupported media format").into());
+        }
+        let source = match (&e.path, e.offset) {
+            (None, Some(offset)) if offset >= 8 && offset <= end && e.size <= end - offset => {
+                Media {
+                    meta: e.clone(),
+                    file: Some(shared.clone()),
+                }
+            }
+            (Some(p), None) if local(p) && mime(&p.to_string_lossy()).is_some() => {
+                Media::import(p.clone()).unwrap_or_else(|_| Media {
+                    meta: e.clone(),
+                    file: None,
+                })
+            }
+            _ => return Err(crate::i18n::tr("Invalid file range or path").into()),
+        };
+        assets.insert(key.clone(), source);
+    }
+    Ok((m, assets))
+}
+
+// Meter the hash and write passes even for a single large video.
+struct Meter<'a, W, F>(W, &'a mut F);
+impl<W: Write, F: FnMut(u64)> Write for Meter<'_, W, F> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.0.write(buf)?;
+        (self.1)(n as u64);
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+#[cfg(test)]
+fn write(path: &Path, board: String, mode: String, assets: Assets) -> Result<(u64, Assets)> {
+    write_progress(path, board, mode, assets, &[], |_| {})
+}
+
+// Media bytes precede a JSON index and its little-endian byte length.
+// In reference mode original files are never moved or removed.
+pub fn write_progress(
+    path: &Path,
+    board: String,
+    mode: String,
+    assets: Assets,
+    preview: &[u8],
+    mut emit: impl FnMut(u8),
+) -> Result<(u64, Assets)> {
+    let total: u128 = assets
+        .values()
+        .filter(|a| mode == "copy" || a.meta.path.is_none())
+        .map(|a| a.meta.size as u128 * 2)
+        .sum();
+    let mut done = 0_u128;
+    let mut last = 0_u8;
+    emit(0);
+    let mut advance = |n: u64| {
+        done += n as u128;
+        let current = (done * 99 / total.max(1)).min(99) as u8;
+        if current > last {
+            last = current;
+            emit(current);
+        }
+    };
+    let parent = path
+        .parent()
+        .ok_or(crate::i18n::tr("Missing save location"))?;
+    let mut out = NamedTempFile::new_in(parent).map_err(err)?;
+    out.write_all(MAGIC).map_err(err)?;
+    let mut manifest = Manifest {
+        board,
+        mode: mode.clone(),
+        assets: HashMap::new(),
+    };
+    let mut dedup = HashMap::<String, Entry>::new();
+    for (key, a) in assets {
+        let mut meta = a.meta.clone();
+        if mode == "reference" && (!local(path) || meta.path.as_deref().is_some_and(|p| !local(p)))
+        {
+            return Err(crate::i18n::tr(
+                "Link mode supports local drives only. Use copy mode instead.",
+            )
+            .into());
+        }
+        if mode == "reference" && meta.path.is_some() {
+            // A broken link can still be saved as a link.
+        } else {
+            let hash = a.digest(&mut advance)?;
+            if let Some(prior) = dedup.get(&hash) {
+                meta.offset = prior.offset;
+                meta.path = prior.path.clone();
+                advance(meta.size);
+            } else {
+                if mode == "reference" {
+                    let folder = parent.join(format!(
+                        "{}.media",
+                        path.file_name().unwrap().to_string_lossy()
+                    ));
+                    std::fs::create_dir_all(&folder).map_err(err)?;
+                    let ext = meta
+                        .name
+                        .rsplit_once('.')
+                        .ok_or(crate::i18n::tr("Missing file extension"))?
+                        .1;
+                    let mut dest = folder.join(format!("{}.{}", &hash, ext));
+                    if dest.exists() && Media::import(dest.clone())?.digest(&mut |_| {})? != hash {
+                        dest = folder.join(format!("{}-{}.{}", hash, id(), ext));
+                    }
+                    if !dest.exists() {
+                        let mut file = NamedTempFile::new_in(&folder).map_err(err)?;
+                        a.transfer(0, meta.size, Meter(&mut file, &mut advance))?;
+                        file.as_file().sync_all().map_err(err)?;
+                        file.persist_noclobber(&dest).map_err(err)?;
+                    } else {
+                        advance(meta.size);
+                    }
+                    meta.path = Some(dest);
+                    meta.offset = None;
+                } else {
+                    meta.offset = Some(out.stream_position().map_err(err)?);
+                    meta.path = None;
+                    a.transfer(0, meta.size, Meter(&mut out, &mut advance))?;
+                }
+                dedup.insert(hash, meta.clone());
+            }
+        }
+        manifest.assets.insert(key, meta);
+    }
+    // Keep GOREF01 asset offsets and the manifest footer compatible with older readers.
+    if preview.len() <= 1_100_000 && preview.starts_with(b"\x89PNG\r\n\x1a\n") {
+        out.write_all(preview).map_err(err)?;
+        out.write_all(&(preview.len() as u32).to_le_bytes())
+            .map_err(err)?;
+        out.write_all(b"GRTN001\n").map_err(err)?;
+    }
+    let json = serde_json::to_vec(&manifest).map_err(err)?;
+    let n = json.len() as u64;
+    if n > LIMIT {
+        return Err(crate::i18n::tr("Project descriptor exceeds 64 MB").into());
+    }
+    out.write_all(&json).map_err(err)?;
+    out.write_all(&n.to_le_bytes()).map_err(err)?;
+    out.as_file().sync_all().map_err(err)?;
+    let len = out.stream_position().map_err(err)?;
+    if let Err(failed) = out.persist(path) {
+        #[cfg(windows)]
+        if failed.error.kind() == io::ErrorKind::PermissionDenied && path.is_file() {
+            replace_open_project(failed.file, path)
+                .map_err(|e| crate::i18n::tr("Could not update the project. Check file permissions or save as a new file. {e}").replace("{e}",&e.to_string()))?;
+        } else {
+            return Err(err(failed.error));
+        }
+        #[cfg(not(windows))]
+        return Err(err(failed.error));
+    }
+    let (_, assets) = read(path)?;
+    emit(100);
+    Ok((len, assets))
+}
+
+// MoveFileExW can reject an open destination even with FILE_SHARE_DELETE.
+// FileRenameInfoEx keeps any old media handles valid for undo and atomically
+// publishes the new file. Never truncate or remove the previous project.
+#[cfg(windows)]
+fn replace_open_project(temp: NamedTempFile, dest: &Path) -> io::Result<()> {
+    use std::{
+        mem::{offset_of, size_of},
+        os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileRenameInfoEx, SetFileAttributesW, SetFileInformationByHandle, DELETE,
+        FILE_ATTRIBUTE_NORMAL, FILE_RENAME_INFO,
+    };
+    const REPLACE_IF_EXISTS: u32 = 1;
+    const POSIX_SEMANTICS: u32 = 2;
+    let path = std::path::absolute(dest)?;
+    let target: Vec<u16> = path.as_os_str().encode_wide().collect();
+    let src: Vec<u16> = temp.path().as_os_str().encode_wide().chain([0]).collect();
+    let handle = File::options().access_mode(DELETE).open(temp.path())?;
+    let bytes = size_of::<FILE_RENAME_INFO>() + target.len() * 2;
+    let mut buffer = vec![0usize; bytes.div_ceil(size_of::<usize>())];
+    let ptr = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    // SAFETY: the zeroed buffer has pointer alignment and enough bytes for the
+    // trailing UTF-16 array. All buffers and handles live through the synchronous call.
+    unsafe {
+        (*ptr).Anonymous.Flags = REPLACE_IF_EXISTS | POSIX_SEMANTICS;
+        (*ptr).FileNameLength = (target.len() * 2) as u32;
+        let name = ptr
+            .cast::<u8>()
+            .add(offset_of!(FILE_RENAME_INFO, FileName))
+            .cast::<u16>();
+        std::ptr::copy_nonoverlapping(target.as_ptr(), name, target.len());
+        if SetFileAttributesW(src.as_ptr(), FILE_ATTRIBUTE_NORMAL) == 0
+            || SetFileInformationByHandle(
+                handle.as_raw_handle(),
+                FileRenameInfoEx,
+                ptr.cast(),
+                bytes as u32,
+            ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn open_snapshot_survives_resave() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = dir.path().join("保留 1.png");
+        let doc = dir.path().join("實測 01.goref");
+        std::fs::write(&img, b"old pixels").unwrap();
+        let (_, old) = write(
+            &doc,
+            "first".into(),
+            "copy".into(),
+            HashMap::from([("k".into(), Media::import(img).unwrap())]),
+        )
+        .unwrap();
+        let (_, current) = write(&doc, "second".into(), "copy".into(), old.clone()).unwrap();
+        let (_, linked) = write(&doc, "third".into(), "reference".into(), current.clone()).unwrap();
+        let mut bytes = vec![];
+        old["k"].transfer(0, 10, &mut bytes).unwrap();
+        assert_eq!(bytes, b"old pixels");
+        assert_eq!(
+            std::fs::read(linked["k"].meta.path.as_ref().unwrap()).unwrap(),
+            bytes
+        );
+        assert_eq!(read(&doc).unwrap().0.board, "third");
+    }
+    #[test]
+    fn roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = dir.path().join("圖 01.png");
+        let doc = dir.path().join("場景.goref");
+        std::fs::write(&img, b"0123456789").unwrap();
+        let a = Media::import(img.clone()).unwrap();
+        let assets = HashMap::from([("a".into(), a.clone()), ("b".into(), a)]);
+        let (_, assets) = write(&doc, "[]".into(), "reference".into(), assets).unwrap();
+        assert_eq!(assets["a"].meta.path, Some(img.clone()));
+        let (linked, reopened) = read(&doc).unwrap();
+        assert_eq!(linked.mode, "reference");
+        assert!(reopened.values().all(|media| media.file.is_some()));
+        assert_eq!(reopened["a"].meta.path.as_deref(), Some(img.as_path()));
+        let (_, assets) = write(&doc, "[]".into(), "copy".into(), assets).unwrap();
+        assert_eq!(assets["a"].meta.offset, Some(8));
+        assert_eq!(assets["b"].meta.offset, Some(8));
+        std::fs::remove_file(img).unwrap();
+        let mut part = Vec::new();
+        assets["a"].transfer(2, 5, &mut part).unwrap();
+        assert_eq!(part, b"23456");
+        let (_, assets) = write(&doc, "[]".into(), "reference".into(), assets).unwrap();
+        let link = assets["a"].meta.path.clone().unwrap();
+        assert_eq!(std::fs::read(&link).unwrap(), b"0123456789");
+        std::fs::remove_file(&link).unwrap();
+        let (_, broken) = read(&doc).unwrap();
+        assert!(broken["a"].file.is_none());
+        let (_, broken) = write(&doc, "edited".into(), "reference".into(), broken).unwrap();
+        assert_eq!(broken["a"].meta.path.as_ref(), Some(&link));
+        assert!(broken["a"].file.is_none());
+        let old = std::fs::read(&doc).unwrap();
+        assert!(write(&doc, "[]".into(), "copy".into(), broken).is_err());
+        assert_eq!(std::fs::read(&doc).unwrap(), old);
+    }
+    #[test]
+    fn linked_files_require_local_media_paths() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("links.goref");
+        for path in [
+            "relative.png",
+            r"\\server\share\picture.png",
+            "https://example.org/picture.jpg",
+            "file.txt",
+        ] {
+            let path = if path == "file.txt" {
+                d.path().join(path)
+            } else {
+                PathBuf::from(path)
+            };
+            let manifest = serde_json::json!({
+                "mode":"reference", "board":"{}", "assets":{
+                    "x": {"name":"picture.png", "size":1, "offset":null, "path":path}
+                }
+            })
+            .to_string();
+            let mut data = MAGIC.to_vec();
+            data.extend(manifest.as_bytes());
+            data.extend((manifest.len() as u64).to_le_bytes());
+            std::fs::write(&file, data).unwrap();
+            assert!(read(&file).is_err());
+        }
+    }
+    #[test]
+    fn invalid_range() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("bad.goref");
+        let mut data = MAGIC.to_vec();
+        let m=br#"{"mode":"copy","board":"{}","assets":{"x":{"offset":8,"size":128,"name":"a.jpg","path":null}}}"#;
+        data.extend(m);
+        data.extend((m.len() as u64).to_le_bytes());
+        std::fs::write(&file, data).unwrap();
+        assert!(read(&file).is_err());
+    }
+}
