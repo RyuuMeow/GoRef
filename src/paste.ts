@@ -1,6 +1,10 @@
 import { bounds, uid, type Item, type Point } from './model.ts'
 import { subTree } from './objects.ts'
 
+export function rebindMedia(tree: Item[], keys: Record<string, string>) {
+  return tree.map((a) => (a.asset ? { ...a, asset: { ...a.asset, id: keys[a.asset.id] } } : a))
+}
+
 export function captureTree(items: Item[], selected: Set<string>) {
   const tree = subTree(items, selected)
   return tree.map((a) => (selected.has(a.id) ? { ...a, parent: undefined } : a))

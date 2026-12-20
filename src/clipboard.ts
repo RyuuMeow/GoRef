@@ -77,6 +77,7 @@ export async function publish(tree: Item[], token: string) {
   if (desktop)
     return invoke<void>('copy_objects', {
       token,
+      tree: JSON.stringify(tree),
       ids,
       text,
       image: canvas?.toDataURL('image/png').split(',')[1],

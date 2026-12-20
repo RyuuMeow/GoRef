@@ -32,6 +32,7 @@ use tauri::{
 #[derive(Default)]
 struct Library {
     assets: Mutex<Assets>,
+    copied: Mutex<Option<clipboard::Snapshot>>,
     drops: Mutex<HashSet<PathBuf>>,
     recent: Mutex<()>,
     docs: Mutex<HashMap<String, PathBuf>>,
@@ -948,6 +949,7 @@ fn main() {
             audio::waveform,
             clipboard::copy_objects,
             clipboard::owns_clipboard,
+            clipboard::paste_objects,
             update::launch_on_login,
             update::check_update,
             update::pending_update,

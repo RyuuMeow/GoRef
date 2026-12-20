@@ -1,3 +1,4 @@
+import { rebindMedia } from './paste.ts'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { flushSync } from 'react-dom'
@@ -652,8 +653,7 @@ export class Tabs {
     void invoke<Record<string, string>>('tab_copy_media', { ids })
       .then((keys) => {
         if (dest !== this.active || this.busy || !this.editor.ready()) return
-        const copies = items.map((a) => (a.asset ? { ...a, asset: { ...a.asset, id: keys[a.asset.id] } } : a))
-        this.editor.paste(copies, point)
+        this.editor.paste(rebindMedia(items, keys), point)
       })
       .catch(this.editor.error)
   }

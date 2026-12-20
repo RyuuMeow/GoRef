@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 const dir = await mkdtemp(path.resolve('../goref-native-'))
 console.log('Native test', dir)
+const crossPaste = process.argv.includes('--window-paste')
 const fixture = process.argv.includes('--project')
 const studio = process.argv.includes('--studio')
 const bakeDemo = process.argv.includes('--bake')
@@ -34,7 +35,8 @@ const doc = path.join(
           ? 'GoRef-35.goref'
           : '實測 01.goref',
 )
-if (replay) await writeFile(doc, await replayBoard(process.argv[process.argv.indexOf('--replay') + 1]))
+if (crossPaste) await writeFile(doc, await (await import('./windowPaste.mjs')).windowPasteBoard())
+else if (replay) await writeFile(doc, await replayBoard(process.argv[process.argv.indexOf('--replay') + 1]))
 else if (audioTest) await writeFile(doc, checkAudio ? await readFile('../Audio.goref') : await audioBoard())
 if (materials) await writeFile(doc, await materialBoard())
 if (review) await writeFile(doc, await readFile('../Baking.goref'))
@@ -129,7 +131,7 @@ if (software) {
   await mkdir(path.join(dir, 'studio.goref.board'))
   await writeFile(path.join(dir, 'studio.goref.board', 'graphics.txt'), 'software')
 }
-if (!audioTest && !materials && !fixture && !studio && !demo) {
+if (!crossPaste && !audioTest && !materials && !fixture && !studio && !demo) {
   // Start with real history in the isolated test profile, without a CLI path.
   const { testProject } = await import('./board.mjs')
   const last = path.join(dir, '潮汐計畫.goref')
@@ -139,7 +141,7 @@ if (!audioTest && !materials && !fixture && !studio && !demo) {
 }
 const app = spawn(
   path.resolve('src-tauri/target/release/goref.exe'),
-  audioTest || materials || fixture || studio || demo ? [doc] : [],
+  crossPaste || audioTest || materials || fixture || studio || demo ? [doc] : [],
   {
     windowsHide: true,
     env: {
@@ -180,7 +182,7 @@ try {
   const defaults = process.argv.includes('--defaults')
   // The other scenarios exercise an existing, single-board Traditional Chinese profile.
   const singleBoard = { language: 'zh-TW', tabs: false }
-  if (!defaults) {
+  if (!defaults && !crossPaste) {
     await page.evaluate((pref) => {
       const key = 'goref-preferences'
       localStorage.setItem(key, JSON.stringify(pref))
@@ -189,7 +191,7 @@ try {
     await page.locator('.tabStrip').waitFor({ state: 'detached' })
   }
   if (replay) await page.locator('.node.audio').waitFor()
-  else if (materials || demo)
+  else if (materials || demo || crossPaste)
     await page.waitForFunction(() => document.querySelector('.node.model img')?.naturalWidth === 1024)
   else if (studio)
     await page.waitForFunction(
@@ -230,7 +232,10 @@ try {
     }
     throw Error('獨立儲存視窗未顯示')
   }
-  if (defaults) {
+  if (crossPaste) {
+    const { verifyWindowPaste } = await import('./windowPaste.mjs')
+    await verifyWindowPaste(page, browser, doc)
+  } else if (defaults) {
     const { checkDefaults } = await import('./defaults.mjs')
     await checkDefaults(page, dir, browser)
   } else if (process.argv.includes('--tabs')) {

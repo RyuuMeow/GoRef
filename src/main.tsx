@@ -2,7 +2,7 @@ import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
 import { discard } from './storage.ts'
 import { publish, plainText } from './clipboard.ts'
-import { captureTree, pasteTree } from './paste.ts'
+import { captureTree, pasteTree, rebindMedia } from './paste.ts'
 import { LightBall } from './LightBall.tsx'
 import { bake } from './bake.ts'
 import { CropView, CropEdges, cropCursor } from './CropView.tsx'
@@ -271,6 +271,18 @@ function App() {
   const clipboard = useRef<{ tree: Item[]; token: string; project: string; ready: Promise<boolean> } | null>(
     null,
   )
+  const [canPaste, setCanPaste] = useState(false)
+  useEffect(() => {
+    if (!win) return
+    const check = () => void invoke<boolean>('owns_clipboard').then(setCanPaste, () => setCanPaste(false))
+    check()
+    const stop = win.onFocusChanged(({ payload }) => {
+      if (payload) check()
+    })
+    return () => {
+      void stop.then((f) => f())
+    }
+  }, [])
   const pasteTimer = useRef(0)
   const pointer = useRef<Point | undefined>(undefined)
   const pasteAt = () => pointer.current ?? mid
@@ -2104,36 +2116,60 @@ function App() {
         })
       : publish(tree, token)
     const ready = task
-      .then(() => true)
+      .then(() => {
+        setCanPaste(true)
+        return true
+      })
       .catch((e) => {
         error(e)
         return false
       })
     clipboard.current = { tree, token, project, ready }
   }
-  const pasteHere = useRef<(tree: Item[], p?: Point) => void>(() => {})
-  pasteHere.current = (tree, p) => {
-    if (busy || draft || renaming || modal || picker || editLocked || gesture.current) return
-    const at = world(p ?? pasteAt(), view)
-    const { copies, roots } = pasteTree(tree, items, folder?.id, at)
+  const pasteHere = useRef<(tree: Item[], at: Point, destination: string, parent?: string) => void>(() => {})
+  pasteHere.current = (tree, at, destination, parent) => {
+    if (
+      busy ||
+      draft ||
+      renaming ||
+      modal ||
+      picker ||
+      editLocked ||
+      gesture.current ||
+      tabs.busy ||
+      destination !== project ||
+      parent !== folder?.id
+    )
+      return
+    const { copies, roots } = pasteTree(tree, items, parent, at)
     commit({ ...board, items: [...board.items, ...copies] })
     pick(roots)
   }
   async function pasteCopied(p?: Point, fromEvent = false) {
-    const point = p ?? pasteAt()
+    // Capture in the destination's coordinate system before waiting for the OS.
+    const at = world(p ?? pasteAt(), view)
     const clip = clipboard.current
-    if (!clip || !(await clip.ready)) return false
-    if (clip !== clipboard.current) return false
+    if (clip) await clip.ready
+    if (clip !== clipboard.current) return true
     try {
-      if (desktop && !(await invoke<boolean>('owns_clipboard', { token: clip.token }))) {
-        if (!fromEvent) notify(tr('The clipboard changed. Press Ctrl + V to paste its new contents.'))
-        clipboard.current = null
-        return false
-      }
-      if (tabs.enabled && clip.project !== project) {
-        const r = area.current!.getBoundingClientRect()
-        tabs.copyHere(clip.tree, pt(point.x + r.x, point.y + r.y))
-      } else pasteHere.current(clip.tree, point)
+      let tree = clip?.tree
+      if (desktop) {
+        const result = await invoke<{ tree: string | null; keys: Record<string, string> } | null>(
+          'paste_objects',
+          {
+            localToken: clip?.project === project ? clip.token : null,
+          },
+        )
+        if (!result) {
+          setCanPaste(false)
+          if (!fromEvent) notify(tr('The clipboard changed. Press Ctrl + V to paste its new contents.'))
+          if (clip === clipboard.current) clipboard.current = null
+          return false
+        }
+        if (result.tree !== null) tree = rebindMedia(JSON.parse(result.tree), result.keys)
+      } else if (!clip || !(await clip.ready)) return false
+      if (!tree) return false
+      pasteHere.current(tree, at, project, folder?.id)
       return true
     } catch (e) {
       error(e)
@@ -2253,7 +2289,7 @@ function App() {
         if (!e.repeat) copySelection()
         return
       }
-      if (k === 'v' && !editLocked && clipboard.current) {
+      if (k === 'v' && !editLocked && (desktop || clipboard.current)) {
         // WebView2 may skip DOM paste when Explorer's file-drop format is the only public type.
         clearTimeout(pasteTimer.current)
         const point = pasteAt()
@@ -2464,8 +2500,7 @@ function App() {
       const pastedURL = e.clipboardData && transferURL(e.clipboardData)
       e.preventDefault()
       if (
-        clipboard.current &&
-        (desktop || text === plainText(clipboard.current.tree)) &&
+        (desktop || (clipboard.current && text === plainText(clipboard.current.tree))) &&
         (await pasteCopied(point, true))
       )
         return
@@ -2594,7 +2629,7 @@ function App() {
     tr('Paste objects'),
     () => void pasteCopied(p),
     'Ctrl+V',
-    editLocked || !clipboard.current,
+    editLocked || !canPaste,
     'paste',
   ]
   const editRows: Command[] = [
@@ -3152,7 +3187,7 @@ function App() {
           if (p.y < r.top) return
           p = pt(p.x - r.x, p.y - r.y)
         }
-        pasteHere.current(tree, p ?? mid)
+        pasteHere.current(tree, world(p ?? mid, view), project, folder?.id)
       },
       async ask() {
         if (!dirty) return true

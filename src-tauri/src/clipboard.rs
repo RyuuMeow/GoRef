@@ -1,7 +1,7 @@
 //! Publish Explorer-compatible file drops. Rich canvas state stays in the
 //! originating process, keyed to a nonce in a private clipboard format.
 use crate::{
-    project::{err, mime, Media, Result},
+    project::{err, id, mime, Assets, Media, Result},
     Library,
 };
 use std::{
@@ -421,15 +421,71 @@ mod platform {
         }
     }
 }
+// Keep exactly one private object tree per GoRef process. Only its random
+// token goes onto the public clipboard. The media are cheap handle clones
+// that outlive a detached source window, its project and its undo history.
+pub(crate) struct Snapshot {
+    token: uuid::Uuid,
+    tree: String,
+    media: Assets,
+}
+
+impl Snapshot {
+    fn current(&self, window: &WebviewWindow) -> Result<bool> {
+        #[cfg(windows)]
+        return platform::owns(window.hwnd().map_err(err)?.0 as isize, self.token);
+        #[cfg(not(windows))]
+        Ok(false)
+    }
+}
+
 #[tauri::command]
-pub fn owns_clipboard(window: WebviewWindow, token: String) -> Result<bool> {
-    #[cfg(windows)]
-    return platform::owns(
-        window.hwnd().map_err(err)?.0 as isize,
-        uuid::Uuid::parse_str(&token).map_err(err)?,
-    );
-    #[cfg(not(windows))]
-    Ok(false)
+pub fn owns_clipboard(window: WebviewWindow, lib: State<Library>) -> Result<bool> {
+    let copied = lib.copied.lock().unwrap();
+    match copied.as_ref() {
+        Some(snapshot) => snapshot.current(&window),
+        None => Ok(false),
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct ObjectPaste {
+    tree: Option<String>,
+    keys: std::collections::HashMap<String, String>,
+}
+
+#[tauri::command]
+pub fn paste_objects(
+    window: WebviewWindow,
+    lib: State<Library>,
+    local_token: Option<String>,
+) -> Result<Option<ObjectPaste>> {
+    let copied = lib.copied.lock().unwrap();
+    let Some(snapshot) = copied.as_ref() else {
+        return Ok(None);
+    };
+    if !snapshot.current(&window)? {
+        return Ok(None);
+    }
+    // The same board can use its in-memory copy. Other boards must get their
+    // own handles because saving a project replaces its backing files.
+    let local = local_token
+        .as_deref()
+        .and_then(|s| uuid::Uuid::parse_str(s).ok())
+        == Some(snapshot.token);
+    let mut keys = std::collections::HashMap::new();
+    if !local {
+        let mut pool = lib.assets.lock().unwrap();
+        for (source, media) in &snapshot.media {
+            let key = id();
+            pool.insert(key.clone(), media.clone());
+            keys.insert(source.clone(), key);
+        }
+    }
+    Ok(Some(ObjectPaste {
+        tree: (!local).then(|| snapshot.tree.clone()),
+        keys,
+    }))
 }
 
 #[tauri::command]
@@ -437,6 +493,7 @@ pub async fn copy_objects(
     window: WebviewWindow,
     lib: State<'_, Library>,
     token: String,
+    tree: String,
     ids: Vec<String>,
     image: Option<String>,
     text: String,
@@ -485,8 +542,8 @@ pub async fn copy_objects(
                 None
             };
             let dir = temp.as_ref().map(|v| v.path()).unwrap_or(&cache);
-            for a in assets {
-                let p = media_path(dir, &a)?;
+            for a in &assets {
+                let p = media_path(dir, a)?;
                 if seen.insert(p.clone()) {
                     paths.push(p)
                 }
@@ -504,6 +561,8 @@ pub async fn copy_objects(
                     .collect();
                 fs::write(dir.join(".goref-files"), staged.join("\n")).map_err(err)?;
             }
+            let state = window.state::<Library>();
+            let mut copied = state.copied.lock().unwrap();
             platform::put(
                 hwnd,
                 token,
@@ -512,6 +571,12 @@ pub async fn copy_objects(
                 image.as_ref().or(preview.as_ref()),
                 sequence,
             )?;
+            *copied = Some(Snapshot {
+                token,
+                tree,
+                media: ids.into_iter().zip(assets).collect(),
+            });
+            drop(copied);
             // Explorer may paste after GoRef has closed. Keep staged copies in the app cache.
             if let Some(dir) = temp {
                 let _ = dir.keep();
