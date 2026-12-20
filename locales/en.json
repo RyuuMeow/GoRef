@@ -555,6 +555,7 @@
   "Only the main window can confirm saving": "Only the main window can confirm saving",
   "Invalid option": "Invalid option",
   "Language": "Language",
+  "Follow system ({language})": "Follow system ({language})",
   "About": "About",
   "Version": "Version",
   "Check for updates": "Check for updates",

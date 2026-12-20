@@ -1,4 +1,4 @@
-import { tr } from './i18n.ts'
+import { tr, resolveLanguage } from './i18n.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
@@ -20,9 +20,10 @@ export function useDesktop(
   dirty: boolean,
   save: () => void,
 ) {
+  const language = resolveLanguage(data.language)
   useEffect(() => {
-    if (win && !detached) void invoke('set_language', { language: data.language })
-  }, [data.language])
+    if (win && !detached) void invoke('set_language', { language })
+  }, [language])
   const latest = useRef({ data, update, open, save })
   latest.current = { data, update, open, save }
   useEffect(() => {

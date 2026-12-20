@@ -1,4 +1,4 @@
-import { tr, localized, setLanguage, parseLanguage, type Language } from './i18n.ts'
+import { tr, localized, setLanguage, parseLanguage, type LanguagePreference } from './i18n.ts'
 import { clamp, type CanvasPrefs, type Item, type Mode } from './model.ts'
 import { studioDefault } from './orbit.ts'
 export const accents = localized(() => ({
@@ -13,7 +13,7 @@ export type AppPrefs = {
   hideSingleTab: boolean
   restoreTabs: boolean
   pauseTabs: boolean
-  language: Language
+  language: LanguagePreference
   autoUpdate: boolean
   autoHideTitlebar: boolean
   theme: 'system' | 'dark' | 'light'
@@ -37,18 +37,18 @@ export type Settings = AppPrefs &
   CanvasPrefs & { mode: Mode; name: string; project: string; count: number; tabsBlocked?: boolean }
 export type Update = Partial<CanvasPrefs & AppPrefs & { mode: Mode }>
 export const appDefault: AppPrefs = {
-  tabs: false,
+  tabs: true,
   hideSingleTab: false,
   restoreTabs: true,
   pauseTabs: true,
   theme: 'light',
-  language: 'zh-TW',
+  language: 'system',
   autoUpdate: true,
   autoHideTitlebar: false,
   accent: 'blue',
   blank: false,
   wheel: 100,
-  stabilization: 0,
+  stabilization: 100,
   snapObjects: false,
   snapGrid: false,
   editLocked: false,
@@ -101,7 +101,7 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
 }
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
   return {
-    tabs: v.tabs === true,
+    tabs: typeof v.tabs === 'boolean' ? v.tabs : appDefault.tabs,
     hideSingleTab: v.hideSingleTab === true,
     restoreTabs: v.restoreTabs !== false,
     pauseTabs: v.pauseTabs !== false,

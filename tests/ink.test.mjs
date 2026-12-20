@@ -39,7 +39,8 @@ test('stabilization preserves endpoints and straight lines and reduces noise con
       near(p.y, smooth[i / 2].y)
     }
   })
-  assert.equal(appPrefs({}).stabilization, 0)
+  assert.equal(appPrefs({}).stabilization, 100)
+  assert.equal(appPrefs({ stabilization: 0 }).stabilization, 0)
   assert.equal(appPrefs({ stabilization: 105 }).stabilization, 100)
   assert.equal(appPrefs({ stabilization: 57 }).stabilization, 57)
 })

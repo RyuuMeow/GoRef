@@ -12,16 +12,38 @@ export const languages = {
   ko: '한국어',
 }
 export type Language = keyof typeof languages
+export type LanguagePreference = Language | 'system'
 const catalogs = { en, 'zh-TW': zhTW, 'zh-CN': zhCN, ja, ko }
-export function parseLanguage(value: unknown): Language {
-  return typeof value === 'string' && Object.hasOwn(languages, value) ? (value as Language) : 'zh-TW'
+export function parseLanguage(value: unknown): LanguagePreference {
+  return typeof value === 'string' && Object.hasOwn(languages, value) ? (value as Language) : 'system'
 }
-let language: Language = 'zh-TW'
+export function languageForLocale(tag: string): Language {
+  try {
+    const locale = new Intl.Locale(tag.replaceAll('_', '-'))
+    if (locale.language === 'zh') return locale.maximize().script === 'Hant' ? 'zh-TW' : 'zh-CN'
+    if (locale.language === 'ja' || locale.language === 'ko') return locale.language
+  } catch {
+    // An empty or malformed language tag uses the English catalog.
+  }
+  return 'en'
+}
+
+export let systemLanguage = languageForLocale(globalThis.navigator?.language ?? '')
+export function setSystemLocale(tag: string) {
+  systemLanguage = languageForLocale(tag)
+}
+export function resolveLanguage(choice: LanguagePreference): Language {
+  return choice === 'system' ? systemLanguage : choice
+}
+let language = systemLanguage
 try {
-  language = parseLanguage(JSON.parse(localStorage.getItem('goref-preferences') || '{}').language)
+  language = resolveLanguage(
+    parseLanguage(JSON.parse(localStorage.getItem('goref-preferences') || '{}').language),
+  )
 } catch {}
 const refresh: (() => void)[] = []
-export function setLanguage(next: Language) {
+export function setLanguage(choice: LanguagePreference) {
+  const next = resolveLanguage(choice)
   if (typeof document !== 'undefined') document.documentElement.lang = next
   if (next === language) return
   language = next

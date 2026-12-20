@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { languages, setLanguage, parseLanguage, tr } from '../src/i18n.ts'
-import { appPrefs, accents } from '../src/preferences.ts'
+import {
+  languages,
+  setLanguage,
+  parseLanguage,
+  languageForLocale,
+  setSystemLocale,
+  resolveLanguage,
+  tr,
+} from '../src/i18n.ts'
+import { appPrefs, appDefault, accents } from '../src/preferences.ts'
 
 test('Language files contain the English keys with matching placeholders', () => {
   const messages = (lang) => JSON.parse(readFileSync('locales/' + lang + '.json', 'utf8'))
@@ -20,12 +28,39 @@ test('Language files contain the English keys with matching placeholders', () =>
     assert.equal(accents.mono[2], dict['Black and white'])
   }
   setLanguage('zh-TW')
-  assert.equal(parseLanguage('toString'), 'zh-TW')
+  assert.equal(parseLanguage('toString'), 'system')
   assert.equal(appPrefs({}).autoUpdate, true)
   assert.equal(appPrefs({ autoUpdate: false }).autoUpdate, false)
   assert.equal(appPrefs({}).autoHideTitlebar, false)
   assert.equal(appPrefs({ autoHideTitlebar: true }).autoHideTitlebar, true)
   assert.equal(appPrefs({ language: 'ja', autoUpdate: true }).language, 'ja')
+})
+test('clean profile and reset use tabs, full stabilization and the system UI language', () => {
+  assert.deepEqual(appPrefs({}), appDefault)
+  assert.equal(appDefault.tabs, true)
+  assert.equal(appDefault.stabilization, 100)
+  assert.equal(appDefault.language, 'system')
+  const pref = { tabs: false, stabilization: 0, language: 'zh-TW' }
+  assert.deepEqual(appPrefs(pref), { ...appDefault, ...pref })
+})
+test('display languages, Chinese scripts, fallback and manual override', () => {
+  for (const [code, tags] of Object.entries({
+    'zh-TW': ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant', 'zh-Hant-CN'],
+    'zh-CN': ['zh', 'zh-CN', 'zh_SG', 'zh-Hans-TW'],
+    ja: ['ja-JP'],
+    ko: ['ko-KR'],
+    en: ['en-GB', 'fr-FR', '', '??'],
+  }))
+    for (const tag of tags) assert.equal(languageForLocale(tag), code, tag)
+  setSystemLocale('ja-JP')
+  setLanguage('system')
+  assert.equal(resolveLanguage('system'), 'ja')
+  assert.equal(resolveLanguage('zh-CN'), 'zh-CN')
+  assert.equal(tr('File'), 'ファイル')
+  setSystemLocale('ko-KR')
+  setLanguage('system')
+  assert.equal(resolveLanguage('system'), 'ko')
+  setLanguage('zh-TW')
 })
 test('Frontend, Tauri and Cargo use the same version', () => {
   const v = JSON.parse(readFileSync('package.json', 'utf8')).version

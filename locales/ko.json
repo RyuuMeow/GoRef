@@ -555,6 +555,7 @@
   "Only the main window can confirm saving": "기본 창에서만 저장을 확인할 수 있습니다",
   "Invalid option": "옵션이 잘못되었습니다",
   "Language": "언어",
+  "Follow system ({language})": "시스템 설정 따르기 ({language})",
   "About": "앱 정보",
   "Version": "버전",
   "Check for updates": "업데이트 확인",

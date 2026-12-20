@@ -177,6 +177,17 @@ try {
   })
   page.on('pageerror', (e) => console.log(e))
   await page.locator('.node').first().waitFor()
+  const defaults = process.argv.includes('--defaults')
+  // The other scenarios exercise an existing, single-board Traditional Chinese profile.
+  const singleBoard = { language: 'zh-TW', tabs: false }
+  if (!defaults) {
+    await page.evaluate((pref) => {
+      const key = 'goref-preferences'
+      localStorage.setItem(key, JSON.stringify(pref))
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }))
+    }, singleBoard)
+    await page.locator('.tabStrip').waitFor({ state: 'detached' })
+  }
   if (replay) await page.locator('.node.audio').waitFor()
   else if (materials || demo)
     await page.waitForFunction(() => document.querySelector('.node.model img')?.naturalWidth === 1024)
@@ -219,7 +230,10 @@ try {
     }
     throw Error('獨立儲存視窗未顯示')
   }
-  if (process.argv.includes('--tabs')) {
+  if (defaults) {
+    const { checkDefaults } = await import('./defaults.mjs')
+    await checkDefaults(page, dir, browser)
+  } else if (process.argv.includes('--tabs')) {
     const { checkTabs } = await import('./tabs.mjs')
     await checkTabs(page, dir, browser)
   } else if (process.argv.includes('--ink')) {
@@ -627,12 +641,18 @@ try {
     )
   } else {
     assert.equal(await page.locator('.caption').innerText(), '潮汐計畫.goref')
-    await page.evaluate(() => localStorage.setItem('goref-preferences', JSON.stringify({ blank: true })))
+    await page.evaluate(
+      (pref) => localStorage.setItem('goref-preferences', JSON.stringify({ ...pref, blank: true })),
+      singleBoard,
+    )
     await page.reload()
     await page.locator('.empty').waitFor()
     await delay(350)
     assert.equal(await page.locator('.node').count(), 0)
-    await page.evaluate(() => localStorage.removeItem('goref-preferences'))
+    await page.evaluate(
+      (pref) => localStorage.setItem('goref-preferences', JSON.stringify(pref)),
+      singleBoard,
+    )
     await page.reload()
     await page.waitForFunction(() => document.querySelector('.node.image img')?.naturalWidth > 0)
     await delay(220)

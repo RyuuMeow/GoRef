@@ -1,4 +1,4 @@
-import { tr, localized } from './i18n.ts'
+import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
 import { discard } from './storage.ts'
 import { publish, plainText } from './clipboard.ts'
@@ -134,6 +134,11 @@ import './style.css'
 import './settings.css'
 import './canvasTools.css'
 
+async function syncLocale() {
+  const locale = desktop ? await invoke<string>('system_locale').catch(() => '') : ''
+  setSystemLocale(locale || navigator.language)
+}
+await syncLocale()
 trackTheme()
 const defaultGrid = localStorage.getItem('grid') === 'false' ? 'none' : 'dots'
 const initial: Board = { name: tr('Untitled project'), items: [] }
@@ -4089,14 +4094,28 @@ function App() {
     </PlaybackContext.Provider>
   )
 }
-createRoot(document.getElementById('root')!).render(
-  win?.label === 'update' ? (
-    <UpdatePrompt />
-  ) : win?.label === 'save-changes' ? (
-    <SaveChanges />
-  ) : win?.label === 'settings' ? (
-    <Preferences />
-  ) : (
-    <App />
-  ),
-)
+const root = createRoot(document.getElementById('root')!)
+function renderWindow() {
+  root.render(
+    win?.label === 'update' ? (
+      <UpdatePrompt />
+    ) : win?.label === 'save-changes' ? (
+      <SaveChanges />
+    ) : win?.label === 'settings' ? (
+      <Preferences />
+    ) : (
+      <App />
+    ),
+  )
+}
+renderWindow()
+async function checkLanguage() {
+  const previous = systemLanguage
+  await syncLocale()
+  if (previous !== systemLanguage) {
+    theme(readApp())
+    renderWindow()
+  }
+}
+window.addEventListener('languagechange', checkLanguage)
+if (desktop) window.addEventListener('focus', checkLanguage)

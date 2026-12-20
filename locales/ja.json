@@ -555,6 +555,7 @@
   "Only the main window can confirm saving": "保存を確認できるのはメインウィンドウのみです",
   "Invalid option": "無効なオプションです",
   "Language": "言語",
+  "Follow system ({language})": "システムに従う（{language}）",
   "About": "アプリについて",
   "Version": "バージョン",
   "Check for updates": "更新を確認",

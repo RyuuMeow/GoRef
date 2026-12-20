@@ -56,13 +56,18 @@ fn arguments() -> Vec<PathBuf> {
         .filter_map(|p| std::path::absolute(p).ok())
         .collect()
 }
+// Missing on a fresh profile. Read the explicit opt-out before WebView2
+// starts so simultaneous launches can forward files to the first instance.
+fn tabs_enabled(dir: &Path) -> bool {
+    !matches!(fs::read(dir.join("tabs.enabled")), Ok(mode) if mode == b"0")
+}
 impl Workspace {
     // Obtain the lock before creating WebView2. A second Explorer launch only
     // enqueues the paths and exits. A crash releases the OS lock automatically.
     pub fn launch() -> Option<Self> {
         let dir = profile();
         let mut lock = None;
-        if dir.join("tabs.enabled").is_file() {
+        if tabs_enabled(&dir) {
             match acquire(&dir) {
                 Ok(Some(file)) => lock = Some(file),
                 Ok(None) => {
@@ -117,7 +122,6 @@ pub fn tab_mode(window: WebviewWindow, state: State<Workspace>, enabled: bool) -
         return Err("main".into());
     }
     let mut lock = state.lock.lock().unwrap();
-    let marker = state.dir.join("tabs.enabled");
     if enabled {
         if lock.is_none() {
             window.state::<crate::update::Sessions>().alone()?;
@@ -126,9 +130,7 @@ pub fn tab_mode(window: WebviewWindow, state: State<Workspace>, enabled: bool) -
             *lock = Some(guard);
         }
     } else if lock.is_some() {
-        if marker.exists() {
-            fs::remove_file(marker).map_err(err)?
-        }
+        atomic(&state.dir, "tabs.enabled", b"0")?;
         *lock = None;
         window.state::<Library>().open_tabs.lock().unwrap().clear();
     }
@@ -377,6 +379,15 @@ pub fn tab_hit(window: WebviewWindow) -> Option<(String, f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tabs_default_on_and_remember_explicit_opt_out() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(tabs_enabled(dir.path()));
+        atomic(dir.path(), "tabs.enabled", b"0").unwrap();
+        assert!(!tabs_enabled(dir.path()));
+        atomic(dir.path(), "tabs.enabled", b"1").unwrap();
+        assert!(tabs_enabled(dir.path()));
+    }
     #[test]
     fn one_owner_per_profile() {
         let dir = tempfile::tempdir().unwrap();

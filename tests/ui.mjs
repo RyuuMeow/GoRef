@@ -59,8 +59,25 @@ async function run() {
     find('input[type=file]')
       .last()
       .setInputFiles([{ name: '潮汐計畫.goref', mimeType: 'application/octet-stream', buffer }])
+  const defaults = process.argv.includes('--defaults')
+  if (!defaults) {
+    // The single-board scenarios start in Traditional Chinese with raw pen input.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('goref-preferences'))
+        localStorage.setItem(
+          'goref-preferences',
+          JSON.stringify({ tabs: false, language: 'zh-TW', stabilization: 0 }),
+        )
+    })
+  }
   await page.goto('http://localhost/')
   await find('.empty').waitFor()
+  if (defaults) {
+    const { checkDefaults } = await import('./defaults.mjs')
+    await checkDefaults(page, dir)
+    assert.deepEqual(issues, [])
+    return
+  }
   if (process.argv.includes('--tabs')) {
     const { checkTabs } = await import('./tabs.mjs')
     await checkTabs(page, dir)

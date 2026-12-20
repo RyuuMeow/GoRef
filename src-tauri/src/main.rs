@@ -953,6 +953,7 @@ fn main() {
             update::pending_update,
             update::installed_build,
             update::install_update,
+            i18n::system_locale,
             i18n::set_language,
             gpu_preference,
             tabs::tab_channel,

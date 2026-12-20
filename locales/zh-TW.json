@@ -555,6 +555,7 @@
   "Only the main window can confirm saving": "只允許主視窗確認儲存",
   "Invalid option": "無效的選項",
   "Language": "語言",
+  "Follow system ({language})": "跟隨系統（{language}）",
   "About": "關於",
   "Version": "版本",
   "Check for updates": "檢查更新",

@@ -39,6 +39,28 @@ pub fn fill(key: &'static str, values: &[&str]) -> String {
 pub fn current() -> &'static str {
     CODES[LANGUAGE.load(Ordering::Relaxed)]
 }
+// Use the Windows display language, independent of regional formatting and WebView2.
+#[tauri::command]
+pub fn system_locale() -> String {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
+        let mut name = [0u16; 85];
+        let n = unsafe {
+            LCIDToLocaleName(
+                GetUserDefaultUILanguage().into(),
+                name.as_mut_ptr(),
+                name.len() as i32,
+                0,
+            )
+        };
+        if n > 1 {
+            return String::from_utf16_lossy(&name[..n as usize - 1]);
+        }
+    }
+    String::new()
+}
+
 #[tauri::command]
 pub fn set_language(window: WebviewWindow, language: String) {
     if window.label() != "main" {

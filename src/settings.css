@@ -415,7 +415,7 @@
 }
 
 .language :is(.choice, select) {
-  width: 158px;
+  width: min(204px, 100%);
   height: 28px;
 }
 .settingsPage nav button {

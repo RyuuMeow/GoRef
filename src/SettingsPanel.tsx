@@ -1,7 +1,7 @@
 import { Choice } from './Choice.tsx'
 import { Toggle } from './SettingsToggle.tsx'
 import { About } from './Updates.tsx'
-import { tr, localized, parseLanguage, languages } from './i18n.ts'
+import { tr, localized, parseLanguage, languages, systemLanguage } from './i18n.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { useState, useEffect, type ReactNode } from 'react'
 import {
@@ -296,7 +296,7 @@ export function SettingsPanel({ value: v, update }: { value: Settings; update: (
       accent: appDefault.accent,
     },
     {
-      tabs: false,
+      tabs: appDefault.tabs,
       hideSingleTab: false,
       restoreTabs: true,
       pauseTabs: true,
@@ -464,10 +464,16 @@ export function SettingsPanel({ value: v, update }: { value: Settings; update: (
               <div className="language">
                 <Choice
                   label={tr('Language')}
-                  options={Object.entries(languages)}
+                  options={[
+                    [
+                      'system',
+                      tr('Follow system ({language})').replace('{language}', languages[systemLanguage]),
+                    ],
+                    ...Object.entries(languages),
+                  ]}
                   value={v.language}
                   onChange={(language) => update({ language: parseLanguage(language) })}
-                  menuWidth={158}
+                  menuWidth={204}
                 />
               </div>
             </Row>
