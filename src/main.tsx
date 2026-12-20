@@ -362,6 +362,9 @@ function App() {
   const items = temp || level,
     selected = items.filter((a) => idSet.has(a.id)),
     one = selected[0]
+  const lockedItems = useMemo(() => new Map(level.filter((a) => a.locked).map((a) => [a.id, a])), [level])
+  const hasLocked = selected.some((a) => a.locked)
+  const allLocked = !!one && selected.every((a) => a.locked)
   // Box containers always sit behind artwork. Ordering tools work inside each band.
   const layers = useMemo(() => topLayers(items).reverse(), [items])
   const [options, setOptions] = useState(readApp)
@@ -581,6 +584,10 @@ function App() {
     B(next)
   }
   function change(list: Item[], key?: string) {
+    // Locking and unlocking have their own transaction. Ordinary edits, even
+    // batched edits from mixed selections, must retain locked item contents.
+    if (lockedItems.size) list = list.map((a) => lockedItems.get(a.id) ?? a)
+    if (list.length === level.length && list.every((a, i) => a === level[i])) return
     const peers = board.items.filter((a) => a.parent !== folder?.id)
     commit(
       {
@@ -589,6 +596,16 @@ function App() {
       },
       key,
     )
+  }
+  function toggleItemLock(members: string[]) {
+    if (editLocked || !members.length) return
+    const targets = new Set(members)
+    const locked = members.some((id) => !lockedItems.has(id))
+    commit({
+      ...board,
+      items: board.items.map((a) => (targets.has(a.id) && a.locked !== locked ? { ...a, locked } : a)),
+    })
+    dismiss()
   }
   function patch(changes: Partial<Item>) {
     change(items.map((a) => (ids.includes(a.id) ? { ...a, ...changes } : a)))
@@ -877,7 +894,7 @@ function App() {
       }
       if (editURL) {
         const old = items.find((a) => a.id === editURL)
-        if (!old) return false
+        if (!old || old.locked) return false
         const next = list[0]
         const replaced: Item = {
           ...old,
@@ -899,7 +916,7 @@ function App() {
       }
       if (relink) {
         const a = items.find((a) => a.id === relink)
-        if (!a) return false
+        if (!a || a.locked) return false
         if (list[0].kind !== a.kind) {
           notify(tr('Choose an asset of the same type'))
           return false
@@ -908,7 +925,7 @@ function App() {
         commit({
           ...board,
           items: board.items.map((b) =>
-            (a.asset ? b.asset?.id === a.asset.id : b.src === a.src && b.kind === a.kind)
+            !b.locked && (a.asset ? b.asset?.id === a.asset.id : b.src === a.src && b.kind === a.kind)
               ? {
                   ...b,
                   src: undefined,
@@ -1047,7 +1064,8 @@ function App() {
     change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a])
     S([a.id])
   }
-  const targetText = draft ?? (tool === 'select' && selected.length === 1 && one.kind === 'text' ? one : null)
+  const targetText =
+    draft ?? (tool === 'select' && selected.length === 1 && !one.locked && one.kind === 'text' ? one : null)
   const toolsStyle = Object.hasOwn(shapes, tool) || tool === 'pen'
   const textStyle = targetText
     ? runAt(targetText, draft ? span.start : 0)
@@ -1066,7 +1084,7 @@ function App() {
       redraw((n) => n + 1)
     } else change(merge(items, [next]), targetText.id + Object.keys(p)[0])
   }
-  const palette = selected.length === 1 && one.kind === 'palette' ? one.palette : undefined
+  const palette = selected.length === 1 && !one.locked && one.kind === 'palette' ? one.palette : undefined
   function resizePalette(n: number) {
     if (!palette || !one) return
     n = clamp(n, 1, 64)
@@ -1100,7 +1118,7 @@ function App() {
         if (closed) return
         current = value
         const result = apply(value)
-        if (result) {
+        if (result && !lockedItems.has(result.id)) {
           next = unchanged() ? board : { ...board, items: merge(board.items, [result]) }
           B(next)
         }
@@ -1124,7 +1142,8 @@ function App() {
       },
     })
   }
-  const stroke = !draft && selected.length === 1 && ['ink', 'shape'].includes(one.kind) ? one : undefined
+  const stroke =
+    !draft && selected.length === 1 && !one.locked && ['ink', 'shape'].includes(one.kind) ? one : undefined
   const strokeTool = stroke?.kind === 'ink' ? 'pen' : (stroke?.shape ?? drawingTool)
   const strokeColor = stroke?.color ?? previewColor ?? color
   const strokeWidth = stroke?.weight ?? weight
@@ -1142,7 +1161,7 @@ function App() {
   function resizeStroke(weight: number) {
     formatStroke({ weight })
   }
-  const selectedBox = selected.length === 1 && one.kind === 'box' ? one : undefined
+  const selectedBox = selected.length === 1 && !one.locked && one.kind === 'box' ? one : undefined
   const format = textStyle ? (
     <>
       <ColorDots
@@ -1266,7 +1285,7 @@ function App() {
     if (!a) return
     pick([id])
     if (a.kind === 'box') enterBox(a.id)
-    else if (editLocked && a.kind !== 'link') focus([a])
+    else if ((editLocked || a.locked) && a.kind !== 'link') focus([a])
     else if (a.kind === 'text') beginText(a, a)
     else if (a.kind === 'link') visit(a.src)
     else if (a.kind === 'image' || a.kind === 'video' || a.kind === 'audio' || a.kind === 'model') {
@@ -1425,6 +1444,7 @@ function App() {
     else pick(dest ? [dest] : [])
   }
   function startRename(a: Item) {
+    if (a.locked || editLocked) return
     const row = Array.from(document.querySelectorAll<HTMLElement>('[data-row]')).find(
       (r) => r.dataset.row === a.id,
     )
@@ -1479,6 +1499,7 @@ function App() {
     return paths
   }, [level])
   function freshGroup(members: string[], nest: boolean) {
+    if (members.some((id) => lockedItems.has(id))) return
     let i = 1
     while (paths.has(JSON.stringify([tr('Group ') + i]))) i++
     const name = tr('Group ') + i
@@ -1534,6 +1555,22 @@ function App() {
         [
           [tr('Fit selection'), () => focus(items.filter((a) => members.includes(a.id))), 'F', false, 'fit'],
           lockRow,
+        ],
+        at,
+      )
+      return
+    }
+    if (members.some((id) => lockedItems.has(id))) {
+      menus.popup(
+        [
+          [tr('Fit selection'), () => focus(items.filter((a) => members.includes(a.id))), 'F', false, 'fit'],
+          [
+            tr('Unlock'),
+            () => toggleItemLock(members.filter((id) => lockedItems.has(id))),
+            '',
+            false,
+            'unlock',
+          ],
         ],
         at,
       )
@@ -1597,14 +1634,19 @@ function App() {
   function act(action: Action) {
     dismiss()
     if (!one || editLocked) return
+    if (allLocked && !['focus', 'duplicate', 'lock', 'extract'].includes(action)) return
 
     switch (action) {
       case 'box':
         requestBox(true)
         break
       case 'gray': {
-        const gray = !selected.filter((i) => i.kind === 'image').every((i) => i.grayscale)
-        change(items.map((i) => (idSet.has(i.id) && i.kind === 'image' ? { ...i, grayscale: gray } : i)))
+        const gray = !selected.filter((i) => !i.locked && i.kind === 'image').every((i) => i.grayscale)
+        change(
+          items.map((i) =>
+            idSet.has(i.id) && !i.locked && i.kind === 'image' ? { ...i, grayscale: gray } : i,
+          ),
+        )
         break
       }
       case 'light':
@@ -1651,7 +1693,7 @@ function App() {
         break
       }
       case 'lock':
-        patch({ locked: !selected.every((a) => a.locked) })
+        toggleItemLock(ids)
         break
       case 'front':
       case 'back':
@@ -1663,11 +1705,12 @@ function App() {
         change(
           merge(
             items,
-            selected.map((a) => (a.kind === 'image' ? { ...a, flip: !a.flip } : a)),
+            selected.map((a) => (!a.locked && a.kind === 'image' ? { ...a, flip: !a.flip } : a)),
           ),
         )
         break
       case 'group': {
+        if (hasLocked) return
         if (one.group && selected.every((a) => a.group === one.group))
           change(items.map((a) => (idSet.has(a.id) ? withGroup(a, groupPath(a).slice(1)) : a)))
         else freshGroup(ids, true)
@@ -1971,7 +2014,7 @@ function App() {
     if (!cancel && !g.moved && g.clickIds) {
       S(g.clickIds)
       if (g.video) pendingClick(g.video)
-      if (g.boxLabel && !editLocked) {
+      if (g.boxLabel && !g.boxLabel.locked && !editLocked) {
         const { id, name } = g.boxLabel
         const now = performance.now(),
           gap = now - lastBoxName.current.at
@@ -2296,7 +2339,7 @@ function App() {
       e.preventDefault()
       return
     }
-    if (!editLocked && k.startsWith('arrow') && one) {
+    if (!editLocked && !allLocked && k.startsWith('arrow') && one) {
       e.preventDefault()
       const d = (e.shiftKey ? 10 : 1) / view.z
       change(
@@ -2530,7 +2573,7 @@ function App() {
     one?.group && selected.every((a) => a.group === one.group) ? tr('Ungroup') : tr('Create group'),
     () => act('group'),
     'Ctrl+G',
-    editLocked || (selected.length < 2 && !one?.group),
+    editLocked || hasLocked || (selected.length < 2 && !one?.group),
     one?.group && selected.every((a) => a.group === one.group) ? 'ungroup' : 'group',
   ]
   const remove: Command = [
@@ -2717,7 +2760,6 @@ function App() {
   }
   function selectionRows(p?: Point): Command[] {
     const single = selected.length === 1
-    const locked = selected.every((a) => a.locked)
     const rows: Command[] = [
       fitRows[0],
       [tr('View canvas'), [...fitRows.slice(1), namesRow], '', false, 'view'],
@@ -2744,11 +2786,21 @@ function App() {
       rows.push([tr('Export asset…'), () => void exportAsset(one), '', !!one.asset?.missing, 'share'])
     if (single && one.kind === 'box')
       rows.push([tr('Enter Box'), () => enterBox(one.id), 'Enter', false, 'folder'])
-    if (editLocked) {
-      if (single && validURL(one.src || one.pinUrl || ''))
-        rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
-      return [...rows, null, copyRow, lockRow]
-    }
+    if (single && validURL(one.src || one.pinUrl || ''))
+      rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
+    if (editLocked) return [...rows, null, copyRow, lockRow]
+    if (single && (one.kind === 'video' || one.kind === 'model'))
+      rows.push([
+        one.kind === 'model' ? tr('Bake to image') : tr('Bake current frame to an image'),
+        () => bakeStill(one),
+        'Ctrl+Shift+B',
+        !!one.asset?.missing || !!one.audioOnly || embedded(source(one)),
+        'picture',
+      ])
+    if (single && one.kind === 'image')
+      rows.push([tr('Extract palette'), () => act('extract'), '', !!one.asset?.missing, 'colors'])
+    if (allLocked)
+      return [...rows, null, [tr('Unlock'), () => act('lock'), '', false, 'unlock'], null, copyRow, duplicate]
     if (single && ['text', 'ink', 'shape'].includes(one.kind))
       rows.push([tr('Edit content'), () => inspect(one.id), 'Enter', false, 'edit'])
     if (selected.some((a) => a.kind === 'audio' && a.trim))
@@ -2768,14 +2820,6 @@ function App() {
         !selected.some((a) => a.crop && !a.locked),
         'undo',
       ])
-    if (single && (one.kind === 'video' || one.kind === 'model'))
-      rows.push([
-        one.kind === 'model' ? tr('Bake to image') : tr('Bake current frame to an image'),
-        () => bakeStill(one),
-        'Ctrl+Shift+B',
-        !!one.asset?.missing || !!one.audioOnly || embedded(source(one)),
-        'picture',
-      ])
     if (selected.some((a) => a.kind === 'model'))
       rows.push([
         tr('Fit model bounds'),
@@ -2785,19 +2829,15 @@ function App() {
         'view',
       ])
     if (single && one.kind === 'model')
-      rows.push([tr('Reset 3D view'), () => act('resetPose'), '', locked || !one.pose, 'undo'])
-    if (single && one.kind === 'image')
-      rows.push([tr('Extract palette'), () => act('extract'), '', !!one.asset?.missing, 'colors'])
+      rows.push([tr('Reset 3D view'), () => act('resetPose'), '', !one.pose, 'undo'])
     if (single && (one.asset || one.src?.startsWith('/sample/')))
       rows.push([tr('Relink…'), () => act('relink'), '', false, 'relink'])
-    if (single && validURL(one.src || one.pinUrl || ''))
-      rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
     if (!single) rows.push(null, ...arrangementRows(true), group)
-    rows.push([tr('Add to group'), groupChoices(ids), '', false, 'folder'])
-    if (selected.some((a) => a.group))
+    if (!hasLocked) rows.push([tr('Add to group'), groupChoices(ids), '', false, 'folder'])
+    if (!hasLocked && selected.some((a) => a.group))
       rows.push([tr('Remove from group'), () => joinGroup(ids, []), '', false, 'ungroup'])
     rows.push(null, layerMenu(idSet))
-    if (selected.some((a) => a.kind === 'image'))
+    if (selected.some((a) => !a.locked && a.kind === 'image'))
       rows.push(
         [
           tr('Grayscale preview'),
@@ -2805,7 +2845,7 @@ function App() {
           'G',
           false,
           'gray',
-          selected.filter((a) => a.kind === 'image').every((a) => a.grayscale),
+          selected.filter((a) => !a.locked && a.kind === 'image').every((a) => a.grayscale),
         ],
         [tr('Flip image horizontally'), () => act('flip'), '', false, 'flip'],
       )
@@ -2816,9 +2856,9 @@ function App() {
     ]
     if (folder)
       destinations.push(null, [tr('Move up one level'), () => moveInto(folder.parent), '', false, 'out'])
-    rows.push([tr('Move to Box'), destinations, '', locked, 'into'])
+    rows.push([tr('Move to Box'), destinations, '', false, 'into'])
     rows.push(
-      [locked ? tr('Unlock') : tr('Lock position'), () => act('lock'), '', false, locked ? 'unlock' : 'lock'],
+      [tr('Lock object'), () => act('lock'), '', false, 'lock'],
       ...(single ? [[tr('Rename'), () => act('rename'), 'F2', false, 'rename'] as Command] : []),
       ...(single && validURL(one.src ?? '')
         ? [
@@ -3547,10 +3587,12 @@ function App() {
                               a={a.crop && (a.kind === 'shape' || a.kind === 'ink') ? uncrop(a) : a}
                               notify={notify}
                               relink={
-                                !editLocked ? () => void importFiles(undefined, undefined, a.id) : undefined
+                                !editLocked && !a.locked
+                                  ? () => void importFiles(undefined, undefined, a.id)
+                                  : undefined
                               }
                               recolor={
-                                tool === 'select' && !editLocked
+                                tool === 'select' && !editLocked && !a.locked
                                   ? (i, el) =>
                                       chooseColor(
                                         el,
@@ -3572,11 +3614,6 @@ function App() {
                             />
                           )}
                         </CropView>
-                        {a.locked && !hidden && (
-                          <span className="padlock">
-                            <Lock />
-                          </span>
-                        )}
                       </div>
                     )
                   })}
@@ -3608,7 +3645,8 @@ function App() {
                         onClick={() => {
                           if (!space) {
                             pick([a.id])
-                            if (!editLocked) setRename({ where: 'canvas', id: a.id, name: a.name })
+                            if (!editLocked && !a.locked)
+                              setRename({ where: 'canvas', id: a.id, name: a.name })
                           }
                         }}
                       >

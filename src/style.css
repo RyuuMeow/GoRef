@@ -590,32 +590,6 @@ input.inlineName[type='text'] {
 .locked {
   cursor: default;
 }
-.padlock {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  position: absolute;
-  bottom: 10px;
-  right: 10px;
-  background: #0c0e12b8;
-  color: white;
-  pointer-events: none;
-  font-size: 12px;
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
-  padding: 4px 7px;
-  border-radius: 5px;
-  line-height: 1;
-}
-.padlock {
-  top: 6px;
-  bottom: auto;
-  right: 6px;
-}
-.padlock svg {
-  width: 13px;
-  height: 13px;
-}
 .externalPlayer,
 .externalPlayer iframe,
 .embedThumb {

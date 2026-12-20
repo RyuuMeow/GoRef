@@ -49,6 +49,7 @@ export function useLayerDrag(
     suppress.current = false
     if (locked) return
     const ids = new Set(members)
+    if (list.some((i) => i.locked && ids.has(i.id))) return
     const boxes = list.filter((i) => ids.has(i.id) && i.kind === 'box').length
     moving.current = {
       x: e.clientX,

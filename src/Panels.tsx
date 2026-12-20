@@ -143,6 +143,7 @@ export function Library({
   editLocked: boolean
   folderMenu: (members: string[], path: string[], at: Point) => void
 }) {
+  const lockedIds = new Set(list.filter((a) => a.locked).map((a) => a.id))
   const kinds = new Set(list.map((a) => a.kind))
   const [filter, K] = useState<Kind | ''>(''),
     [q, Q] = useState('')
@@ -241,6 +242,7 @@ export function Library({
         {visible.map(({ node, depth, key, folded }, index) => {
           const indent = Math.min(depth, 9) * 14
           if ('members' in node) {
+            const readOnly = editLocked || node.members.some((id) => lockedIds.has(id))
             const all = node.members.every((id) => ids.includes(id))
             const Icon = folded ? Folder : FolderOpen
             const Arrow = folded ? ChevronRight : ChevronDown
@@ -282,7 +284,7 @@ export function Library({
                   <button
                     className="folderRow"
                     onKeyDown={(e) => {
-                      if (!editLocked && e.key === 'F2') {
+                      if (!readOnly && e.key === 'F2') {
                         e.stopPropagation()
                         rename({ where: 'group', id: key, name: node.title })
                       }
@@ -297,6 +299,7 @@ export function Library({
                       if (
                         !e.ctrlKey &&
                         all &&
+                        !readOnly &&
                         e.detail < 2 &&
                         delayed({ where: 'group', id: key, name: node.title })
                       )
@@ -363,6 +366,7 @@ export function Library({
                   !e.ctrlKey &&
                   !e.shiftKey &&
                   selected &&
+                  !a.locked &&
                   e.detail < 2 &&
                   delayed({ where: 'list', id: a.id, name: a.name })
                 )
@@ -525,6 +529,7 @@ export function QuickBar({
   const n = items.length,
     a = items[0],
     many = n > 1,
+    hasLocked = items.some((a) => a.locked),
     locked = items.every((a) => a.locked),
     grouped = !!a.group && items.every((c) => c.group === a.group)
   const more = menu === 'more'
@@ -577,6 +582,23 @@ export function QuickBar({
   }
   const make = (k: Action) => () => act(k)
   const expanded = more || menu === 'align'
+  if (locked)
+    return (
+      <div className="quickWrap" ref={bar} style={{ left: x, top: y }}>
+        <div className="quick panel" aria-label="QuickBar">
+          <Button title={tr('Fit selection  F')} onClick={make('focus')}>
+            <Focus />
+          </Button>
+          <Button title={tr('Duplicate')} onClick={make('duplicate')}>
+            <Copy />
+          </Button>
+          <i />
+          <Button title={tr('Unlock')} onClick={make('lock')} active>
+            <Lock />
+          </Button>
+        </div>
+      </div>
+    )
   return (
     <div className="quickWrap" ref={bar} style={{ left: x, top: y }}>
       <div
@@ -616,7 +638,11 @@ export function QuickBar({
                   <SlidersHorizontal />
                 </Button>
                 <i />
-                <Button title={grouped ? tr('Ungroup') : tr('Create group')} onClick={make('group')}>
+                <Button
+                  title={grouped ? tr('Ungroup') : tr('Create group')}
+                  disabled={hasLocked}
+                  onClick={make('group')}
+                >
                   {grouped ? <Ungroup /> : <Group />}
                 </Button>
               </>
@@ -700,12 +726,8 @@ export function QuickBar({
                 <i />
               </>
             )}
-            <Button
-              title={locked ? tr('Unlock') : tr('Lock position')}
-              onClick={make('lock')}
-              active={locked}
-            >
-              {locked ? <Lock /> : <LockOpen />}
+            <Button title={tr('Lock object')} onClick={make('lock')} active={false}>
+              <LockOpen />
             </Button>
             <Button title={tr('Delete')} onClick={make('delete')} cls="danger">
               <Trash2 />
@@ -736,10 +758,20 @@ export function QuickBar({
                 <MenuRow icon={<ArrowUpRight />} label={tr('Open in browser')} run={() => visit(a.src)} />
               )}
               <MenuRow icon={<FolderInput />} label={tr('Move into new Box')} run={make('box')} />
-              <MenuRow icon={<BringToFront />} label={tr('Bring to front')} run={make('front')} />
-              <MenuRow icon={<SendToBack />} label={tr('Send to back')} run={make('back')} />
+              {!hasLocked && (
+                <>
+                  <MenuRow icon={<BringToFront />} label={tr('Bring to front')} run={make('front')} />
+                  <MenuRow icon={<SendToBack />} label={tr('Send to back')} run={make('back')} />
+                </>
+              )}
               <MenuRow icon={<Copy />} label={tr('Duplicate')} run={make('duplicate')} hint="Ctrl D" />
-              <MenuRow icon={<FlipHorizontal2 />} label={tr('Flip image horizontally')} run={make('flip')} />
+              {items.some((i) => i.kind === 'image' && !i.locked) && (
+                <MenuRow
+                  icon={<FlipHorizontal2 />}
+                  label={tr('Flip image horizontally')}
+                  run={make('flip')}
+                />
+              )}
             </>
           ) : (
             <>

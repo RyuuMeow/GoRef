@@ -68,7 +68,7 @@ export function moveLayers(list: Item[], ids: string[], slot: Slot, from?: strin
   const top = topLayers(list)
   const rest = top.filter((a) => !set.has(a.id))
   const moving = top.filter((a) => set.has(a.id))
-  if (!moving.length) return list
+  if (!moving.length || moving.some((a) => a.locked)) return list
   if (
     from &&
     (moving.some((a) => !under(groupPath(a), from)) ||
@@ -98,6 +98,7 @@ export function moveLayers(list: Item[], ids: string[], slot: Slot, from?: strin
 // Each fully selected group moves as one sibling. Partial selections only
 // reorder their own siblings and never silently leave their group.
 export function layerCommand(list: Item[], selected: Set<string>, action: LayerAction) {
+  if (list.some((a) => a.locked && selected.has(a.id))) return list
   let changed = false
   function reorder(node: Branch) {
     const active = (row: Item | Branch) =>

@@ -966,6 +966,27 @@ async function run() {
     await page.mouse.wheel(0, -110)
     await page.waitForTimeout(120)
     assert.equal(await find('.words').evaluate((el) => getComputedStyle(el).fontSize), '26px')
+    const readRuns = () =>
+      find('.node.text span').evaluateAll((els) =>
+        els.map((el) => [el.textContent, el.style.color, el.style.fontSize, el.style.fontFamily]),
+      )
+    const beforeLock = await readRuns()
+    await label('鎖定物件').click()
+    await find('.node.text.locked').waitFor()
+    assert.equal(await label('文字顏色').count(), 0)
+    assert.equal(await label('文字大小').count(), 0)
+    assert.equal(await find('.quick button').count(), 3)
+    await find('.quick').hover()
+    await page.mouse.wheel(0, -110)
+    await page.waitForTimeout(120)
+    await key('Enter')
+    assert.equal(await find('.draft').count(), 0)
+    assert.deepEqual(await readRuns(), beforeLock)
+    await label('解除鎖定').click()
+    await label('文字顏色').waitFor()
+    assert.deepEqual(await readRuns(), beforeLock)
+    await key('Control+0')
+    console.log('PASS locked text hides formatting and resists wheel and Enter edits')
     assert.equal(await find('.nameTag').count(), 0)
     await key('F2')
     assert.equal(
