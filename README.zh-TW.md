@@ -1,0 +1,113 @@
+<p align="center"><a href="README.md">English</a> · <strong>繁體中文</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
+
+<h1 align="center">
+  <img src="public/logo.svg" width="64" height="64" alt=""><br>
+  GoRef
+</h1>
+
+<p align="center">Windows 桌面參考板。在同一張畫布上排列圖片、逐段查看影片，還能調整 3D 模型的打光。</p>
+
+<p align="center">
+  <a href="#install">安裝</a> &nbsp;·&nbsp; <a href="#start">快速上手</a> &nbsp;·&nbsp; <a href="#shortcuts">快捷鍵</a> &nbsp;·&nbsp; <a href="#build">從原始碼建置</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
+  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef 開啟三個專案分頁。海岸參考板上選取了七個物件，可見 QuickBar、影片進度條和色票。">
+</picture>
+
+<a name="install"></a>
+
+## 安裝
+
+GoRef 適用於 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。可至 [GitHub Releases](https://github.com/RyuuMeow/GoRef/releases) 選擇版本，或[從原始碼建置](#build)。
+
+| 版本 | 檔案 | 使用方式 |
+| --- | --- | --- |
+| 安裝版 | `GoRef_<version>_x64-setup.exe` | 雙擊 `.goref` 即可開啟專案，檔案總管也會顯示畫布縮圖。可在安裝精靈最後一頁取消關聯。 |
+| 免安裝版 | `GoRef_<version>_x64-portable.exe` | 直接執行，或把專案拖到執行檔上開啟。免安裝版不會註冊檔案關聯。 |
+
+介面預設跟隨 Windows 顯示語言。可在「**設定 → 外觀主題 → 語言**」選擇英文、繁體中文、簡體中文、日文或韓文。其他語系會使用英文。
+
+<a name="start"></a>
+
+## 快速上手
+
+準備幾張照片和一段短片，就能試做上圖的參考板。
+
+1. **收集素材。** 把檔案拖到畫布上，或按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 貼上圖片、文字或網址。
+2. **排出構圖。** 從空白處拖曳框選多個物件，在上方的 **QuickBar** 試試等高拼排、網格排版或瀑布流。調整間距時，選取範圍外的物件會留在原位。
+3. **擷取影格。** 滑鼠移到影片上會顯示進度條。暫停在想要的畫面，選取影片後按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd>，旁邊就會多一張靜態圖片。
+4. **分析配色。** 選取剛擷取的圖片，點調色盤圖示產生色票。雙擊色格可修改顏色，按住 <kbd>Shift</kbd> 雙擊則會複製 HEX 色碼。
+5. **儲存專案。** 按 <kbd>Ctrl</kbd> + <kbd>S</kbd> 儲存。按住右鍵拖曳可平移畫布，滾輪會以游標為中心縮放。
+
+## 在畫布上工作
+
+- **整理場景。** 相關物件可以組成群組。按 <kbd>B</kbd> 放置 **Box**，把素材拖進去，雙擊即可進入獨立畫布。按 <kbd>Alt</kbd> + <kbd>←</kbd> 回到進入前的位置與倍率。
+- **對照不同專案。** 把分頁拖到另一台螢幕，再把標題列拖回主視窗即可合併。在主視窗和分離視窗間複製物件，整組會以游標為中心貼上，保留相對位置、可編輯文字與 3D 視角。
+- **標註畫面。** 用畫筆、箭頭和文字記錄想法。吸附輔助線可對齊邊緣、中心和等距間隔。標註會隨畫布一起縮放。
+- **查看影音。** 在畫布上直接播放影片。音訊播放時可拖曳波形跳轉，按住 <kbd>Alt</kbd> 拖曳波形兩端可裁切。貼上支援的影音網址即可嵌入播放器。
+- **調整 3D 視角。** 按住 <kbd>Alt</kbd> 搭配滑鼠左鍵、中鍵或右鍵拖曳，分別旋轉視角、平移模型或調整打光。單選模型後用 <kbd>Alt</kbd> 加滾輪拉近或推遠。停止操作後，GoRef 會顯示靜態快照。
+
+## 儲存與分享
+
+在「**設定 → 專案與儲存**」選擇本機素材的儲存方式。既有專案也能切換，下次儲存時生效。
+
+| 需求 | 做法 |
+| --- | --- |
+| 把素材和專案放在一起 | 預設的「**複製**」會將本機素材嵌入 `.goref`，相同內容只存一份。 |
+| 沿用磁碟上的大型素材庫 | 「**引用**」會記錄檔案路徑。移動原檔後，可在缺失物件上按右鍵選「**重新連結**」。 |
+| 把參考板交給他人 | 「**檔案 → 匯出專案分享**」會把引用的本機素材打包到另一份專案，原專案保持不變。線上素材仍需網路連線。 |
+
+<details>
+<summary><strong>支援格式、裁切與相容性</strong></summary>
+
+- GoRef 使用 `.goref`，目前無法開啟 PureRef 的 `.pur`。
+- 圖片支援 PNG、JPEG、WebP、GIF、BMP 和 AVIF。影音播放取決於 Windows 與 WebView2 可用的解碼器，嵌入式播放也受來源網站限制。
+- 匯入 3D 模型需要 WebGL 2，支援 GLB、自包含的 glTF、OBJ 和 STL，單檔上限 256 MiB。建議將貼圖打包進 GLB。外部資源與 Draco 壓縮目前不支援。
+- 儲存工作專案會保留裁切前的資料。複製或匯出分享時，已裁切的物件只保留可見範圍或選定片段，已裁切的模型會轉為 PNG。複製或匯出裁切後的影片與 GIF 需要將 FFmpeg 加入 `PATH`，影片轉檔還需要 `libx264`。
+
+</details>
+
+<a name="shortcuts"></a>
+
+## 快捷鍵
+
+| 按鍵 | 功能 |
+| --- | --- |
+| <kbd>F</kbd> / <kbd>0</kbd> | 符合選取範圍／顯示全部 |
+| <kbd>Ctrl</kbd> + <kbd>L</kbd> | 開關浮動素材庫 |
+| <kbd>G</kbd> | 切換選取圖片的黑白預覽 |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> | 將影片影格或 3D 視角烘焙成圖片 |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> | 分離目前分頁或合併回主視窗 |
+| <kbd>Ctrl</kbd> + <kbd>R</kbd> | 鎖定或解除所有畫布的編輯鎖定 |
+| <kbd>Tab</kbd> / <kbd>F11</kbd> | 切換專注模式 |
+| <kbd>F1</kbd> | 查看操作說明 |
+
+<a name="build"></a>
+
+## 從原始碼建置
+
+GoRef 使用 React、TypeScript、Tauri 2 和 Rust。在 Windows x64 安裝 Node.js 24、Rust 的 MSVC 工具鏈、Visual Studio 2022 C++ 建置工具與 WebView2，於儲存庫根目錄執行以下指令啟動桌面開發版。
+
+```powershell
+npm ci
+npm run tauri -- dev
+```
+
+執行單元測試，並建置 Windows 執行檔與 NSIS 安裝程式。
+
+```powershell
+npm test
+npm run tauri -- build
+```
+
+建置結果位於 `src-tauri/target/release/`。打包與簽章驗證方式請見[發行工作流程](.github/workflows/release.yml)。
+
+## 參與開發
+
+[回報問題](https://github.com/RyuuMeow/GoRef/issues)時請附上 GoRef 版本、Windows 版本、重現步驟及預期結果。修改翻譯時，請編輯對應的[語言檔](locales/)，保留英文鍵名與參數占位符。
+
+[完整操作指南](docs/guide.zh-TW.md) · [發行指南](RELEASING.md) · [測試素材](SAMPLE.md)
+
+GoRef 採用 [GPL-3.0-only](LICENSE) 授權。隨附元件的授權請見[第三方聲明](public/NOTICE.txt)。

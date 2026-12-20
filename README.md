@@ -1,283 +1,113 @@
-# GoRef 快速上手
+<p align="center"><strong>English</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
-適用於 Windows x64，需要 WebView2。直接開啟 GoRef.exe，或使用安裝程式。安裝精靈最後一頁會預設勾選「關聯 .goref 檔案並顯示畫布縮圖」。可在按下「完成」前取消勾選。免安裝版可把專案拖到程式圖示或畫布上。兩版均未使用 Windows Authenticode 簽章。程式內更新會另外驗證發行簽章。GoRef 使用自身的 .goref 格式，未支援 .pur。
+<h1 align="center">
+  <img src="public/logo.svg" width="64" height="64" alt=""><br>
+  GoRef
+</h1>
 
-## 分頁與獨立視窗
+<p align="center">A reference board for Windows. Arrange images, scrub through footage, and light 3D models on one canvas.</p>
 
-分頁模式預設開啟。可在 **設定 → 操作偏好 → 分頁模式** 切換。開啟前請先關閉其他獨立執行的 GoRef，停用前請在主視窗只保留一個分頁並關閉已分離的視窗。
+<p align="center">
+  <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#start">Quick start</a> &nbsp;·&nbsp; <a href="#shortcuts">Shortcuts</a> &nbsp;·&nbsp; <a href="#build">Build from source</a>
+</p>
 
-- 進入分頁模式後，Windows 再次開啟 .goref 會交給目前的 GoRef。拖入多份專案可以一次開啟。開啟同一路徑會回到原分頁或獨立視窗，保留未儲存的內容。
-- 拖曳分頁可重新排序，拖影會跟隨游標移出主視窗。往下拖離分頁列或拖出視窗後放開，即可拆成沒有分頁列的獨立視窗。按 Esc 取消拖曳。
-- 把獨立視窗的標題列拖到主視窗頂部，視窗會縮成分頁。放開滑鼠即可在插入線處合併，移出範圍則恢復原來的視窗。也可以按標題列的合併按鈕，或用「檔案」選單操作。
-- 拖著素材在另一個分頁上停留約 0.4 秒，切換畫布後在想放的位置鬆開，即可複製。直接放到分頁標題會複製到視圖中央。也可拖到同一主程式下的獨立畫布。來源專案會保留原物件。
-- 滑鼠停留在分頁上可檢視專案名稱、路徑與畫布縮圖。中鍵可關閉分頁。右鍵可固定分頁、儲存、另存、複製路徑、在檔案總管顯示或依方向批次關閉。固定的分頁排在左側，批次關閉會略過它們。
-- 關閉多份已變更的專案時，GoRef 依序詢問每一份，全部確認後才會關閉。取消或儲存失敗會保留整批工作。已完成的儲存仍然有效。關閉主視窗時會一併確認獨立視窗和固定分頁。
-- 切換分頁保留選取、Box 層級、視角、復原紀錄與本機影音播放位置。預設暫停背景分頁影音。在「操作偏好」可以關閉暫停，或在只剩一個分頁時隱藏分頁列。
-- 「啟動時還原上次開啟的已存檔分頁」會依磁碟上的專案重新載入。獨立視窗會回到主分頁列。未存檔的內容不會寫入還原清單。「啟動時」設為「空白專案」可略過還原。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-dark.jpg">
+  <img src="docs/images/goref-light.jpg" width="100%" alt="GoRef showing three project tabs and a coastal reference board with seven selected items, a video timeline, a color palette, and the QuickBar.">
+</picture>
 
-| 快捷鍵 | 分頁模式 |
-|---|---|
-| Ctrl + T 或 Ctrl + N | 新增分頁 |
-| Ctrl + Shift + N | 在獨立視窗新增專案 |
-| Ctrl + Shift + M | 分離目前分頁或合併回主視窗 |
-| Ctrl + Tab 或 Ctrl + Shift + Tab | 切換到下一個或上一個分頁 |
-| Ctrl + 1 至 9 | 切換至對應順序的分頁 |
-| Ctrl + W | 關閉目前分頁 |
-| Ctrl + Shift + T | 重新開啟最近關閉的分頁，最多保留十份 |
-| Ctrl + PgUp 或 Ctrl + PgDn | 切換到上一個或下一個分頁 |
-| Ctrl + R | 切換右下角的畫布編輯鎖，所有分頁共用。鎖定後仍可平移和縮放 |
-| Tab 或 F11 | 進入或離開專注模式，Esc 也可離開 |
+<a name="install"></a>
 
-## 語言、視窗與更新
+## Install
 
-- 「檔案 → 在新視窗新增空白專案」或 Ctrl + Shift + N 可並排處理不同專案。新視窗直接開空白畫布，原本的專案和上次開啟偏好都會保留。分頁模式關閉時，Ctrl + N 仍在目前視窗新增專案。
-- 「設定 → 外觀主題 → 語言」可切換 English、繁體中文、简体中文、日本語、한국어。預設跟隨 Windows 顯示語言，未支援的語系使用英文。手動指定後會記住選擇，也可以改回「跟隨系統」。已命名的素材、群組與專案名稱會保留。
-- 「自動隱藏頂部列」預設關閉。開啟後將滑鼠移到視窗頂端 20 px 內，頂部列便會滑入。移開後會自動滑出。也可輕按 Alt 暫時顯示。選單開啟或編輯專案名稱時頂部列保持可見。系統啟用減少動畫時會直接顯示與隱藏。Alt 搭配滑鼠的模型及裁切操作照常使用。Tab 是獨立的專注模式。
-- 「設定 → 關於」可查看版本、開啟 [GitHub](https://github.com/RyuuMeow/GoRef)、檢查更新、切換自動檢查及跟隨系統啟動。跟隨系統啟動會記錄目前的執行檔位置。免安裝版移動後請從新位置重新開啟此選項。
-- 自動檢查更新預設開啟。已儲存的關閉偏好會保留。GoRef 啟動時檢查新版本，成功檢查後 24 小時內略過自動查詢。未發布正式版時，手動檢查會顯示暫無版本。選擇「略過這個版本」只影響自動提示，手動檢查仍可取得該版本。「稍後」不會下載。
-- 更新前請先關閉其他 GoRef 視窗。目前專案有未儲存變更時可儲存、捨棄或取消。安裝版會執行更新安裝程序，免安裝版會在原位置替換執行檔並重開。若簽章驗證失敗，程式會停止安裝。
-- GoRef 使用 [GPL-3.0-only](LICENSE)。在「設定 → 關於」點授權名稱可離線閱讀全文，也能查看第三方授權。
+GoRef runs on **Windows x64** with the **Microsoft Edge WebView2 Runtime**. Choose a build from [GitHub Releases](https://github.com/RyuuMeow/GoRef/releases) or [build from source](#build).
 
-## 頂部選單
-
-| 選單 | 快捷鍵 | 用途 |
+| Build | File | What you get |
 | --- | --- | --- |
-| 檔案 | Alt + F | 新增、開啟、最近開啟、存檔、匯出分享與設定 |
-| 插入 | Alt + I | 匯入素材、網址、色票、Box、文字、畫筆與圖形 |
-| 編輯 | Alt + E | 復原、重做、複製、貼上、群組與鎖定編輯 |
-| 選取 | Alt + S | 全選、取消、反向、依類型選取，以及與右鍵相同的物件指令 |
-| 排列 | Alt + A | 素材庫排序、快速排版、對齊分布、排序並套用網格、圖層順序 |
-| 檢視 | Alt + V | 聚焦、倍率、素材庫、名稱、專注模式和網格 |
+| Installer | `GoRef_<version>_x64-setup.exe` | Open `.goref` files by double-clicking and see board thumbnails in Explorer. You can opt out on the last setup page. |
+| Portable | `GoRef_<version>_x64-portable.exe` | Run the executable directly. Drop a project onto it to open it without registering a file association. |
 
-只想改清單順序時，選「排列 → 素材庫排序」。要移動畫布上的物件，選「排序選取項並套用網格」。沒有選取物件時，排列作用於目前畫布或 Box 的未鎖定物件。按 Ctrl + Z 可復原畫布變更。
+The interface follows your Windows display language. Choose English, Traditional Chinese, Simplified Chinese, Japanese, or Korean in **Settings → Appearance → Language**. Other languages fall back to English.
 
-## 視窗與檔案
+<a name="start"></a>
 
-- 安裝時保留檔案關聯，即可雙擊專案開啟。在檔案總管切換成大圖示，可看到上次存檔時的主畫布縮圖。免安裝版會寫入縮圖，但不註冊 Windows 關聯。
-- 縮圖最長邊為 512 px，包含主畫布，Box 以資料夾呈現。不包含工具列、選取框或 Box 內部畫布。未載入或受跨域限制的素材可能以名稱代替。空白專案和未含縮圖的舊檔顯示圖示。舊檔重新儲存即可加入縮圖。
-- 檔案包含預覽圖，即使採用引用模式，仍可能從縮圖看到素材內容。舊專案若指向已移除的內建素材，會顯示缺失提示，可用相同類型的本機檔案重新連結。
+## Quick start
 
-- 選單項目顯示不完整時，把滑鼠停在該列即可查看完整名稱與快捷鍵。沿著同一層上下移動會立即切換反白，斜向進入子選單時短暫保留原項目。
-- 標題列中央顯示檔名，沒有路徑時顯示專案名稱。星號 * 表示有變更尚未存檔。按 Ctrl + S 儲存，Ctrl + Shift + S 另存新檔。存檔完成時進度列和星號會消失，只有失敗時才會提示原因。
-- 「檔案 → 最近開啟」列出最近開啟或存檔的 10 份專案。重複開啟會移到最上方。清除清單只會移除紀錄，原檔會保留。
-- 「檔案 → 匯出專案分享」會將目前畫布和未存檔的內容另存成一份 .goref，連同 Box 裡引用的本機圖片、影片、音訊和 3D 模型一起打包。已裁切素材僅打包可見或可聽的部分。未裁切的網路素材仍使用原網址。分享檔可直接交給其他 GoRef 使用者。原專案的檔名、儲存方式與未儲存狀態皆不變。若有缺失素材，請先重新連結。儲存與匯出會顯示寫入進度。
-- 按 Ctrl + N 新增空白專案，Ctrl + O 開啟現有專案。預設啟動時開啟最近清單的第一個專案。首次使用或檔案遺失時使用空白畫布。雙擊專案則優先開啟指定檔案。
-- 有未存內容時，新增、開啟其他專案或結束都會先彈出獨立視窗。按 Enter 預設儲存。「不儲存」會捨棄變更。按 Esc、點取消或關閉對話框會留在原專案。若取消存檔或儲存失敗，原專案也會保留。
-- 拖曳標題列空白處移動視窗，圖釘讓 GoRef 保持置頂。圖釘直立填色並帶有底線時表示已置頂。可縮至 480 × 400。程式會記住視窗大小、最大化狀態和啟動偏好。
-- 按 Ctrl + , 開啟獨立設定視窗，或使用右下角的滑桿圖示。可拖曳邊框調整設定視窗大小，也可最小化、最大化與還原，按 Esc 關閉。
-- 選單開啟後，移動滑鼠可在頂部選單間切換。再按一次原按鈕可收合。方向鍵移動選取，Enter 執行，Esc 關閉。Shift + F10 開啟快顯選單。
-- 按 Tab 或 F11 收起工具與標題列，再按一次或按 Esc 返回。F1 顯示快捷鍵。
+Recreate the layout above with a few photos and a short clip.
 
-## 右鍵選單
+1. **Collect references.** Drop files onto the canvas. Paste an image, a note, or a URL with <kbd>Ctrl</kbd> + <kbd>V</kbd>.
+2. **Arrange a selection.** Drag from empty space around several items. Use the **QuickBar** above them to try equal-height rows, a grid, or masonry. Adjust spacing without moving the rest of the board.
+3. **Pick a frame.** Hover over the clip to reveal the timeline. Pause on a frame and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> with the video selected. A still appears beside the clip.
+4. **Study the colors.** Select the still and click the palette icon. Double-click a swatch to edit it or hold <kbd>Shift</kbd> while double-clicking to copy its hex code.
+5. **Save** with <kbd>Ctrl</kbd> + <kbd>S</kbd>. Right-drag to pan and scroll to zoom around the pointer.
 
-- 右鍵點空白畫布會保留選取並開啟畫布選單，可匯入素材、新增文字、排列全部、切換工具與背景網格。左鍵點空白處可取消選取。
-- 右鍵點已選取的物件或其控制點，會開啟選取項目的選單。點其他物件會先改選該物件或所屬群組。按住右鍵拖曳只會平移畫布。
-- 右鍵點單一素材，會依類型顯示擷取色票、播放或暫停、編輯內容、重新連結或開啟網址等操作。
-- 框選後，在選取範圍內的任一素材上按右鍵。展開「快速排版」選擇五種版型，或用「對齊與分布」調整邊緣、間距與尺寸。「排序並套用網格」選擇排序依據後會立即重排，可以按 Ctrl + Z 復原。
-- 「圖層順序」可上移或下移一層，也能移到最上層或最下層。Box 永遠位於其他素材後方，圖層只在同類間排序。無法執行的選項會變灰。
-- 移到帶箭頭的選項，或按右方向鍵展開子選單。左方向鍵返回上一層，Enter 執行。
-- 素材庫清單也支援右鍵。Ctrl 點擊增減項目，Shift 點擊連續選取。右鍵點已選取項目時保留整批選取。
+## Working on a board
 
-## 畫布與 QuickBar
+- **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to enter its own canvas. <kbd>Alt</kbd> + <kbd>←</kbd> returns to your previous view.
+- **Compare projects.** Drag a tab out to a second display. Drag its title bar back to dock it. Copy a selection between these windows and paste at the pointer with its layout, editable text, and 3D views intact.
+- **Mark up a shot.** Draw with the pen, add arrows and text, or align edges, centers, and equal gaps with snapping guides. Annotations scale with the artwork.
+- **Review motion and sound.** Play clips on the canvas. Drag a playing waveform to seek or <kbd>Alt</kbd>-drag either end to trim. Paste a supported video link to embed its player.
+- **Set up a 3D view.** Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pan, or move the light. Scroll with <kbd>Alt</kbd> to zoom the selected model. GoRef keeps a static preview while the model is idle.
 
-| 操作 | 效果 |
+## Save and share
+
+In **Settings → Project & storage**, choose how to store local files. You can switch modes on an existing board. The change takes effect on the next save.
+
+| Goal | Action |
 | --- | --- |
-| 按住右鍵拖曳 | 平移畫布。也可拖曳中鍵，或按住空白鍵拖曳 |
-| 右鍵點一下 | 開啟畫布或物件的 Windows 快顯選單 |
-| 滾輪 | 以游標為中心縮放 |
-| 雙擊圖片、影片或按 F | Fit Selected，讓所選內容在原畫布置中並符合視窗 |
-| 雙擊空白、按 0 | 顯示全部。Ctrl + 0 回到 100% |
-| 左鍵拖曳空白處 | 框選後顯示 QuickBar |
-| Shift 點擊或 Alt 點擊 | 增減選取，或只選群組中的一個物件 |
-| Ctrl + G | 群組或解散群組 |
-| Ctrl + L | 開關浮動素材庫，保留畫布位置和倍率。搜尋、篩選、排序後可套用網格 |
-| Ctrl + A、Ctrl + D、Delete | 全選、複製一份、刪除 |
-| Ctrl + Z、Ctrl + Y | 復原、重做，最多保留 60 步 |
+| Keep local assets together | **Copy** embeds them in the `.goref` file and stores identical content once. This is the default. |
+| Keep a large library on disk | **Link to files** saves paths. If a file moves, right-click its placeholder and choose **Relink**. |
+| Send a board to someone | **File → Export project for sharing** embeds linked local assets in a separate project and leaves your working file unchanged. Online references still need a connection. |
 
-工具列和 QuickBar 共用上次調整的設定。文字會記住字體、字級和顏色。畫筆、矩形、直線和箭頭分別記住顏色、粗細和線型。Box 顏色、色票格數和自訂色、排序方式與方向也會保留。選取舊物件或取消選色不會改寫預設值。新專案沿用上次調整的排版欄數和間距，已存檔的專案優先使用檔內設定。
+<details>
+<summary><strong>Formats, cropping, and compatibility</strong></summary>
 
-QuickBar 可等高拼排、網格、瀑布流、橫排與直排。按滑桿圖示調整欄數、間距、排序、對齊和等距分布。鎖定的素材不會移動。網格依每列實際寬度排列，保留物件尺寸。自動欄數會依內容換列，指定欄數時每列最多放指定數量。單選圖片後按調色盤可擷取最多六色，按 G 切換圖片黑白預覽，保留原始檔案。雙擊色票中的色塊，選色器會貼著該色格開啟，Shift + 雙擊複製色碼。色票 QuickBar 可調 1 至 64 格，減少後再加回會還原保留的顏色。
+- GoRef uses `.goref`. It cannot open PureRef `.pur` files.
+- Images include PNG, JPEG, WebP, GIF, BMP, and AVIF. Media playback depends on the codecs available to Windows and WebView2. Embedded sites may restrict playback.
+- 3D import requires WebGL 2 and supports GLB, self-contained glTF, OBJ, and STL up to 256 MiB per file. Pack textures into a GLB. External resources and Draco compression are unsupported.
+- Saving a working project keeps crops reversible. Copying or sharing a cropped item keeps only the visible area or selected time range. Cropped models become PNGs. Copying or exporting cropped video and GIFs requires FFmpeg on `PATH`, with `libx264` for video.
 
-拖曳色彩區或色相滑桿、輸入 HEX 和 RGB，畫布會即時套用。左側小色塊可還原原色。點外面、按 Enter 或關閉選色器都會保留變更，按 Esc 取消。一次調色只占一步復原。支援螢幕取色的電腦會顯示滴管。
+</details>
 
-右下角的鎖可切換「鎖定編輯」。開啟後仍可選取、平移、縮放、聚焦、進出 Box、播放影片與儲存，會停用新增、改名、移動、刪除、調整圖層、復原重做和修改專案設定。鎖定狀態會跨專案記憶。從 QuickBar 或右鍵選單選「鎖定物件」可保護單一物件的位置、外觀與內容。鎖定後，QuickBar 只保留聚焦、複製一份和解除鎖定。素材庫會顯示鎖定狀態，畫布上的物件不加圖示。
+<a name="shortcuts"></a>
 
-## 素材庫、群組與 Box
+## Shortcuts
 
-- 拖動素材庫標題可移動面板，拖邊或四角可調整尺寸。「全部素材」固定顯示，其餘類型依目前畫布的內容出現，靠左排列且寬度不足會換行。移除該分類的最後一件素材後，篩選自動回到全部。面板會記住相對位置與大小。主視窗縮小時會暫時限制尺寸，恢復後會回到原本大小。
-- 「圖層順序」預設將最上層素材列在最前面，Box 固定在一般物件之下。拖動素材或群組時，游標旁會顯示縮圖和名稱。放到插入線可調整圖層，放到反白的群組標題可加入群組，Esc 取消。以其他欄位排序時，手動調整圖層會切回圖層順序。
-- 單擊素材或群組可置中並維持倍率。在「設定 → 操作偏好」關閉「素材庫單擊定位」後，單擊只選取。雙擊群組名稱或圖片可符合選取範圍，雙擊 Box 進入。按 F 聚焦或按 0 顯示全部時，會依浮動素材庫的實際位置與大小避開面板。
-- 按 Ctrl + G 建立或解散群組。點資料夾名稱選整組，點箭頭展開或收合。拖素材或群組到資料夾可調整歸屬，拖到下方「移至最外層」可移出。右鍵也可加入群組、移出群組、解散或重新命名。舊檔中的標籤資料仍保留。
-- 按 B 或從「插入」選擇新增 Box，移動滑鼠預覽位置，左鍵放置後直接改名。放置前可按 Esc 取消。右鍵「移至 Box」也能選擇目標或放置新 Box 收納選取物件。把素材拖到 Box 上，看到「放入 Box」再放開。雙擊 Box 進入，Alt + 左方向鍵回上一層，返回每一層時會恢復進入前的位置與倍率。選取內容後可點左上方「移出」。在 Box 左下名稱慢點兩下可改名。選取 Box 後在 QuickBar 選六個預設色或自訂顏色。拖曳外框四角可等比例縮放 Box，內部素材維持原尺寸。Box 不提供裁切。Box 可巢狀收納，刪除 Box 會連同內容刪除，Ctrl + Z 可復原。
-- 在素材庫慢點兩下或右鍵重新命名，也可選取單一素材按 F2。單擊物件左上名稱牌會反白名稱，Enter 或點別處確認，Esc 取消。從「檢視」或右鍵的「檢視畫布」切換「顯示物件名稱」。文字、圖形、Box 不顯示額外名稱牌。倍率太小時會自動省略窄物件的名稱。
-
-## 文字與繪圖
-
-文字、畫筆和圖形工具都提供六個基本色，最右側的彩色圓鈕可自訂顏色。素材庫對矩形、直線、箭頭分別顯示固定圖示。
-
-按 T 可在頂部預選字體、字級和顏色，點畫布即可打字。點空白或按 Enter 完成，Shift + Enter 換行，Esc 取消，雙擊文字重新編輯。QuickBar 在編輯期間持續顯示。反白文字後可調整這段的顏色、字級與字體。可選 Windows 本機字體或內附的 Caveat 手寫字體。字體清單可用滾輪捲動，使用每個字體的字形預覽。可輸入名稱、繁中、簡中、英文、日文或韓文等語系篩選，↑ ↓ 選取，Enter 確認，Esc 關閉。語系依 Windows DirectWrite 檢查代表字元，個別字仍可能缺字。專案保留字體名稱，在其他電腦上缺少字體時會改用備用字體。選取整個文字物件時，變更套用到全文。
-
-選取文字後，拖動外框四角即可等比縮放整個文字物件。字級和各段落的格式會保留，物件倍率會一併存入專案。雙擊編輯時會延續這個倍率。
-
-在文字或色票的 QuickBar 上滾動滾輪，調整字級或顏色數量。數值欄可左右拖曳、直接輸入或用上下方向鍵微調。按住 Shift 加大調整幅度。
-
-按 P 使用畫筆，E 擦除整條筆跡，V 返回選取，H 切換平移。按 R、L、A 後拖曳畫矩形、直線、箭頭。按住 Shift 畫正方形或把線條角度限制在 45 度的倍數。建立前使用頂部工具列，選取後使用同樣的 QuickBar 調整線寬、顏色、實線、虛線與點線。單選矩形可拉四邊或四角，直線和箭頭可分別拖動兩端。多選時顯示整批外框。
-
-按 V 框選一條或多條筆跡，也可以和圖片、文字、圖形一起框選。拖曳外框四角即可等比例縮放。筆寬和虛線間距會跟著變化，QuickBar 中的原始筆寬與下次落筆的設定維持不變。
-
-在 **設定 → 操作偏好 → 筆跡穩定化** 調整平滑程度。預設 100%，可減少細微抖動，也會讓急彎變圓。調至 0% 可保留原始軌跡。穩定化保留起筆和收筆位置，只影響之後畫出的線條。
-
-字級和筆寬以 **100% 畫布倍率** 為基準。設定成 24 px 的字，在 50% 時顯示為 12 px，在 200% 時顯示為 48 px。不論在哪個倍率建立，回到 100% 都是 24 px。舊專案的文字與筆跡也依此規則顯示。
-
-## 3D 模型
-
-各模型可獨立調整主光方向或切換 Unlit。Unlit 保留材質底色、貼圖、頂點色與自發光。
-
-把模型拖到畫布，或按 Ctrl + I 選取檔案。用選取工具 V 拖曳模型外框四角可等比縮放，雙擊可聚焦。
-
-| 操作 | 效果 |
+| Keys | Action |
 | --- | --- |
-| Alt + 左鍵拖曳 | 旋轉視角 |
-| Alt + 中鍵拖曳 | 在物件內平移模型 |
-| Alt + 右鍵拖曳 | 開啟光照並調整主光源，光照球同步顯示方向。實心點代表前方，空心點代表後方 |
-| 單選模型後 Alt + 滾輪 | 在取景框內拉近或推遠模型，保持畫布倍率 |
-| QuickBar 的太陽 | 光照預設開啟，關閉即可在 Unlit 模式下檢視基本顏色和貼圖 |
-| 放開滑鼠或 Alt | 更新靜態快照並停止繪製 |
-| 拖曳途中按 Esc | 取消這一次視角調整 |
-| QuickBar 的迴轉箭頭 | 重設 3D 視角 |
+| <kbd>F</kbd> / <kbd>0</kbd> | Fit the selection / fit the whole board |
+| <kbd>Ctrl</kbd> + <kbd>L</kbd> | Toggle the floating asset library |
+| <kbd>G</kbd> | Toggle grayscale preview on selected images |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> | Capture a video frame or 3D view as an image |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> | Detach the current tab or dock its window |
+| <kbd>Ctrl</kbd> + <kbd>R</kbd> | Lock or unlock editing across all boards |
+| <kbd>Tab</kbd> / <kbd>F11</kbd> | Toggle focus mode |
+| <kbd>F1</kbd> | Open the shortcut guide |
 
-新匯入的模型會依可見輪廓設定外框，並留少量邊距。既有專案保留原構圖。要調整舊模型，選取後用 QuickBar 或右鍵的「貼合模型外框」，會保留旋轉方向並重設平移、取景縮放和裁切。可按 Ctrl + Z 復原。
+<a name="build"></a>
 
-在「設定 → 3D 模型 → 模型背景」可選透明（預設）、白、淺灰、灰、深灰、黑或自訂色。此背景適用於專案內的所有模型，包含關閉光照的模型。模型、背景、視角、光照和取景框都會隨專案儲存，重開後重建快照。未裁切模型的副本可獨立調整角度，匯出分享檔也會嵌入模型。裁切過的模型在分享檔中會變成保留所選背景的 PNG。建議以最新版 GoRef 開啟專案。
+## Build from source
 
-支援單檔 GLB、自包含 glTF、OBJ、STL。需 WebGL 2，單檔上限 256 MiB。建議將貼圖和幾何資料打包為未壓縮的 GLB。OBJ 和 STL 以幾何外形為主。此版不讀外部材質、貼圖、分離的 .bin 或 Draco 壓縮，也不播放模型動畫。
-
-## 音訊與波形
-
-1. 將音訊檔拖入畫布，或按 Ctrl + I。可選 WAV、MP3、M4A、AAC、FLAC、OGG、OGA、Opus 和 WebA，實際播放依 Windows 與 WebView2 的解碼支援而定。
-2. 點播放鍵播放或暫停。暫停時拖曳波形可移動物件，播放時拖曳波形可跳轉。底部進度條隨時可用。播完再按播放會從音訊或裁切片段的起點重播。若播放中斷，按原播放位置的重試圖示即可重新載入音訊。短於一秒的片段會顯示毫秒。播放中按左右方向鍵各跳 5 秒，範圍限制在選取片段內。音量與靜音和影片共用，跨專案記憶。
-3. 按 V 切回選取工具，按住 Alt 拖曳波形左端或右端。藍色區間是要保留的部分，兩側淡色區間會略過。放開滑鼠後，波形顯示選定片段，外框尺寸維持不變。拖動中按 Esc 取消。
-4. 按 Ctrl + Z 復原上一次調整，或從「選取」或右鍵選「還原完整音訊」。拖動邊緣空白或時間文字可移動物件。網路來源若禁止跨域讀取，可能只能播放。
-
-## 裁切和烘焙
-
-- 在 3D 模型上按右鍵選「烘焙成圖片」。GoRef 會用目前視角、光照、所選背景和可見範圍產生 PNG。在「設定 → 3D 模型」選擇 1K、2K、4K，模型長邊分別為 1024、2048、4096 像素，另一邊依外框比例決定。預設 2K。
-- 在影片上按右鍵選「將目前影格烘焙成圖片」。暫停在要擷取的位置即可精準取圖，播放中也可擷取。檔名包含時間，圖片不含播放控制項。完整影片取原始影格，裁切後取可見範圍。超過 2400 萬像素或單邊 8192 像素時會等比縮小。第三方嵌入播放器、純音訊和禁止擷取影格的網路來源無法烘焙。
-- 自動產生的圖層名稱以空格分隔，例如「相機 快照」、「海岸 色票」。不會批次改動現有名稱。
-- 選取單一模型或影片後，也能按 Ctrl + Shift + B。新圖會放在來源旁的空位並自動選取。原物件可繼續編輯或播放。按 Ctrl + Z 可復原，Ctrl + C 可將新圖複製到檔案總管。
-
-## 對齊和吸附
-
-- 左側工具列最下方的磁鐵切換「吸附物件」。拖動單一物件或整組時，靠近邊線、中心或相鄰邊緣會出現主題色輔助線。沿同一列或欄移動時，也會比對相鄰的兩個物件，延續相同間距或置於兩個物件正中間。兩段距離會顯示相同的 px 數值，以 100% 畫布倍率為準。吸附距離以螢幕上的 6 像素計算。
-- 拖動角點縮放時，對角固定，整組物件保持比例。移動中的邊可吸附其他物件的邊緣、中心、等距位置或格線。兩軸無法同時對齊時，優先對齊物件，再取所需縮放幅度較小的方向。圖形的控制點也支援吸附。
-- 右下角的格線按鈕切換「吸附格線」，移動時將外框左上角對準目前網格間距。隱藏網格時仍可吸附。兩者同時開啟時，對齊物件的軸優先，另一軸仍可吸附格線。
-- 兩個開關預設關閉。開啟時使用主題強調色，重新啟動後會記住選擇。
-
-## 複製和貼上
-
-**保留可回復的版本時請用一般儲存。** 複製模式的專案內含來源和裁切記錄，引用模式則沿用來源檔。改動裁切範圍不會修改本機原檔。
-
-| 操作 | 裁切後的結果 |
-| --- | --- |
-| Ctrl + S、另存新檔 | 保留還原所需的來源或路徑 |
-| Ctrl + C、Ctrl + D、右鍵「匯出素材」 | 產生只有選定區間或畫面的新素材 |
-| 檔案 → 匯出專案分享 | 分享檔中的每個已裁切物件只保留輸出結果，原專案不變 |
-
-裁切音訊輸出為 PCM 16 位元 WAV。裁切圖片、文字、色票、筆跡、圖形與 3D 模型輸出為 PNG。裁切影片轉為 MP4，裁切 GIF 保留動態。**裁切影片或 GIF 的複製與輸出需要系統 PATH 中的 FFmpeg**，影片轉檔需支援 libx264。缺少轉檔工具或來源不允許讀取時會報錯，不會改為輸出完整原檔。
-
-如果專案中另有未裁切的同一份素材，它也會一併分享。分享前請確認 Box 內的內容。
-
-- 用 Ctrl + C 複製選取範圍，再用 Ctrl + V 貼到同一個 GoRef 視窗的畫布、Box 或其他專案。整批物件會以畫布游標為中心貼上。右鍵選「貼上物件」也可指定落點。群組副本會獨立命名，Box 內的階層、局部文字格式與 3D 視角會保留。
-- 未裁切時，在檔案總管按 Ctrl + V 可貼上本機圖片、影片、音訊與模型原檔。畫布上的黑白預覽、調整過的模型視角與物件大小不會寫回原檔。網路素材保留網址，沒有對應的本機檔案。
-- 在其他軟體貼上時，文字提供純文字，連結提供網址，色票、圖形與筆跡會合成一張 PNG。支援的應用程式可直接貼上透明 PNG，只讀取傳統點陣圖的程式會顯示白底。把外部純文字拖到畫布可建立文字物件。
-- 專案內嵌素材複製時會解出到 GoRef 的 Clipboard 快取，讓檔案總管能讀取。大型影片需要暫存空間。下次建立快取時會清理超過 7 天的舊暫存檔。
-- Ctrl + D 直接在畫布上複製一份，保留剪貼簿原有內容。文字編輯期間的 Ctrl + C 和 Ctrl + V 則處理所選文字。
-
-## 圖片、影片和連結
-
-- 選取圖片後按 QuickBar 的色票圖示即可擷取顏色。快速完成時直接顯示色票，耗時超過 450 毫秒才會在底部顯示進度提示。
-
-- 將檔案或網址放到畫布，或按 Ctrl + I 匯入檔案。耗時較久時底部會顯示進度，按 × 取消整批匯入。Ctrl + V 可貼上剪貼簿圖片、文字與網址。要保留原始檔案路徑，請用匯入或拖曳。
-- 在選取工具下，第一次單擊影片空白處只選取，已選取後再單擊可播放或暫停，雙擊符合選取範圍，按住拖曳移動素材。滑鼠移入影片顯示進度條，移出後稍等就會隱藏。左端按鈕切換播放或暫停，暫停時中央也有播放鍵。右側可調音量，點喇叭切換靜音。音量、靜音和編輯鎖定會跨專案記憶。播放中按 ← 或 → 跳轉 5 秒，多部影片同時播放時優先控制選取的影片。點時間軸即可跳轉，拖曳時預覽時間，放開後跳到指定位置並保留播放或暫停狀態。舊版的段落資料隨專案保留。
-- Ctrl + K 會記住上次加入網址時選用的開啟方式。拖入網址、Ctrl + V 貼上和 Ctrl + K 的「自動辨識」共用判斷流程。除了圖片，也會嘗試影片與音訊直連。即使副檔名標錯，也會依實際媒體判斷。
-- 拖入或貼上 Pinterest 的公開 Pin、pin.it 短網址或 i.pinimg.com 圖片時，GoRef 會嘗試下載原圖，取不到時改用預覽尺寸。下載成功後可當作本機素材，右鍵可開啟來源網頁。需要登入或圖片無法取得時仍會保留網址。
-- 可辨識常見 YouTube、Vimeo、bilibili、Spotify 和 SoundCloud 連結。對允許跨來源讀取的網頁，GoRef 也會檢查播放器、媒體標籤及 Open Graph 資訊。無法識別就保留網頁書籤。若希望直接保留連結，Ctrl + K 可手動指定「網頁書籤」。
-- 移到嵌入影片上方，點中央的播放鍵即可載入播放器。縮放畫布或調整物件大小時，播放器內容會整體縮放，保留播放進度。移開滑鼠或切換到其他視窗時，GoRef 的播放控制項會隱藏。影片網站自己的標題、廣告或推薦面板由該網站控制。
-- bilibili、Vimeo 等嵌入播放器開啟後，仍可拖動畫面移動物件、拖動角點改變大小，或用滾輪縮放畫布。要操作站內播放控制列，點右上角的游標按鈕。再次點擊或將滑鼠移出播放器，就會回到畫布操作，切換時保留播放進度。點右上角的 × 會關閉播放器。可播放性受來源網站的嵌入限制、影片編碼與 WebView2 支援影響。部分來源只允許連續播放，無法跳轉。無法嵌入可透過右鍵選單開啟原網頁。
-- 影片建議使用 MP4（H.264）或 WebM。圖片支援 PNG、JPEG、GIF、WebP、BMP 和 AVIF。網路素材保留 URL，不下載到專案。
-
-## 設定
-
-**專案設定** 隨目前的 .goref 儲存，在主視窗或設定視窗都可按 Ctrl + S。
-
-- 「專案與儲存」管理素材儲存方式、排版預設欄數與素材間距。欄數填 0 表示自動決定。變更預設不會移動現有素材。
-- 「畫布與網格」提供隱藏、點陣、方格與十字。間距愈小，顯示愈密。濃度調整網格的明暗。
-
-- 「3D 模型」提供主光顏色、主光強度、環境光顏色、環境光強度、模型陰影和 PNG 解析度。預設暖白主光 100%、環境光 16%、陰影開啟。環境光愈低，光源方向對明暗的影響愈明顯。
-
-**軟體設定** 留在這台電腦，跨專案生效。
-
-- 首次使用預設為淺色搭配湖水藍。「外觀主題」提供深色、淺色、跟隨系統和五種強調色。「黑白」在深色主題為白，在淺色主題為黑。
-- 設定視窗會記住上次位置。原螢幕已移除時會回到可見範圍。
-- 「操作偏好」可選擇啟動時使用「上次開啟」或「空白專案」，也能調整滾輪縮放速度、QuickBar 是否自動出現、素材庫單擊定位，以及單擊已選取的影片是否播放。選「僅選取」仍可用播放列或右鍵播放。
-
-### 效能與播放
-
-- 「匯入尺寸」預設為自動。選擇長邊、寬度或高度後，可輸入 32 到 8192 px。之後匯入的圖片、影片、音訊與 3D 模型會按原比例調整畫布上的尺寸，再進行批次排版。這個選項跨專案記憶，原始檔、現有物件、重新連結、畫布內複製貼上與烘焙結果都會保留原本尺寸。
-- GPU 硬體加速預設自動。若遇到顯示問題可嘗試關閉。變更後需完全結束並重開 GoRef。軟體繪製可能降低影片流暢度，若 WebGL 2 不可用，請切回自動。
-- 在本機暫停影片或音訊、拖動進度條後，進出 Box 或重開同一路徑的專案時，會回到上次位置並保持暫停。每個物件的進度獨立，播完會從開頭或音訊的裁切起點重播。GoRef 會在啟動時保留最近 2048 筆進度。首次儲存和另存新檔會沿用目前進度，直接在檔案總管搬動或改名可能無法對應。進度記在本機，不會觸發未儲存星號、加入復原記錄或寫進分享檔。
-- 可跳轉的直連媒體及支援進度回報的 YouTube 播放器也會嘗試續播。使用站內控制列的第三方嵌入播放器（如 bilibili）由來源網站管理進度。
-- 影片自動循環播放預設關閉。切換為開啟時，目前畫布上的影片會開始播放並循環，關閉時會一併暫停。音訊物件不受影響。外部播放器能否自動播放、循環或保留進度，依平台支援情況而定。
-- GIF 僅在滑鼠懸停時播放預設關閉。一般情況下，GIF 進入畫布可見區就會播放。開啟後，移開滑鼠會顯示靜態首幀。素材庫和 Box 縮圖維持靜態。
-
-| 3D 預覽品質 | 操作時長邊 | 靜態快照長邊 |
-| --- | ---: | ---: |
-| 省資源 | 480 px | 768 px |
-| 標準（預設） | 640 px | 1024 px |
-| 高畫質 | 1024 px | 1600 px |
-
-預覽設定只影響本機顯示，烘焙解析度由專案決定。影片影格使用來源解析度。
-
-## 儲存方式
-
-在「檔案 → 設定 → 專案與儲存」切換 **複製** 或 **引用**。切換只更新待儲存的選項，按 Ctrl + S 才轉換檔案。要保留兩版請用 Ctrl + Shift + S。
-
-- 複製會把本機素材嵌入 .goref，相同內容只存一次，適合備份或跨電腦攜帶。
-- 引用保留本機絕對路徑。開啟專案時會直接載入引用的本機素材，省略確認視窗。原本已內嵌的素材、烘焙圖片及剪貼簿圖片會解出到專案旁的「檔名.goref.media」資料夾。移動外部素材後，請右鍵選取「重新連結」。引用模式使用本機磁碟，不支援 UNC 網路路徑。
-- 引用的圖片、影片、音訊或 3D 模型缺失時會保留原本位置、大小與名稱。按缺失框上的「重新連結」或使用右鍵選單指定新檔案，使用同一來源的副本也會更新。原檔放回原路徑後，切回 GoRef 即可重新檢查。引用模式下可保留缺失路徑繼續存檔，改用複製模式前需先恢復來源。
-- 轉換不會刪除原始檔案或既有的 .media 資料夾。寫入前需要足夠的暫存空間。打開外部專案可能存取本機檔案與線上素材，請只開啟信任來源。
-
-## 原始碼與開發
-
-在 Windows x64、Node.js 24、Rust 1.97、Visual Studio 2022 C++ 建置工具及 WebView2 環境驗證。依賴版本保存在 package-lock.json 和 src-tauri/Cargo.lock。從本目錄執行下列命令。
+GoRef uses React, TypeScript, Tauri 2, and Rust. On Windows x64, install Node.js 24, Rust with the MSVC toolchain, Visual Studio 2022 C++ Build Tools, and WebView2. Run the following commands from the repository root to start the desktop app.
 
 ```powershell
 npm ci
 npm run tauri -- dev
 ```
 
-- `cargo test --release --manifest-path src-tauri/thumbnail/Cargo.toml` 檢查縮圖的 COM 介面、無效資料和點陣圖大小。環境變數 `GOREF_FIXTURE` 可指定含縮圖的專案絕對路徑。執行 `tests/installer.ps1` 會使用相同的完成頁控制項驗證兩種語言的勾選狀態與靜默更新參數，測試不會安裝應用程式或寫入登錄檔。
-- `npm run tauri -- build` 產生可執行檔與 NSIS 安裝程式。第一次會準備 NSIS。只需執行檔可用 `npm run tauri -- build --no-bundle`。
-- `npm run dev` 啟動瀏覽器預覽，支援下載與讀取複製型 .goref。引用路徑與原生視窗功能使用桌面版。
-- `node tests/native.mjs --bake` 以編譯後的桌面程式建立烘焙範例到上一層的 Baking.goref，`node tests/native.mjs --review-bake` 可重開檢查四個內嵌素材。
-- `npm test` 檢查等距吸附、裁切還原、視角、光源、剪貼簿物件階層、版面、排序、標註、網址、色票、時間範圍、群組階層、Box 與局部格式。
-- `npm run icons` 從 `src/menuIcons.ts` 生成 Win32 選單所用的 Lucide 圖示遮罩。`build` 和 `dev` 會自動執行。
-- `cargo test --manifest-path src-tauri/Cargo.toml --release` 檢查檔案格式、Windows Shell 檔案清單、轉換、失敗保護、另存與媒體範圍讀取。先執行 `npm run build` 產生前端。
-- 執行 `cargo test --manifest-path src-tauri/Cargo.toml --release windows_tab_preview -- --ignored`，驗證獨立 WebView2 測試視窗的原生分頁拖影、反向縮放、減少動畫和透明度復原。
-- 在 Windows 桌面執行 `cargo test --manifest-path src-tauri/Cargo.toml --release windows_popup -- --ignored`，測試 Win32 主選單與子選單繪製、滑過切換、收合、鍵盤選取與不同 DPI 的 DirectWrite 文字。
-- `npm run build` 後執行 `npm run e2e`，以安裝於本機的 Edge 測試前端。測試建立獨立暫存資料夾，使用本機素材攔截請求。
-- `node tests/native.mjs --tabs` 驗證 Windows 單一主程式、外部開啟、分離與合併、批次關閉、保存和還原。執行 `npm run e2e -- --tabs` 驗證分頁選單、固定、拖移、媒體播放和隱藏單一分頁。
-- `node tests/native.mjs --ink` 驗證筆跡單選及混合框選縮放、筆寬設定、復原和重做。前端測試也會驗證存檔再開啟、嵌入畫面比例和失焦時的控制項。
-- `node tests/native.mjs --tools` 驗證工具獨立記憶、取消選色、重新載入及新畫布的預設值。`--project` 和 `--audio` 各自驗證影片、裁切音訊的暫停位置及重開後的檔案狀態。
-- `node tests/native.mjs --replay` 使用 FFmpeg 建立短 MP3，在 Windows WebView2 驗證連續播放、存檔重開、末端跳轉及播放錯誤重試。可在指令後加上本機短音效檔路徑，以該檔的副本進行測試。
-- `npm run e2e -- --audio` 與 `node tests/native.mjs --audio` 驗證波形、播放、Alt 裁切、保留原始音軌、分享檔和副本的實際範圍。已安裝 FFmpeg 時可用 `node tests/native.mjs --project --movie-crop` 驗證影片轉檔。
-- 編譯桌面版後可執行 `node tests/native.mjs`。它會以獨立 WebView2 資料夾啟動測試執行檔，透過限定本機的暫時測試埠驗證畫布、播放與暫停跳轉、拖曳與雙擊、浮動素材庫、取色、佈景切換、設定視窗縮放、儲存彈窗和視窗控制，結束後關閉測試實例。一般啟動不會開測試埠。
-- `node tests/native.mjs --materials` 檢查七種材質、光源的方向差異、設定儲存、預覽品質和 4K PNG。另可執行 `node tests/native.mjs --software` 驗證軟體繪製模式啟動。
-- `node tests/native.mjs --project` 以獨立測試檔驗證帶有中文和空格的專案路徑、設定視窗切換儲存方式、影片跳轉、原地重新儲存與彈窗預設儲存動作。
-- `node tests/fixture.mjs` 會在原始碼目錄的上一層重建 GoRef-35.glb 相機模型和 GoRef-35.goref。用 `node tests/native.mjs --studio` 測試三個獨立視角、重設及重新存檔。
-- 五種語言的訊息位於 locales，React 與 Rust 使用相同的英文鍵。執行 `node tests/updates.mjs` 可在安裝 Edge 的開發環境測試模擬更新視窗。
-- 發行與金鑰管理見 [RELEASING.md](RELEASING.md)，第三方授權見 public/NOTICE.txt，測試素材見 SAMPLE.md。
+Run the unit tests and build the Windows executable and NSIS installer.
 
-### 檔案格式
+```powershell
+npm test
+npm run tauri -- build
+```
 
-前八個位元組為 ASCII `GOREF01\n`，接著是依位元組偏移定位的本機素材、可選的主畫布 PNG 縮圖段、UTF-8 JSON 索引，以及八個位元組的小端序無號索引長度。索引記錄 board、mode、assets。複製模式依照內容雜湊去重，引用模式記錄路徑。媒體請求透過本次工作階段隨機識別碼和 Range 讀取。分享複製型專案前，請留意網路素材仍需連線。
+Build outputs are under `src-tauri/target/release/`. See the [release workflow](.github/workflows/release.yml) for packaging and signature checks.
+
+## Contributing
+
+[Report a bug](https://github.com/RyuuMeow/GoRef/issues) with your GoRef version, Windows version, steps to reproduce, and the result you expected. For a translation change, edit the matching [language file](locales/) and keep the English keys and placeholders intact.
+
+[Detailed guide in Traditional Chinese](docs/guide.zh-TW.md) · [Release guide in Traditional Chinese](RELEASING.md) · [Test media](SAMPLE.md)
+
+GoRef is licensed under [GPL-3.0-only](LICENSE). See [third-party notices](public/NOTICE.txt) for bundled components.
