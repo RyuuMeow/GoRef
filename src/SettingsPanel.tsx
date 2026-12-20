@@ -296,6 +296,10 @@ export function SettingsPanel({ value: v, update }: { value: Settings; update: (
       accent: appDefault.accent,
     },
     {
+      tabs: false,
+      hideSingleTab: false,
+      restoreTabs: true,
+      pauseTabs: true,
       wheel: appDefault.wheel,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
@@ -594,6 +598,33 @@ export function SettingsPanel({ value: v, update }: { value: Settings; update: (
               ]}
               change={(blank) => update({ blank })}
             />
+            <Toggle
+              name={tr('Tab mode')}
+              on={v.tabs}
+              disabled={v.tabsBlocked}
+              change={(tabs) => update({ tabs })}
+            />
+            {v.tabsBlocked && <p>{tr('Close extra tabs and windows to leave tab mode.')}</p>}
+            {v.tabs && (
+              <>
+                <Toggle
+                  name={tr('Hide the tab bar for a single tab')}
+                  on={v.hideSingleTab}
+                  change={(hideSingleTab) => update({ hideSingleTab })}
+                />
+                <Toggle
+                  name={tr('Restore saved tabs on startup')}
+                  on={v.restoreTabs}
+                  disabled={v.blank}
+                  change={(restoreTabs) => update({ restoreTabs })}
+                />
+                <Toggle
+                  name={tr('Pause media in background tabs')}
+                  on={v.pauseTabs}
+                  change={(pauseTabs) => update({ pauseTabs })}
+                />
+              </>
+            )}
             <Range
               name={tr('Scroll zoom speed')}
               value={v.wheel}

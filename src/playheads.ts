@@ -83,6 +83,16 @@ export class Playheads {
   constructor(path = '') {
     this.project = projectKey(path)
   }
+  snapshot() {
+    return Array.from(this.positions, ([key, head]) => [key, head.position] as const)
+  }
+  restore(positions: ReturnType<Playheads['snapshot']>) {
+    for (const [key, seconds] of positions) {
+      const head = new Playhead(this.project ? this.project + key : '')
+      head.update(seconds)
+      this.positions.set(key, head)
+    }
+  }
   forItem(a: Item) {
     const id = objectKey(a)
     let value = this.positions.get(id)

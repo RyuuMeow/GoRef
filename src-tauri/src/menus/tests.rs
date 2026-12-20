@@ -154,6 +154,37 @@ fn windows_popup() {
                 let mut panel = Panel::new(&s, area, 20, 20, 0..s.rows.len(), None);
                 panel.hot = Some(3);
                 render::paint(p.0, &s, &panel).unwrap();
+                let rows = vec![
+                    entry("新增分頁\tCtrl+T", "add", None),
+                    entry("重新開啟已關閉的分頁\tCtrl+Shift+T", "recent", None),
+                    entry("", "", None),
+                    entry("儲存\tCtrl+S", "save", None),
+                    entry("另存新檔…\tCtrl+Shift+S", "saveAs", None),
+                    entry("重新命名專案…\tF2", "rename", None),
+                    entry("固定分頁", "pin", None),
+                    entry("移至獨立視窗\tCtrl+Shift+M", "newWindow", None),
+                    entry("在檔案總管中顯示", "folder", None),
+                    entry("複製檔案路徑", "duplicate", None),
+                    entry("", "", None),
+                    entry("關閉分頁\tCtrl+W", "close", None),
+                    entry("關閉其他分頁", "closeOthers", None),
+                    entry("關閉右側分頁", "closeRight", None),
+                    entry("關閉左側分頁", "closeLeft", None),
+                    entry("關閉已儲存的分頁", "closeSaved", None),
+                    entry("關閉所有分頁", "closeAll", None),
+                ];
+                let s = Style::new(
+                    rows,
+                    scale,
+                    288,
+                    light,
+                    if light { 0x005bba } else { 0x89ebc7 },
+                )
+                .unwrap();
+                let mut panel = Panel::new(&s, area, 20, 20, 0..s.rows.len(), None);
+                panel.hot = Some(13);
+                render::paint(p.0, &s, &panel).unwrap();
+                assert!(s.rows.iter().all(|r| !r.clipped.get()));
                 let mut rows = vec![
                     entry("將目前影格烘焙成圖片\tCtrl+Shift+B", "picture", None),
                     entry("短名稱", "picture", None),

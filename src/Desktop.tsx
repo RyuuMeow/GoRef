@@ -3,14 +3,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { emit, listen } from '@tauri-apps/api/event'
 import { LogicalSize } from '@tauri-apps/api/window'
-import { Layers, Pin, Minus, Square, Copy } from 'lucide-react'
+import { PanelsTopLeft, Layers, Pin, Minus, Square, Copy } from 'lucide-react'
 import { win } from './storage.ts'
+import { detached, type Tabs } from './tabs.ts'
 import { type Point } from './model.ts'
 import { menuTabBounds } from './Menu.tsx'
 import { Button, CloseButton } from './Media.tsx'
 
 import { type Settings, type Update, theme } from './preferences.ts'
 import { SettingsPanel } from './SettingsPanel.tsx'
+const ownsSettings = () => win?.label === (localStorage.getItem('goref-owner') || 'main')
 export function useDesktop(
   data: Settings,
   update: (d: Update) => void,
@@ -19,22 +21,23 @@ export function useDesktop(
   save: () => void,
 ) {
   useEffect(() => {
-    if (win) void invoke('set_language', { language: data.language })
+    if (win && !detached) void invoke('set_language', { language: data.language })
   }, [data.language])
   const latest = useRef({ data, update, open, save })
   latest.current = { data, update, open, save }
   useEffect(() => {
     if (!win) return
     const size = localStorage.getItem('goref-size')
-    if (size) {
+    if (size && !detached) {
       const [w, h] = size.split('x').map(Number)
       if (w >= 480 && h >= 400)
         void win.setSize(new LogicalSize(Math.min(screen.availWidth, w), Math.min(screen.availHeight, h)))
     }
-    if (localStorage.getItem('goref-max') === 'true') void win.maximize()
+    if (!detached && localStorage.getItem('goref-max') === 'true') void win.maximize()
     let timeout = 0
     const listeners = [
       win.onResized(() => {
+        if (detached) return
         clearTimeout(timeout)
         timeout = window.setTimeout(async () => {
           if (!win || (await win.isMinimized())) return
@@ -44,23 +47,35 @@ export function useDesktop(
             localStorage.setItem('goref-size', innerWidth + 'x' + innerHeight)
         }, 300)
       }),
-      listen('settings-save', () => latest.current.save()),
-      listen('settings-query', () => void emit('settings-data', latest.current.data)),
+      listen<string>('settings-save', ({ payload }) => {
+        if (payload === latest.current.data.project) latest.current.save()
+      }),
+      listen('settings-query', () => {
+        if (ownsSettings()) void emit('settings-data', latest.current.data)
+      }),
+      win.onFocusChanged(({ payload }) => {
+        if (payload && win) {
+          localStorage.setItem('goref-owner', win.label)
+          void emit('settings-data', latest.current.data)
+        }
+      }),
       listen<Update & { project: string }>('settings-update', ({ payload }) => {
         if (payload.project === latest.current.data.project) latest.current.update(payload)
-        else void emit('settings-data', latest.current.data)
+        else if (ownsSettings()) void emit('settings-data', latest.current.data)
       }),
     ]
     let cancelled = false
-    void invoke<{ file: string | null; blank: boolean }>('startup_project')
-      .then(async ({ file: path, blank }) => {
-        if (cancelled) return
-        if (path) return latest.current.open(path)
-        if (blank || latest.current.data.blank) return
-        const [last] = await invoke<string[]>('recent_projects', { clear: false })
-        if (last && !cancelled) latest.current.open(last, true)
-      })
-      .catch(console.error)
+    if (!detached) localStorage.setItem('goref-owner', 'main')
+    if (!detached && !latest.current.data.tabs)
+      void invoke<{ file: string | null; blank: boolean }>('startup_project')
+        .then(async ({ file: path, blank }) => {
+          if (cancelled) return
+          if (path) return latest.current.open(path)
+          if (blank || latest.current.data.blank) return
+          const [last] = await invoke<string[]>('recent_projects', { clear: false })
+          if (last && !cancelled) latest.current.open(last, true)
+        })
+        .catch(console.error)
     return () => {
       cancelled = true
       clearTimeout(timeout)
@@ -69,7 +84,7 @@ export function useDesktop(
   }, [])
   const signature = JSON.stringify(data)
   useEffect(() => {
-    if (win) void emit('settings-data', data)
+    if (win && ownsSettings()) void emit('settings-data', data)
   }, [signature])
   useEffect(() => {
     const name = data.name + (dirty ? ' *' : '') + ' — GoRef'
@@ -125,7 +140,9 @@ export function Preferences() {
     if (w >= 498 && h >= 328)
       void current.setSize(new LogicalSize(Math.min(w, screen.availWidth), Math.min(h, screen.availHeight)))
     const resize = current.onResized(sync)
+    let owner = ''
     const dispose = listen<Settings>('settings-data', (e) => {
+      owner = e.payload.project
       theme(e.payload)
       set(e.payload)
     })
@@ -134,7 +151,7 @@ export function Preferences() {
       if (e.key === 'Escape') void current.close()
       if (e.ctrlKey && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        void emit('settings-save')
+        void emit('settings-save', owner)
       }
       if (e.key === 'F5' || (e.ctrlKey && e.key === 'r')) e.preventDefault()
     }
@@ -229,7 +246,7 @@ export { useMenu, type Command } from './Menu.tsx'
 // below the 28px bar so crossing its bottom edge doesn't start a flicker.
 const revealEdge = 20
 const keepEdge = 32
-function useTitleReveal(enabled: boolean) {
+function useTitleReveal(enabled: boolean, hasTabs: boolean) {
   const [shown, setShown] = useState(false)
   useEffect(() => {
     if (!enabled) {
@@ -256,7 +273,7 @@ function useTitleReveal(enabled: boolean) {
     }
     const move = (e: PointerEvent) => {
       if (e.buttons) return
-      if (e.clientY <= (visible ? keepEdge : revealEdge)) reveal()
+      if (e.clientY <= (visible ? keepEdge + (hasTabs ? 28 : 0) : revealEdge)) reveal()
       else schedule()
     }
     const leave = (e: PointerEvent) => {
@@ -301,10 +318,12 @@ function useTitleReveal(enabled: boolean) {
       window.removeEventListener('keyup', up, true)
       window.removeEventListener('blur', blur)
     }
-  }, [enabled])
+  }, [enabled, hasTabs])
   return shown
 }
 export function Titlebar({
+  tabs,
+  tabBar,
   autoHide,
   keepVisible,
   title,
@@ -317,6 +336,8 @@ export function Titlebar({
   focus,
   children,
 }: {
+  tabs: Tabs
+  tabBar?: ReactNode
   autoHide: boolean
   keepVisible: boolean
   title: string
@@ -329,7 +350,7 @@ export function Titlebar({
   focus: () => void
   children?: ReactNode
 }) {
-  const revealed = useTitleReveal(autoHide)
+  const revealed = useTitleReveal(autoHide, !!tabBar)
   const concealed = autoHide && !keepVisible && !revealed && activeMenu < 0
   const [hot, hover] = useState(-1)
   const [pinned, pin] = useState(false),
@@ -343,7 +364,12 @@ export function Titlebar({
     return () => void stop.then((fn) => fn())
   }, [])
   return (
-    <header className={autoHide ? 'floatingTitle' : undefined} aria-hidden={concealed || undefined}>
+    <header
+      inert={tabs.busy}
+      data-tabs={tabBar ? 'true' : undefined}
+      className={autoHide ? 'floatingTitle' : undefined}
+      aria-hidden={concealed || undefined}
+    >
       <div className="appMenu">
         <img width="17" draggable={false} src="/logo.svg" alt="GoRef" />
         {[tr('File'), tr('Insert'), tr('Edit'), tr('Select'), tr('Arrange'), tr('View')].map((k, i) => (
@@ -393,7 +419,8 @@ export function Titlebar({
           if (p && e.buttons === 1 && Math.hypot(p.x - e.screenX, p.y - e.screenY) > 3) {
             drag.current = null
             e.currentTarget.releasePointerCapture(e.pointerId)
-            void win?.startDragging()
+            if (detached) tabs.startWindowDrag()
+            else void win?.startDragging()
           }
         }}
         onLostPointerCapture={() => {
@@ -403,11 +430,19 @@ export function Titlebar({
           drag.current = null
         }}
       />
-      <div className="caption">
-        <span>{title}</span>
-        {dirty && <b>*</b>}
-      </div>
+      {!tabBar && (
+        <div className="caption">
+          <span>{title}</span>
+          {dirty && <b>*</b>}
+        </div>
+      )}
+      {tabBar}
       {children}
+      {detached && (
+        <Button title={tr('Merge into main window') + '  Ctrl+Shift+M'} onClick={() => tabs.merge()}>
+          <PanelsTopLeft />
+        </Button>
+      )}
       <Button title={tr('Asset library  Ctrl L')} cls="libButton" active={drawer} onClick={toggleLibrary}>
         <Layers />
       </Button>

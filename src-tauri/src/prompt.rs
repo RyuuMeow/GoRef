@@ -5,6 +5,7 @@ use std::sync::{mpsc, Mutex};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 struct Request {
+    owner: String,
     name: String,
     answer: String,
     send: mpsc::Sender<String>,
@@ -19,7 +20,7 @@ pub fn finish(app: &AppHandle) {
     if let Some(settings) = app.get_webview_window("settings") {
         let _ = settings.set_enabled(true);
     }
-    if let Some(main) = app.get_webview_window("main") {
+    if let Some(main) = app.get_webview_window(&request.owner) {
         let _ = main.set_enabled(true);
         let _ = main.set_focus();
     }
@@ -76,7 +77,7 @@ fn create(owner: &WebviewWindow, light: bool) -> Result<()> {
 
 #[tauri::command]
 pub async fn ask_changes(window: WebviewWindow, name: String, light: bool) -> Result<String> {
-    if window.label() != "main" {
+    if window.label() != "main" && !window.label().starts_with("sheet-") {
         return Err(crate::i18n::tr("Only the main window can confirm saving").into());
     }
     let (send, receive) = mpsc::channel();
@@ -87,6 +88,7 @@ pub async fn ask_changes(window: WebviewWindow, name: String, light: bool) -> Re
             return Ok("cancel".into());
         }
         *pending = Some(Request {
+            owner: window.label().to_string(),
             name,
             answer: "cancel".into(),
             send,

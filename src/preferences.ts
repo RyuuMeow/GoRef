@@ -9,6 +9,10 @@ export const accents = localized(() => ({
   mono: ['#ffffff', '#000000', tr('Black and white')],
 }))
 export type AppPrefs = {
+  tabs: boolean
+  hideSingleTab: boolean
+  restoreTabs: boolean
+  pauseTabs: boolean
   language: Language
   autoUpdate: boolean
   autoHideTitlebar: boolean
@@ -29,9 +33,14 @@ export type AppPrefs = {
   videoClick: boolean
   quick: boolean
 }
-export type Settings = AppPrefs & CanvasPrefs & { mode: Mode; name: string; project: string; count: number }
+export type Settings = AppPrefs &
+  CanvasPrefs & { mode: Mode; name: string; project: string; count: number; tabsBlocked?: boolean }
 export type Update = Partial<CanvasPrefs & AppPrefs & { mode: Mode }>
 export const appDefault: AppPrefs = {
+  tabs: false,
+  hideSingleTab: false,
+  restoreTabs: true,
+  pauseTabs: true,
   theme: 'light',
   language: 'zh-TW',
   autoUpdate: true,
@@ -92,6 +101,10 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
 }
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
   return {
+    tabs: v.tabs === true,
+    hideSingleTab: v.hideSingleTab === true,
+    restoreTabs: v.restoreTabs !== false,
+    pauseTabs: v.pauseTabs !== false,
     language: parseLanguage(v.language),
     autoUpdate: typeof v.autoUpdate === 'boolean' ? v.autoUpdate : appDefault.autoUpdate,
     autoHideTitlebar: v.autoHideTitlebar === true,

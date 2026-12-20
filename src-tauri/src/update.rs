@@ -43,7 +43,7 @@ impl Sessions {
         file.lock_shared()?;
         Ok(file)
     }
-    fn alone(&self) -> Result<()> {
+    pub(crate) fn alone(&self) -> Result<()> {
         let guard = self.0.lock().map_err(err)?;
         let file = guard.as_ref().ok_or("other-windows")?;
         file.unlock().map_err(err)?;

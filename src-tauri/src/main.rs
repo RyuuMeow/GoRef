@@ -5,10 +5,11 @@ mod export;
 mod i18n;
 #[cfg(windows)]
 mod menus;
-mod project;
 mod pinterest;
+mod project;
 mod prompt;
 mod recent;
+mod tabs;
 mod update;
 use project::*;
 use prompt::{answer_changes, ask_changes, prompt_name};
@@ -30,6 +31,7 @@ struct Library {
     drops: Mutex<HashSet<PathBuf>>,
     recent: Mutex<()>,
     docs: Mutex<HashMap<String, PathBuf>>,
+    open_tabs: Mutex<HashSet<String>>,
 }
 #[derive(Serialize)]
 struct Info {
@@ -179,7 +181,16 @@ async fn refresh_links(lib: State<'_, Library>, ids: Vec<String>) -> Result<Hash
 }
 
 #[tauri::command]
-fn release(lib: State<Library>, keep: Vec<String>) {
+fn release(window: WebviewWindow, lib: State<Library>, keep: Vec<String>) {
+    // Sibling windows share media handles, including assets in undo history.
+    if window.label() != "main"
+        || window
+            .webview_windows()
+            .keys()
+            .any(|key| key.starts_with("sheet-"))
+    {
+        return;
+    }
     let used: HashSet<_> = keep.into_iter().collect();
     lib.assets.lock().unwrap().retain(|k, _| used.contains(k))
 }
@@ -329,6 +340,15 @@ fn save_with_picker(
         }
         p
     };
+    if (known.is_none() || share)
+        && lib
+            .open_tabs
+            .lock()
+            .unwrap()
+            .contains(&path.to_string_lossy().to_lowercase())
+    {
+        return Err(crate::i18n::tr("This project is already open.").into());
+    }
     let mut assets = Assets::new();
     {
         let pool = lib.assets.lock().unwrap();
@@ -764,7 +784,11 @@ fn file_bridge(webview: tauri::webview::PlatformWebview, app: tauri::AppHandle) 
                     }
                 }
                 if !paths.is_empty() {
-                    *app.state::<Library>().drops.lock().unwrap() = paths.iter().cloned().collect();
+                    app.state::<Library>()
+                        .drops
+                        .lock()
+                        .unwrap()
+                        .extend(paths.iter().cloned());
                 }
                 let reply = serde_json::json!({"gorefFiles":key,"paths":paths}).to_string();
                 view.PostWebMessageAsJson(&HSTRING::from(reply))?;
@@ -864,9 +888,13 @@ fn gpu_preference(
 }
 
 fn main() {
+    let Some(tabs) = tabs::Workspace::launch() else {
+        return;
+    };
     let graphics = Graphics::init();
     tauri::Builder::default()
         .manage(graphics)
+        .manage(tabs)
         .manage(update::Updates::default())
         .manage(Library::default())
         .manage(prompt::Pending::default())
@@ -884,6 +912,15 @@ fn main() {
             let _ = view.with_webview(configure_desktop);
         })
         .on_window_event(|window, event| {
+            if window.label().starts_with("sheet-")
+                && matches!(event, tauri::WindowEvent::Destroyed)
+            {
+                use tauri::Emitter;
+                let _ =
+                    window
+                        .app_handle()
+                        .emit_to("main", "sheet-closed", window.label().to_owned());
+            }
             if window.label() == "save-changes" && matches!(event, tauri::WindowEvent::Destroyed) {
                 prompt::finish(window.app_handle());
             }
@@ -914,6 +951,17 @@ fn main() {
             update::install_update,
             i18n::set_language,
             gpu_preference,
+            tabs::tab_channel,
+            tabs::tab_copy_media,
+            tabs::tab_mode,
+            tabs::tab_inbox,
+            tabs::tab_start,
+            tabs::tab_record,
+            tabs::tab_window,
+            tabs::tab_hit,
+            tabs::tab_dock,
+            tabs::tab_focus,
+            tabs::tab_reveal,
             startup_project,
             new_project_window,
             recent::recent_projects,

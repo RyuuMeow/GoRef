@@ -219,7 +219,10 @@ try {
     }
     throw Error('獨立儲存視窗未顯示')
   }
-  if (process.argv.includes('--ink')) {
+  if (process.argv.includes('--tabs')) {
+    const { checkTabs } = await import('./tabs.mjs')
+    await checkTabs(page, dir, browser)
+  } else if (process.argv.includes('--ink')) {
     await page.keyboard.press('Control+n')
     await page.locator('.empty').waitFor()
     await verifyInk(page)

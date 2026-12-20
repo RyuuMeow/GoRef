@@ -48,10 +48,12 @@ function FloatingMenu({ rows, at, close }: { rows: Command[]; at: Point; close: 
   const [sub, show] = useState<MenuState | null>(null)
   const timer = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const left = clamp(at.x, 4, innerWidth - 236),
+  const wide = rows.some((c) => c?.[4] === 'closeOthers' || c?.[2] === 'Ctrl+Shift+M')
+  const width = Math.min(innerWidth - 8, wide ? 288 : 232)
+  const left = clamp(at.x, 4, innerWidth - width - 4),
     top = clamp(at.y, 4, innerHeight - rows.reduce((n, c) => n + (c ? 28 : 7), 10))
   return (
-    <div role="menu" className="menu panel commands" style={{ left, top }}>
+    <div role="menu" className="menu panel commands" style={{ left, top, width }}>
       {rows.map((r, i) =>
         r ? (
           <button

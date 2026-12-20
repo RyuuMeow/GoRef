@@ -28,7 +28,7 @@
       "capabilities": [
         {
           "identifier": "desktop",
-          "windows": ["main"],
+          "windows": ["main", "sheet-*"],
           "permissions": [
             "core:default",
             "core:window:allow-close",

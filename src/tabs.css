@@ -1,0 +1,150 @@
+header[data-tabs] {
+  height: 56px;
+  padding-bottom: 28px;
+}
+.tabStrip {
+  position: absolute;
+  inset: 28px 0 0;
+  display: flex;
+  background: var(--title);
+  box-shadow: inset 0 -1px var(--edge);
+  padding-left: 4px;
+}
+.tabScroller {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  flex: 1;
+  overscroll-behavior-x: contain;
+}
+.projectTab {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding: 0 5px 0 10px;
+  gap: 5px;
+  flex: 0 1 auto;
+  min-width: 108px;
+  max-width: 212px;
+  color: var(--sub);
+  cursor: default;
+  border-radius: 4px 4px 0 0;
+  touch-action: none;
+}
+.projectTab::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  height: 15px;
+  border-right: 1px solid var(--edge);
+}
+.projectTab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.projectTab[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: inset 0 -2px var(--mint);
+}
+.projectTab b,
+.tabPin {
+  color: var(--mint);
+  flex: none;
+}
+.projectTab span,
+.tabGhost {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.projectTab .closeTab {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  opacity: 0;
+  flex: none;
+  pointer-events: none;
+  color: var(--sub);
+}
+.projectTab:hover .closeTab,
+.projectTab:focus-within .closeTab {
+  opacity: 1;
+  pointer-events: auto;
+}
+.projectTab .closeTab:hover {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+.plusTab {
+  position: sticky;
+  right: 0;
+  z-index: 3;
+  background: var(--title);
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  margin-inline: 4px;
+  flex: none;
+}
+.projectTab.before::before,
+.projectTab.after::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  height: auto;
+  width: 2px;
+  left: 0;
+  background: var(--mint);
+  border: none;
+  z-index: 2;
+}
+.projectTab.after::after {
+  left: auto;
+  right: 0;
+}
+.tabGhost,
+.tabPreview,
+.tabTransfer {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  padding: 5px 9px;
+  max-width: 220px;
+  font-size: 12px;
+}
+.tabPreview {
+  top: 60px;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.tabPreview small {
+  color: var(--sub);
+  font-size: 11px;
+}
+.tabPreview img {
+  width: 200px;
+  max-height: 116px;
+  object-fit: contain;
+}
+.backgroundMedia {
+  display: none !important;
+}
+.tabTransfer {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tabTransfer svg {
+  color: var(--mint);
+}

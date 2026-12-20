@@ -7,6 +7,7 @@ import { groupPath, under } from './objects.ts'
 import { Thumbnail } from './Media.tsx'
 import './layerDrag.css'
 
+export const activeLayerDrag: { current?: string[] } = {}
 type Row = { node: Item | Branch; depth: number; key: string; folded: boolean }
 type Drag = {
   x: number
@@ -157,6 +158,7 @@ export function useLayerDrag(
   function finish(e?: PointerEvent, cancel = false) {
     const d = moving.current
     if (!d || (e && e.pointerId !== d.pointer)) return
+    activeLayerDrag.current = undefined
     moving.current = null
     cancelAnimationFrame(frame.current)
     if (!d.active) return
@@ -180,6 +182,7 @@ export function useLayerDrag(
     return () => {
       window.removeEventListener('keydown', key, true)
       window.removeEventListener('blur', cancel)
+      activeLayerDrag.current = undefined
       cancelAnimationFrame(frame.current)
     }
   }, [])
@@ -192,6 +195,7 @@ export function useLayerDrag(
     if (!d || d.pointer !== e.pointerId || !(e.buttons & 1)) return
     if (!d.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return
     d.active = true
+    activeLayerDrag.current = d.members
     const x = e.clientX,
       y = e.clientY
     cancelAnimationFrame(frame.current)

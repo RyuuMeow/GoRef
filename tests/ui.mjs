@@ -31,7 +31,7 @@ const move = async (x, y, X, Y) => {
   await page.mouse.up()
   await page.waitForTimeout(70)
 }
-try {
+async function run() {
   console.log('Screenshots', dir)
   await page.route('**/*', async (route) => {
     const u = new URL(route.request().url())
@@ -61,6 +61,12 @@ try {
       .setInputFiles([{ name: '潮汐計畫.goref', mimeType: 'application/octet-stream', buffer }])
   await page.goto('http://localhost/')
   await find('.empty').waitFor()
+  if (process.argv.includes('--tabs')) {
+    const { checkTabs } = await import('./tabs.mjs')
+    await checkTabs(page, dir)
+    assert.deepEqual(issues, [])
+    return
+  }
   if (!process.argv.includes('--audio')) {
     await verifyInk(page, dir)
     await key('Control+n')
@@ -1228,6 +1234,9 @@ try {
     console.log(
       'PASS selection, layout, undo, right click, right pan, fit, inline seek, IME focus, scaled text and ink, URL, import, groups, search, file roundtrip, compact viewport, unsaved changes',
     )
+}
+try {
+  await run()
 } finally {
   await shot('last')
   await browser.close()

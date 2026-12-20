@@ -1,0 +1,185 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Plus, Pin, X } from 'lucide-react'
+import { tr } from './i18n.ts'
+import { type Tab, type Tabs, insertion } from './tabs.ts'
+import { desktop } from './storage.ts'
+import { boardPreview } from './preview.ts'
+import type { Command } from './Menu.tsx'
+import type { Point } from './model.ts'
+import './tabs.css'
+
+export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p: Point) => void }) {
+  const strip = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ t: Tab; x: number; y: number; moving: boolean } | null>(null)
+  const [mark, indicator] = useState<number>()
+  const [ghost, shadow] = useState<{ x: number; y: number; text: string }>()
+  const timer = useRef(0)
+  const [tip, tooltip] = useState<{ tab: Tab; x: number; img?: string }>()
+  const at = tabs.dockAt ?? mark
+  function clear() {
+    clearTimeout(timer.current)
+    tooltip(undefined)
+  }
+  function cancel() {
+    drag.current = null
+    indicator(undefined)
+    shadow(undefined)
+  }
+  function hint(t: Tab, x: number) {
+    clear()
+    if (drag.current) return
+    timer.current = window.setTimeout(() => {
+      const state = { tab: t, x: Math.max(4, Math.min(x, innerWidth - 228)) }
+      tooltip(state)
+      void boardPreview(t.sheet.board, t !== tabs.active)
+        .then((img) => tooltip((prev) => (prev === state ? { ...state, img } : prev)))
+        .catch(() => {})
+    }, 520)
+  }
+  useLayoutEffect(() => {
+    clear()
+    const row = strip.current
+    const el = row?.querySelector<HTMLElement>('[aria-selected=true]')
+    if (el && row) {
+      const d = el.offsetLeft - row.scrollLeft
+      if (d < 0) row.scrollLeft += d
+      if (d + el.offsetWidth > row.clientWidth) row.scrollLeft += d + el.offsetWidth - row.clientWidth
+    }
+  }, [tabs.active, tabs.index, tabs.list.length])
+  useEffect(() => {
+    window.addEventListener('blur', clear)
+    return () => {
+      window.removeEventListener('blur', clear)
+      clearTimeout(timer.current)
+    }
+  }, [])
+  return (
+    <div className="tabStrip" onPointerLeave={clear}>
+      <div
+        className="tabScroller"
+        role="tablist"
+        aria-label={tr('Project tabs')}
+        ref={strip}
+        onWheel={(e) => {
+          clear()
+          e.currentTarget.scrollLeft += e.deltaY || e.deltaX
+        }}
+        onDoubleClick={(e) => {
+          if (e.target === e.currentTarget) tabs.create()
+        }}
+      >
+        {tabs.list.map((t, i) => {
+          const { title, dirty, project } = t.sheet
+          return (
+            <div
+              key={project}
+              className={
+                'projectTab' +
+                (at === i ? ' before' : '') +
+                (i === tabs.list.length - 1 && at === i + 1 ? ' after' : '')
+              }
+              data-project={project}
+              role="tab"
+              tabIndex={t === tabs.active ? 0 : -1}
+              aria-selected={t === tabs.active}
+              aria-label={title}
+              onPointerEnter={(e) => {
+                if (!e.buttons) hint(t, e.currentTarget.getBoundingClientRect().x)
+              }}
+              onPointerLeave={clear}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault()
+                  tabs.select(t)
+                }
+              }}
+              onPointerDown={(e) => {
+                clear()
+                if (tabs.busy || e.button === 2) return
+                e.preventDefault()
+                if (e.button === 1) {
+                  void tabs.close([t])
+                  return
+                }
+                drag.current = { t, x: e.clientX, y: e.clientY, moving: false }
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current
+                if (
+                  !d ||
+                  d.t !== t ||
+                  !(e.buttons & 1) ||
+                  (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5)
+                )
+                  return
+                d.moving = true
+                const bar = strip.current!
+                if (e.clientX < 20) bar.scrollLeft -= 16
+                if (e.clientX > bar.getBoundingClientRect().right - 20) bar.scrollLeft += 16
+                indicator(e.clientY < 78 ? insertion(e.clientX) : undefined)
+                shadow({ x: e.clientX + 10, y: e.clientY + 10, text: title })
+              }}
+              onPointerCancel={cancel}
+              onLostPointerCapture={cancel}
+              onPointerUp={(e) => {
+                const d = drag.current
+                cancel()
+                if (!d || e.button !== 0) return
+                if (!d.moving) tabs.select(t)
+                else if (
+                  desktop &&
+                  (e.clientY > 88 || e.clientY < 0 || e.clientX < 0 || e.clientX >= innerWidth)
+                )
+                  void tabs.detach(t, true)
+                else tabs.reorder(t, insertion(e.clientX))
+              }}
+              onContextMenu={(e) => {
+                clear()
+                e.preventDefault()
+                if (!tabs.busy) popup(tabs.context(t), { x: e.clientX, y: e.clientY })
+              }}
+            >
+              {t.pinned && <Pin className="tabPin" size={12} fill="currentColor" />}
+              <span>{title}</span>
+              {dirty && <b>*</b>}
+              <button
+                className="closeTab"
+                aria-label={tr('Close tab')}
+                title={tr('Close tab')}
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  e.preventDefault()
+                  if (e.button === 1) void tabs.close([t])
+                }}
+                onClick={() => void tabs.close([t])}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )
+        })}
+        <button
+          className="plusTab"
+          title={tr('New tab') + '  Ctrl+T'}
+          aria-label={tr('New tab')}
+          onClick={() => tabs.create()}
+        >
+          <Plus size={16} />
+        </button>
+      </div>
+      {ghost && (
+        <span className="tabGhost panel" style={{ left: ghost.x, top: ghost.y }}>
+          {ghost.text}
+        </span>
+      )}
+      {tip && tabs.list.includes(tip.tab) && (
+        <div role="tooltip" className="tabPreview panel" style={{ left: tip.x }}>
+          <strong>{tip.tab.sheet.title}</strong>
+          {tip.tab.sheet.path && <small>{tip.tab.sheet.path}</small>}
+          {tip.img && <img alt="" src={'data:image/png;base64,' + tip.img} />}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -33,7 +33,7 @@ async function localImage(a: Item) {
     return
   }
 }
-export async function boardPreview(board: Board) {
+export async function boardPreview(board: Board, background = false) {
   const items = topLayers(board.items.filter((a) => !a.parent)).reverse()
   if (!items.length) return
   const r = bounds(items)
@@ -55,7 +55,7 @@ export async function boardPreview(board: Board) {
   const missing: Item[] = []
   for (const a of items) {
     if (!['video', 'image', 'model'].includes(a.kind)) continue
-    const n = nodes.get(a.id)
+    const n = background ? undefined : nodes.get(a.id)
     const media = n?.querySelector<Drawable>('video,img,canvas')
     if (
       media instanceof HTMLVideoElement
