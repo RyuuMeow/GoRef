@@ -123,6 +123,6 @@ npm run tauri -- build
 
 [버그를 신고할 때](https://github.com/RyuuMeow/GoRef/issues)는 GoRef와 Windows 버전, 재현 단계, 예상 결과를 알려 주세요. 번역을 수정하려면 해당 [언어 파일](locales/)에서 영어 키와 자리표시자를 그대로 두고 번역문을 편집하세요.
 
-[상세 사용 안내서(중국어 번체)](docs/guide.zh-TW.md) · [릴리스 가이드(중국어 번체)](RELEASING.md) · [테스트 미디어](SAMPLE.md)
+[사용 안내서(영어)](docs/guide.md) · [변경 기록(영어)](CHANGELOG.md) · [릴리스 가이드(영어)](RELEASING.md) · [미디어 출처(영어)](SAMPLE.md)
 
 GoRef는 [GPL-3.0-only](LICENSE) 라이선스로 배포됩니다. 함께 제공되는 구성 요소는 [타사 고지 사항](public/NOTICE.txt)을 확인하세요.

@@ -123,6 +123,6 @@ npm run tauri -- build
 
 [反馈问题](https://github.com/RyuuMeow/GoRef/issues)时请提供 GoRef 版本、Windows 版本、复现步骤和预期结果。修改翻译时，请编辑对应的[语言文件](locales/)，保留英文键名与参数占位符。
 
-[完整操作指南（繁体中文）](docs/guide.zh-TW.md) · [发布指南（繁体中文）](RELEASING.md) · [测试素材](SAMPLE.md)
+[操作指南（繁体中文）](docs/guide.zh-TW.md) · [更新日志（英文）](CHANGELOG.md) · [发布指南（英文）](RELEASING.md) · [素材来源（英文）](SAMPLE.md)
 
 GoRef 采用 [GPL-3.0-only](LICENSE) 许可证。随附组件的许可信息见[第三方声明](public/NOTICE.txt)。

@@ -6,4 +6,23 @@ dist
 release/
 *.pem
 *.key
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
+
+# Local boards, extracted media and model sources
+*.goref
+*.goref.media/
+*.glb
+*.gltf
+*.obj
+*.stl
+*.fbx
+*.blend
+*.blend[0-9]
+*.usdz
+Thumbs.db
+Desktop.ini
 

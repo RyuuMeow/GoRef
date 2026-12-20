@@ -123,6 +123,6 @@ Build outputs are under `src-tauri/target/release/`. See the [release workflow](
 
 [Report a bug](https://github.com/RyuuMeow/GoRef/issues) with your GoRef version, Windows version, steps to reproduce, and the result you expected. For a translation change, edit the matching [language file](locales/) and keep the English keys and placeholders intact.
 
-[Detailed guide in Traditional Chinese](docs/guide.zh-TW.md) · [Release guide in Traditional Chinese](RELEASING.md) · [Test media](SAMPLE.md)
+[User guide](docs/guide.md) · [Changelog](CHANGELOG.md) · [Release guide](RELEASING.md) · [Media credits](SAMPLE.md)
 
 GoRef is licensed under [GPL-3.0-only](LICENSE). See [third-party notices](public/NOTICE.txt) for bundled components.

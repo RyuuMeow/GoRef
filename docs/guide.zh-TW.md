@@ -1,6 +1,6 @@
 # GoRef 快速上手
 
-[返回繁體中文首頁](../README.zh-TW.md) · [English README](../README.md)
+[返回繁體中文首頁](../README.zh-TW.md) · [English](guide.md) · **繁體中文**
 
 適用於 Windows x64，需要 WebView2。直接開啟 GoRef.exe，或使用安裝程式。安裝精靈最後一頁會預設勾選「關聯 .goref 檔案並顯示畫布縮圖」。可在按下「完成」前取消勾選。免安裝版可把專案拖到程式圖示或畫布上。兩版均未使用 Windows Authenticode 簽章。程式內更新會另外驗證發行簽章。GoRef 使用自身的 .goref 格式，未支援 .pur。
 

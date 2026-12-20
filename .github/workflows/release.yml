@@ -16,6 +16,9 @@ jobs:
           node-version: '24'
           cache: npm
       - run: node tools/sync-version.mjs --check
+      - name: Prepare English release notes
+        shell: pwsh
+        run: node tools/release-notes.mjs "$env:RUNNER_TEMP/GoRef-notes.md"
       - run: npm ci
       - run: npm test
       - run: npm run tauri -- build
@@ -47,4 +50,4 @@ jobs:
         shell: pwsh
         run: |
           $files = (Get-ChildItem release -File).FullName
-          gh release create $env:GITHUB_REF_NAME @files --verify-tag --generate-notes --title "GoRef $env:GITHUB_REF_NAME"
+          gh release create $env:GITHUB_REF_NAME @files --verify-tag --notes-file "$env:RUNNER_TEMP/GoRef-notes.md" --title "GoRef $env:GITHUB_REF_NAME"
