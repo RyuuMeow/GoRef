@@ -1,5 +1,7 @@
 // These components also supply the alpha masks for the Win32 popup renderer.
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowLeftFromLine,
   ArrowRightFromLine,
   FoldHorizontal,
@@ -99,6 +101,8 @@ export const glyphs = {
   out: FolderOutput,
   gray: Blend,
   add: Plus,
+  previousTab: ArrowLeft,
+  nextTab: ArrowRight,
   closeLeft: ArrowLeftFromLine,
   closeRight: ArrowRightFromLine,
   closeOthers: FoldHorizontal,

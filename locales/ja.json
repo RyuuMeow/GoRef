@@ -618,6 +618,8 @@
   "Hide the tab bar for a single tab": "タブが1つのときはタブバーを隠す",
   "Restore saved tabs on startup": "起動時に保存済みのタブを復元",
   "Pause media in background tabs": "背面のタブのメディアを一時停止",
+  "Previous tab": "前のタブ",
+  "Next tab": "次のタブ",
   "New tab": "新しいタブ",
   "Reopen closed tab": "閉じたタブを開く",
   "Pin tab": "タブを固定",

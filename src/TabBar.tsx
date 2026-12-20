@@ -1,27 +1,54 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Pin, X } from 'lucide-react'
 import { tr } from './i18n.ts'
-import { type Tab, type Tabs, insertion } from './tabs.ts'
+import { type Tab, type Tabs, type Grip, insertion, dragPreview } from './tabs.ts'
 import { desktop } from './storage.ts'
 import { boardPreview } from './preview.ts'
 import type { Command } from './Menu.tsx'
 import type { Point } from './model.ts'
 import './tabs.css'
 
+const outside = (x: number, y: number) => y > 88 || y < 0 || x < 0 || x >= innerWidth
+
 export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p: Point) => void }) {
   const strip = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ t: Tab; x: number; y: number; moving: boolean } | null>(null)
+  const drag = useRef<{
+    t: Tab
+    x: number
+    y: number
+    grip: Grip
+    width: number
+    moving: boolean
+    stop?: () => void
+  } | null>(null)
   const [mark, indicator] = useState<number>()
   const [ghost, shadow] = useState<{ x: number; y: number; text: string }>()
+  const slot = useRef<HTMLSpanElement>(null)
   const timer = useRef(0)
   const [tip, tooltip] = useState<{ tab: Tab; x: number; img?: string }>()
   const at = tabs.dockAt ?? mark
+  function showSlot() {
+    const row = strip.current
+    const marker = slot.current
+    if (!row || !marker || at === undefined) return
+    const before = row.querySelector<HTMLElement>('.before')
+    const target = before ?? row.querySelector<HTMLElement>('.after')
+    if (!target) return
+    const edge = target.offsetLeft + (before ? 0 : target.offsetWidth) - row.scrollLeft
+    marker.style.left = row.offsetLeft + Math.max(0, Math.min(row.clientWidth - 3, edge)) + 'px'
+  }
+  useLayoutEffect(showSlot)
   function clear() {
     clearTimeout(timer.current)
     tooltip(undefined)
   }
   function cancel() {
+    drag.current?.stop?.()
     drag.current = null
+    if (tabs.dragging) {
+      tabs.dragging = false
+      tabs.editor.refresh()
+    }
     indicator(undefined)
     shadow(undefined)
   }
@@ -47,19 +74,35 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
     }
   }, [tabs.active, tabs.index, tabs.list.length])
   useEffect(() => {
-    window.addEventListener('blur', clear)
+    const blur = () => {
+      clear()
+      cancel()
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && drag.current) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        cancel()
+      }
+    }
+    window.addEventListener('blur', blur)
+    window.addEventListener('keydown', escape, true)
     return () => {
-      window.removeEventListener('blur', clear)
+      drag.current?.stop?.()
+      tabs.dragging = false
+      window.removeEventListener('keydown', escape, true)
+      window.removeEventListener('blur', blur)
       clearTimeout(timer.current)
     }
   }, [])
   return (
-    <div className="tabStrip" onPointerLeave={clear}>
+    <div className="tabStrip" data-docking={tabs.dockAt !== undefined || undefined} onPointerLeave={clear}>
       <div
         className="tabScroller"
         role="tablist"
         aria-label={tr('Project tabs')}
         ref={strip}
+        onScroll={showSlot}
         onWheel={(e) => {
           clear()
           e.currentTarget.scrollLeft += e.deltaY || e.deltaX
@@ -101,7 +144,15 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                   void tabs.close([t])
                   return
                 }
-                drag.current = { t, x: e.clientX, y: e.clientY, moving: false }
+                const r = e.currentTarget.getBoundingClientRect()
+                drag.current = {
+                  t,
+                  x: e.clientX,
+                  y: e.clientY,
+                  moving: false,
+                  width: r.width,
+                  grip: [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height],
+                }
                 e.currentTarget.setPointerCapture(e.pointerId)
               }}
               onPointerMove={(e) => {
@@ -113,12 +164,25 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                   (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5)
                 )
                   return
-                d.moving = true
+                if (!d.moving) {
+                  d.moving = true
+                  tabs.dragging = true
+                  tabs.editor.refresh()
+                  if (desktop) d.stop = dragPreview(t, d.grip, d.width)
+                }
+                const leaving = desktop && outside(e.clientX, e.clientY)
+                if (leaving) {
+                  indicator(undefined)
+                  return
+                }
                 const bar = strip.current!
                 if (e.clientX < 20) bar.scrollLeft -= 16
                 if (e.clientX > bar.getBoundingClientRect().right - 20) bar.scrollLeft += 16
-                indicator(e.clientY < 78 ? insertion(e.clientX) : undefined)
-                shadow({ x: e.clientX + 10, y: e.clientY + 10, text: title })
+                const pins = tabs.list.filter((t) => t.pinned).length
+                const index = insertion(e.clientX)
+                indicator(t.pinned ? Math.min(pins, index) : Math.max(pins, index))
+                if (!desktop)
+                  shadow({ x: e.clientX - d.grip[0] * d.width, y: e.clientY - d.grip[1] * 28, text: title })
               }}
               onPointerCancel={cancel}
               onLostPointerCapture={cancel}
@@ -127,11 +191,8 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                 cancel()
                 if (!d || e.button !== 0) return
                 if (!d.moving) tabs.select(t)
-                else if (
-                  desktop &&
-                  (e.clientY > 88 || e.clientY < 0 || e.clientX < 0 || e.clientX >= innerWidth)
-                )
-                  void tabs.detach(t, true)
+                else if (desktop && outside(e.clientX, e.clientY))
+                  void tabs.detach(t, [e.clientX, e.clientY, ...d.grip])
                 else tabs.reorder(t, insertion(e.clientX))
               }}
               onContextMenu={(e) => {
@@ -168,6 +229,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
           <Plus size={16} />
         </button>
       </div>
+      {at !== undefined && <span ref={slot} className="tabSlot" aria-hidden="true" />}
       {ghost && (
         <span className="tabGhost panel" style={{ left: ghost.x, top: ghost.y }}>
           {ghost.text}

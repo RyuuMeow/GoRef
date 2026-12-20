@@ -3,7 +3,7 @@
 use crate::project::Result;
 use std::{
     mem::size_of,
-    ptr::{null, null_mut},
+    ptr::null_mut,
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
@@ -194,37 +194,7 @@ impl Panel {
         }
     }
 }
-struct Window(HWND);
-impl Window {
-    unsafe fn new(owner: HWND) -> Result<Self> {
-        let h = CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
-            windows_sys::w!("STATIC"),
-            null(),
-            WS_POPUP,
-            0,
-            0,
-            0,
-            0,
-            owner,
-            null_mut(),
-            null_mut(),
-            null(),
-        );
-        if h.is_null() {
-            Err(crate::i18n::tr("Could not create menu window").into())
-        } else {
-            Ok(Self(h))
-        }
-    }
-}
-impl Drop for Window {
-    fn drop(&mut self) {
-        unsafe {
-            DestroyWindow(self.0);
-        }
-    }
-}
+use crate::overlay::Window;
 struct Capture {
     owner: HWND,
     timer: usize,

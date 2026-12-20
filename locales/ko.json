@@ -618,6 +618,8 @@
   "Hide the tab bar for a single tab": "탭이 하나면 탭 표시줄 숨기기",
   "Restore saved tabs on startup": "시작 시 저장된 탭 복원",
   "Pause media in background tabs": "백그라운드 탭의 미디어 일시 정지",
+  "Previous tab": "이전 탭",
+  "Next tab": "다음 탭",
   "New tab": "새 탭",
   "Reopen closed tab": "닫은 탭 다시 열기",
   "Pin tab": "탭 고정",

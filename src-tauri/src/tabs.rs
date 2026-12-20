@@ -240,7 +240,11 @@ pub fn tab_inbox(
     }
 }
 #[tauri::command]
-pub async fn tab_window(window: WebviewWindow, label: String, at_cursor: bool) -> Result<()> {
+pub async fn tab_window(
+    window: WebviewWindow,
+    label: String,
+    drop_at: Option<[f64; 4]>,
+) -> Result<()> {
     if window.label() != "main"
         || !label
             .strip_prefix("sheet-")
@@ -265,24 +269,29 @@ pub async fn tab_window(window: WebviewWindow, label: String, at_cursor: bool) -
         w.with_webview(move |wv| crate::file_bridge(wv, handle))
             .map_err(err)?;
     }
-    if at_cursor {
-        if let Ok(p) = window.cursor_position() {
-            let area = window.monitor_from_point(p.x, p.y).ok().flatten();
-            let mut x = p.x as i32 - 180;
-            let mut y = p.y as i32 - 14;
-            if let Some(m) = area {
-                let a = m.work_area();
-                x = x.clamp(
-                    a.position.x,
-                    a.position.x + a.size.width.saturating_sub(230) as i32,
-                );
-                y = y.clamp(
-                    a.position.y,
-                    a.position.y + a.size.height.saturating_sub(100) as i32,
-                );
-            }
-            let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    // Anchor the sheet to the actual release point. Building WebView2 may take
+    // long enough that the user has already moved away from that position.
+    if let Some([cx, cy, gx, gy]) = drop_at {
+        let zoom = window.scale_factor().map_err(err)?;
+        let origin = window.inner_position().map_err(err)?;
+        let px = origin.x as f64 + cx * zoom;
+        let py = origin.y as f64 + cy * zoom;
+        let area = window.monitor_from_point(px, py).ok().flatten();
+        let scale = area.as_ref().map(|m| m.scale_factor()).unwrap_or(zoom);
+        let mut x = (px - 860. * gx.clamp(0.31, 0.78) * scale).round() as i32;
+        let mut y = (py - 28. * gy.clamp(0., 1.) * scale).round() as i32;
+        if let Some(m) = area {
+            let a = m.work_area();
+            x = x.clamp(
+                a.position.x,
+                a.position.x + a.size.width.saturating_sub((230. * scale) as u32) as i32,
+            );
+            y = y.clamp(
+                a.position.y,
+                a.position.y + a.size.height.saturating_sub((100. * scale) as u32) as i32,
+            );
         }
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     } else if let Ok(pos) = window.outer_position() {
         let _ = w.set_position(tauri::PhysicalPosition::new(pos.x + 42, pos.y + 56));
     }
@@ -323,33 +332,13 @@ pub fn tab_reveal(window: WebviewWindow, lib: State<Library>, doc: String) -> Re
         .map_err(err)?;
     Ok(())
 }
-#[tauri::command]
-pub fn tab_dock(window: WebviewWindow) -> (bool, Option<f64>) {
-    if !window.label().starts_with("sheet-") {
-        return (false, None);
-    }
-    #[cfg(windows)]
-    unsafe {
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-            GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON,
-        };
-        if GetAsyncKeyState(VK_ESCAPE as i32) < 0 {
-            return (false, None);
-        }
-        let down = GetAsyncKeyState(VK_LBUTTON as i32) < 0;
-        (down, tab_hit(window, true).map(|(_, x, _)| x))
-    }
-    #[cfg(not(windows))]
-    (false, None)
-}
-
 // Work in physical pixels until converting to the destination WebView's CSS pixels.
 #[tauri::command]
-pub fn tab_hit(window: WebviewWindow, docking: bool) -> Option<(String, f64, f64)> {
+pub fn tab_hit(window: WebviewWindow) -> Option<(String, f64, f64)> {
     let p = window.cursor_position().ok()?;
     for (name, w) in window.webview_windows() {
         if name == window.label()
-            || !(name == "main" || (!docking && name.starts_with("sheet-")))
+            || !(name == "main" || name.starts_with("sheet-"))
             || w.is_minimized().unwrap_or(true)
             || !w.is_visible().unwrap_or(false)
         {
@@ -359,14 +348,9 @@ pub fn tab_hit(window: WebviewWindow, docking: bool) -> Option<(String, f64, f64
         let size = w.inner_size().ok()?;
         let z = w.scale_factor().ok()?;
         let (x, y) = (p.x - origin.x as f64, p.y - origin.y as f64);
-        if x >= 0.
-            && x < size.width as f64
-            && y >= 0.
-            && y < size.height as f64
-            && (!docking || y < 60. * z)
-        {
+        if x >= 0. && x < size.width as f64 && y >= 0. && y < size.height as f64 {
             #[cfg(windows)]
-            if !docking {
+            {
                 use windows_sys::Win32::{
                     Foundation::POINT,
                     UI::WindowsAndMessaging::{GetAncestor, WindowFromPoint, GA_ROOT},

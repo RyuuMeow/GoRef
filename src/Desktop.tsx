@@ -5,7 +5,7 @@ import { emit, listen } from '@tauri-apps/api/event'
 import { LogicalSize } from '@tauri-apps/api/window'
 import { PanelsTopLeft, Layers, Pin, Minus, Square, Copy } from 'lucide-react'
 import { win } from './storage.ts'
-import { detached, type Tabs } from './tabs.ts'
+import { detached, type Tabs, type Grip } from './tabs.ts'
 import { type Point } from './model.ts'
 import { menuTabBounds } from './Menu.tsx'
 import { Button, CloseButton } from './Media.tsx'
@@ -351,11 +351,11 @@ export function Titlebar({
   children?: ReactNode
 }) {
   const revealed = useTitleReveal(autoHide, !!tabBar)
-  const concealed = autoHide && !keepVisible && !revealed && activeMenu < 0
+  const concealed = autoHide && !tabs.dragging && !keepVisible && !revealed && activeMenu < 0
   const [hot, hover] = useState(-1)
   const [pinned, pin] = useState(false),
     [max, maximize] = useState(false)
-  const drag = useRef<Point | null>(null)
+  const drag = useRef<(Point & { grip: Grip }) | null>(null)
   useEffect(() => {
     if (!win) return
     const update = () => void win?.isMaximized().then(maximize)
@@ -411,7 +411,7 @@ export function Titlebar({
         onDoubleClick={focus}
         onPointerDown={(e) => {
           if (e.button !== 0) return
-          drag.current = { x: e.screenX, y: e.screenY }
+          drag.current = { x: e.screenX, y: e.screenY, grip: [e.clientX / innerWidth, e.clientY / 28] }
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
         onPointerMove={(e) => {
@@ -419,7 +419,7 @@ export function Titlebar({
           if (p && e.buttons === 1 && Math.hypot(p.x - e.screenX, p.y - e.screenY) > 3) {
             drag.current = null
             e.currentTarget.releasePointerCapture(e.pointerId)
-            if (detached) tabs.startWindowDrag()
+            if (detached) tabs.startWindowDrag(p.grip)
             else void win?.startDragging()
           }
         }}

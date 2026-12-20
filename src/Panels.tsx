@@ -781,7 +781,7 @@ export function QuickBar({
     </div>
   )
 }
-export function Help() {
+export function Help({ tabs }: { tabs: boolean }) {
   return (
     <>
       <div className="keys">
@@ -804,7 +804,20 @@ export function Help() {
           [tr('Rotate, pan, and light 3D models'), tr('Alt + left, middle, or right mouse button')],
           [tr('Zoom model, crop bounds'), tr('Alt + scroll, drag edges')],
           [tr('Copy objects, paste'), 'Ctrl C / V'],
-          [tr('Hide tools, exit mode'), 'Tab / Esc'],
+          [tr('Lock editing'), 'Ctrl R'],
+          [tr('Focus mode'), 'Tab / F11'],
+          [tr('Exit focus mode'), 'Esc'],
+          ...(tabs
+            ? [
+                [tr('Next tab'), 'Ctrl Tab / Ctrl PgDn'],
+                [tr('Previous tab'), 'Ctrl Shift Tab / Ctrl PgUp'],
+                [tr('Project tabs'), 'Ctrl 1–9'],
+                [tr('New tab'), 'Ctrl T'],
+                [tr('Close tab'), 'Ctrl W'],
+                [tr('Reopen closed tab'), 'Ctrl Shift T'],
+                ...(desktop ? [[tr('Move to separate window'), 'Ctrl Shift M']] : []),
+              ]
+            : []),
           [tr('Add link, import'), 'Ctrl K / I'],
           [tr('Asset library, settings'), 'Ctrl L / Ctrl ,'],
         ].map(([title, key]) => (

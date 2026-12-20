@@ -2093,6 +2093,10 @@ function App() {
     }
   }
   function keys(e: KeyboardEvent) {
+    const k = e.key.toLowerCase(),
+      ctrl = e.ctrlKey || e.metaKey
+    // Never allow WebView refresh to replace an unsaved canvas.
+    if ((ctrl && k === 'r') || k === 'f11' || (desktop && k === 'f5')) e.preventDefault()
     if (e.key === 'Alt' && !e.repeat) setAlt(true)
     if (picker) {
       if (e.key === 'Escape') {
@@ -2106,9 +2110,7 @@ function App() {
       }
       return
     }
-    const k = e.key.toLowerCase(),
-      ctrl = e.ctrlKey || e.metaKey
-    if (e.isComposing || busy) return
+    if (e.isComposing || busy || tabs.dragging) return
     if (tabAnswer) {
       if (k === 'escape') answerClose('cancel')
       return
@@ -2121,10 +2123,7 @@ function App() {
       e.preventDefault()
       return
     }
-    if (desktop && (k === 'f5' || (ctrl && k === 'r'))) {
-      e.preventDefault()
-      return
-    }
+    if (desktop && k === 'f5') return
     if (k === 'f1') {
       e.preventDefault()
       if (!draft && !modal) modalOpen('help')
@@ -2191,6 +2190,10 @@ function App() {
       e.target instanceof HTMLSelectElement
     )
       return
+    if (ctrl && k === 'r') {
+      if (!e.repeat && !e.altKey && !e.shiftKey) toggleEditLock()
+      return
+    }
     if (ctrl) {
       if (k === 'b' && e.shiftKey && selected.length === 1) {
         e.preventDefault()
@@ -2251,10 +2254,13 @@ function App() {
       setSpace(true)
       e.preventDefault()
     }
-    if (k === 'tab') {
+    if ((k === 'tab' || k === 'f11') && !e.altKey) {
       e.preventDefault()
-      hide(!hidden)
-      dismiss()
+      if (!e.repeat) {
+        hide(!hidden)
+        dismiss()
+      }
+      return
     }
     if (e.altKey && k === 'arrowleft' && folder) {
       e.preventDefault()
@@ -2534,7 +2540,7 @@ function App() {
     editLocked || !one || selected.every((a) => a.locked),
     'trash',
   ]
-  const lockRow: Command = [tr('Lock editing'), toggleEditLock, '', false, 'lock', editLocked]
+  const lockRow: Command = [tr('Lock editing'), toggleEditLock, 'Ctrl+R', false, 'lock', editLocked]
   const copyRow: Command = [tr('Copy'), copySelection, 'Ctrl+C', !one, 'duplicate']
   const pasteRow = (p?: Point): Command => [
     tr('Paste objects'),
@@ -2604,6 +2610,25 @@ function App() {
     namesRow,
     [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), 'Tab', false, 'view'],
     canvasGrid,
+    ...(tabs.enabled && !detached
+      ? [
+          null,
+          [
+            tr('Previous tab'),
+            () => tabs.shortcut('tab', true),
+            'Ctrl+Shift+Tab',
+            tabs.list.length < 2,
+            'previousTab',
+          ] as Command,
+          [
+            tr('Next tab'),
+            () => tabs.shortcut('tab', false),
+            'Ctrl+Tab',
+            tabs.list.length < 2,
+            'nextTab',
+          ] as Command,
+        ]
+      : []),
   ]
   function arrangementRows(scopeSelected: boolean): Command[] {
     const target = scopeSelected ? selected : items
@@ -3782,7 +3807,7 @@ function App() {
                     <Button
                       cls="editLock"
                       active={editLocked}
-                      title={editLocked ? tr('Unlock editing') : tr('Lock editing')}
+                      title={(editLocked ? tr('Unlock editing') : tr('Lock editing')) + '  Ctrl+R'}
                       onClick={toggleEditLock}
                     >
                       {editLocked ? <Lock /> : <LockOpen />}
@@ -3863,7 +3888,7 @@ function App() {
           {picker && <ColorPicker session={picker} />}
           {modal === 'help' && (
             <Modal title={tr('Keyboard shortcuts')} close={() => D('')}>
-              <Help />
+              <Help tabs={tabs.enabled && !detached} />
               <button
                 className="license"
                 onClick={() => {

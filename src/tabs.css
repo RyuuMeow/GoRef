@@ -93,22 +93,48 @@ header[data-tabs] {
   margin-inline: 4px;
   flex: none;
 }
-.projectTab.before::before,
-.projectTab.after::after {
+.hide header:has(.tabStrip[data-docking]) {
+  display: flex;
+  position: absolute;
+  inset: 0 0 auto;
+}
+/* Keep both tips visible even when the native tab overlaps the slot. */
+.tabSlot {
+  position: absolute;
+  top: -6px;
+  height: 40px;
+  width: 2px;
+  background: var(--mint);
+  box-shadow: 0 0 0 1px var(--title);
+  z-index: 4;
+  pointer-events: none;
+}
+.tabSlot::before,
+.tabSlot::after {
   content: '';
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  height: auto;
-  width: 2px;
-  left: 0;
+  width: 8px;
+  height: 5px;
+  left: -3px;
+  top: 0;
   background: var(--mint);
-  border: none;
-  z-index: 2;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
-.projectTab.after::after {
-  left: auto;
-  right: 0;
+.tabSlot::after {
+  top: auto;
+  bottom: 0;
+  transform: rotate(180deg);
+}
+.tabStrip[data-docking] {
+  background: color-mix(in srgb, var(--mint) 7%, var(--title));
+  box-shadow: inset 0 -1px var(--mint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tabStrip {
+    transition:
+      background-color 100ms,
+      box-shadow 100ms;
+  }
 }
 .tabGhost,
 .tabPreview,

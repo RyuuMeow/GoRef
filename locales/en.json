@@ -618,6 +618,8 @@
   "Hide the tab bar for a single tab": "Hide the tab bar for a single tab",
   "Restore saved tabs on startup": "Restore saved tabs on startup",
   "Pause media in background tabs": "Pause media in background tabs",
+  "Previous tab": "Previous tab",
+  "Next tab": "Next tab",
   "New tab": "New tab",
   "Reopen closed tab": "Reopen closed tab",
   "Pin tab": "Pin tab",

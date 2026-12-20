@@ -5,10 +5,14 @@ mod export;
 mod i18n;
 #[cfg(windows)]
 mod menus;
+#[cfg(windows)]
+mod overlay;
 mod pinterest;
 mod project;
 mod prompt;
 mod recent;
+#[cfg(windows)]
+mod tab_drag;
 mod tabs;
 mod update;
 use project::*;
@@ -959,7 +963,8 @@ fn main() {
             tabs::tab_record,
             tabs::tab_window,
             tabs::tab_hit,
-            tabs::tab_dock,
+            tab_drag::tab_drag,
+            tab_drag::end_tab_drag,
             tabs::tab_focus,
             tabs::tab_reveal,
             startup_project,

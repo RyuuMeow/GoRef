@@ -1,4 +1,5 @@
 use super::*;
+use std::ptr::null;
 pub(super) fn record(w: i32, h: i32, p: &[u32]) {
     assert_eq!(p[0], 0);
     assert!(p.contains(&0xff242529) || p.contains(&0xfffafafa));

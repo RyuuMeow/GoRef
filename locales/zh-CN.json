@@ -618,6 +618,8 @@
   "Hide the tab bar for a single tab": "仅有一个标签页时隐藏标签栏",
   "Restore saved tabs on startup": "启动时恢复上次打开的已保存标签页",
   "Pause media in background tabs": "暂停后台标签页中的媒体",
+  "Previous tab": "上一个标签页",
+  "Next tab": "下一个标签页",
   "New tab": "新建标签页",
   "Reopen closed tab": "重新打开已关闭的标签页",
   "Pin tab": "固定标签页",

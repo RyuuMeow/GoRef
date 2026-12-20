@@ -1,6 +1,7 @@
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { flushSync } from 'react-dom'
+import { menuColors } from './preferences.ts'
 import { tr } from './i18n.ts'
 import type { Board, Item, Mode, View, CanvasPrefs, Point } from './model.ts'
 import { uid } from './model.ts'
@@ -88,7 +89,41 @@ export function unpack(t: WireTab): Tab {
 export const sameFile = (a: string, b: string) =>
   !!a && !!b && a.replaceAll('/', '\\').toLowerCase() === b.replaceAll('/', '\\').toLowerCase()
 const focusWindow = (label: string, close = false) => invoke<void>('tab_focus', { label, close })
-export const hitWindow = (docking = false) => invoke<[string, number, number] | null>('tab_hit', { docking })
+export const hitWindow = () => invoke<[string, number, number] | null>('tab_hit')
+export type Grip = [number, number]
+
+// One no-activate native preview per gesture. The OS continues to own window
+// drags. Main-window tabs use pointer capture for reordering and tear-off.
+export function dragPreview(
+  tab: Tab,
+  grip: Grip,
+  width: number,
+  report?: (end: boolean, x: number | null) => void,
+) {
+  const id = uid()
+  const updates = new Channel<[boolean, number | null]>()
+  let stopped = false
+  updates.onmessage = ([end, x]) => {
+    if (stopped) return
+    stopped = end
+    report?.(end, x)
+  }
+  const badge = {
+    ...menuColors(),
+    title: tab.sheet.title,
+    dirty: tab.sheet.dirty,
+    pinned: tab.pinned,
+    grip,
+    width,
+    animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  }
+  void invoke('tab_drag', { id, badge, updates }).catch(() => updates.onmessage([true, null]))
+  return () => {
+    if (stopped) return
+    stopped = true
+    void invoke('end_tab_drag', { id })
+  }
+}
 export function insertion(x: number) {
   const list = Array.from(document.querySelectorAll<HTMLElement>('.projectTab'))
   const at = list.findIndex((el) => {
@@ -123,6 +158,7 @@ export class Tabs {
   pending = false
   booting = true
   dockAt?: number
+  dragging = false
   private record = ''
   private polling = false
   private queue: string[] = []
@@ -235,6 +271,7 @@ export class Tabs {
     if (desktop && !detached)
       void listen<string>('sheet-closed', (e) => {
         if (!this.children.delete(e.payload)) return
+        this.dockAt = undefined
         for (const done of this.confirmations.values()) done(false)
         this.confirmations.clear()
         this.editor.refresh()
@@ -257,7 +294,16 @@ export class Tabs {
     }
   }
   private async poll() {
-    if (this.polling || this.booting || !this.enabled || this.busy || !this.editor.ready()) return
+    if (
+      this.polling ||
+      this.booting ||
+      this.dragging ||
+      this.dockAt !== undefined ||
+      !this.enabled ||
+      this.busy ||
+      !this.editor.ready()
+    )
+      return
     this.polling = true
     try {
       const paths = await invoke<string[] | null>('tab_inbox')
@@ -307,7 +353,7 @@ export class Tabs {
     const s = this.editor.create()
     s.board.name = s.title = tr('Untitled project') + ' ' + ++this.count
     const tab = { sheet: s, pinned: false }
-    if (separate && desktop) void this.detach(tab, false, true)
+    if (separate && desktop) void this.detach(tab, undefined, true)
     else this.add(tab)
   }
   private existing(path: string) {
@@ -533,9 +579,10 @@ export class Tabs {
     if (key === 'm' && shift && desktop) detached ? this.merge() : void this.detach(this.active)
     else if (key === 't') shift ? this.reopen() : this.create()
     else if (key === 'w') void this.close([this.active])
-    else if (!detached && key === 'tab')
-      this.select(this.list[(this.index + (shift ? -1 : 1) + this.list.length) % this.list.length])
-    else if (!detached && /^[1-9]$/.test(key)) this.select(this.list[Number(key) - 1] ?? this.active)
+    else if (!detached && ['tab', 'pageup', 'pagedown'].includes(key)) {
+      const previous = key === 'pageup' || (key === 'tab' && shift)
+      this.select(this.list[(this.index + (previous ? -1 : 1) + this.list.length) % this.list.length])
+    } else if (!detached && /^[1-9]$/.test(key)) this.select(this.list[Number(key) - 1] ?? this.active)
     else return false
     return true
   }
@@ -554,12 +601,12 @@ export class Tabs {
     this.handshake = { to, tab, timer: window.setTimeout(() => this.abortTransfer(), 15000) }
     this.editor.refresh()
   }
-  async detach(tab: Tab, atCursor = false, blank = false) {
+  async detach(tab: Tab, dropAt?: [number, number, ...Grip], blank = false) {
     if (!desktop || detached || !this.prepare() || (!blank && !this.list.includes(tab))) return
     const to = 'sheet-' + uid()
     this.beginTransfer(to, tab)
     try {
-      await invoke('tab_window', { label: to, atCursor })
+      await invoke('tab_window', { label: to, dropAt: dropAt ?? null })
     } catch {
       this.abortTransfer()
     }
@@ -569,27 +616,31 @@ export class Tabs {
     this.beginTransfer(main, this.active)
     this.post(main, 'merge', { tab: pack(this.active), at })
   }
-  async startWindowDrag() {
-    if (!detached || !win) return
-    // The native drag command queues a move loop, it does not await button-up.
-    // Follow the OS pointer even after the WebView has lost pointer capture.
-    let shown = false
-    try {
-      const drag = win.startDragging()
-      for (;;) {
-        const [down, x] = await invoke<[boolean, number | null]>('tab_dock')
-        if (!down) {
-          await drag
-          if (x !== null) this.merge(x)
-          return
-        }
-        if (x !== null || shown) this.post(main, 'dock', { at: x ?? undefined })
-        shown = x !== null
-        await new Promise((resolve) => setTimeout(resolve, 35))
-      }
-    } finally {
+  startWindowDrag(grip: Grip) {
+    if (!detached || !win || this.busy) return
+    const clear = () => {
+      this.dragging = false
+      this.editor.refresh()
       this.post(main, 'dock')
     }
+    this.dragging = true
+    this.editor.refresh()
+    const size = document.createElement('canvas').getContext('2d')
+    const caption = document.querySelector('.caption')
+    if (size && caption) size.font = getComputedStyle(caption).font
+    const width =
+      (size?.measureText(this.active.sheet.title).width ?? 88) + 44 + (this.active.pinned ? 17 : 0)
+    const stop = dragPreview(this.active, grip, width, (end, x) => {
+      if (!end) this.post(main, 'dock', { at: x ?? undefined })
+      else {
+        if (x !== null) this.merge(x)
+        clear()
+      }
+    })
+    void win.startDragging().catch(() => {
+      stop()
+      clear()
+    })
   }
   copyHere(items: Item[], point?: Point) {
     const ids = items.flatMap((a) => (a.asset ? [a.asset.id] : []))
@@ -664,17 +715,31 @@ export class Tabs {
       this.confirmations.delete(msg.token)
     }
     if (type === 'dock') {
-      this.dockAt = at === undefined ? undefined : insertion(at)
-      this.editor.refresh()
+      // A hidden single-tab strip must be measurable on the first hover, even
+      // if the pointer stops moving immediately after entering the target.
+      if (at !== undefined && !this.bar) {
+        this.dockAt = 0
+        flushSync(() => this.editor.refresh())
+      }
+      let index = at === undefined ? undefined : insertion(at)
+      if (index !== undefined) {
+        const pins = this.list.filter((t) => t.pinned).length
+        index = this.children.get(from)?.pinned ? Math.min(pins, index) : Math.max(pins, index)
+      }
+      if (this.dockAt !== index) {
+        this.dockAt = index
+        this.editor.refresh()
+      }
     }
     if (type === 'merge' && tab) {
+      const target = at === undefined ? this.list.length : insertion(at)
       this.dockAt = undefined
       if (!this.prepare()) {
         this.post(from, 'retry')
         return
       }
       this.children.delete(from)
-      this.add(unpack(tab), at === undefined ? this.list.length : insertion(at), true)
+      this.add(unpack(tab), target, true)
       await focusWindow(from, true)
       await focusWindow(main)
       return
