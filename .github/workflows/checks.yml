@@ -23,31 +23,12 @@ jobs:
       - run: node tools/sync-version.mjs --check
       - run: npm ci
       - run: npm test
-      - name: Ensure WebView2 is available for the unpackaged app
-        shell: pwsh
-        run: |
-          function Find-WebViewRuntime {
-            Get-ChildItem -Path "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" -ErrorAction SilentlyContinue |
-              Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          }
-          $runtime = Find-WebViewRuntime
-          if (!$runtime) {
-            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
-            $signature = Get-AuthenticodeSignature $installer
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,') {
-              throw 'Unexpected WebView2 installer signature'
-            }
-            $setup = Start-Process $installer -ArgumentList '/silent','/install' -Wait -PassThru
-            $runtime = Find-WebViewRuntime
-            if (!$runtime) { throw "WebView2 setup failed with exit code $($setup.ExitCode)" }
-          }
-          Write-Host "Testing with WebView2 $($runtime.VersionInfo.ProductVersion)"
-          "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=$($runtime.DirectoryName)" >> $env:GITHUB_ENV
       - run: npm run tauri -- build --no-bundle
       - run: cargo test --manifest-path src-tauri/thumbnail/Cargo.toml --locked --release
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
       - name: Check startup, language and settings in WebView2
+        env:
+          GOREF_WEBVIEW_TEST_PORT: '9222'
         run: node tests/native.mjs --defaults
   web:
     runs-on: ubuntu-latest
