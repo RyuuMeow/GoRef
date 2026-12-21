@@ -4,6 +4,7 @@ import type { Tabs } from '../tabs'
 import type { Board, Item, CanvasPrefs } from '../model'
 import { pt, uid, clamp, bounds } from '../model'
 import type { Command } from '../Menu'
+import { sleepMedia } from '../storage'
 import { firstVisit } from './startup'
 import { example, openBoard } from './board'
 import { Documents, Offline } from './Controls'
@@ -31,7 +32,7 @@ const sessionKey = 'goref-open-boards'
 type SavedTab = { id: string; pinned: boolean }
 type Source = () => Promise<Board>
 async function cameraExample() {
-  const r = await fetch('/camera.goref')
+  const r = await fetch(import.meta.env.BASE_URL + 'camera.goref')
   if (!r.ok) throw Error('無法載入範例')
   return openBoard(new File([await r.blob()], 'camera.goref'))
 }
@@ -150,6 +151,15 @@ export function useProjects(
     const live = new Set([...tabs.list, ...tabs.closed].map((t) => t.sheet.project))
     for (const id of cache.keys()) if (!live.has(id)) cache.delete(id)
   }, [project, board, canvas, path, unsaved, loading, viewer])
+  const pauseTabs = tabs.editor.options.pauseTabs
+  useEffect(() => {
+    if (loading || !pauseTabs) return
+    const timer = setTimeout(() => {
+      if (tabs.active.sheet.project === project && !tabs.busy && tabs.editor.ready())
+        sleepMedia(tabs.active.sheet.board.items)
+    }, 4000)
+    return () => clearTimeout(timer)
+  }, [loading, project, pauseTabs, tabs])
   const doc = entry?.revision ? project : ''
   const open = tabs.list.flatMap(({ sheet, pinned }) =>
     cache.get(sheet.project)?.revision ? [{ id: sheet.project, pinned }] : [],
@@ -238,7 +248,7 @@ export function settings(page: number, status: string) {
   if (page === 6)
     return (
       <p>
-        <a href="/FFMPEG.txt" target="_blank" rel="noreferrer">
+        <a href={import.meta.env.BASE_URL + 'FFMPEG.txt'} target="_blank" rel="noreferrer">
           FFmpeg
         </a>
       </p>

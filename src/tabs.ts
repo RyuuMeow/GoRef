@@ -443,12 +443,12 @@ export class Tabs {
   }
   release() {
     if (this.children.size || detached || this.handshake) return
-    const keep: Item[] = []
+    const keep = new Map<string, Item>()
     for (const { sheet: s } of [...this.list, ...this.closed]) {
       for (const b of [s.board, s.saved, ...s.past, ...s.future])
-        for (const a of b.items) if (a.asset) keep.push(a)
+        for (const a of b.items) if (a.asset) keep.set(a.asset.id, a)
     }
-    this.editor.release(keep)
+    this.editor.release([...keep.values()])
   }
   private remove(targets: Tab[], remember: boolean) {
     const next = this.list.slice(this.index + 1).find((t) => !targets.includes(t))

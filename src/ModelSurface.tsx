@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useState, useRef } from 'react'
 import { resolution } from './framing.ts'
+import { modelEdge, previewPixels } from './performance.ts'
+import { useSettledSize } from './Picture.tsx'
+import { webBuild } from './platform.ts'
 import { Box } from 'lucide-react'
 import { type Item } from './model.ts'
 import { initialPose, studioDefault, type StudioPrefs, type PreviewPrefs } from './orbit.ts'
@@ -24,17 +27,22 @@ export function ModelSurface({
   a,
   src,
   live,
+  zoom,
   fail,
 }: {
   a: Item
   src: string
   live: boolean
+  zoom: number
   fail: () => void
 }) {
   const [still, setStill] = useState('')
   const [painted, showCanvas] = useState(false)
   const visible = useRef<HTMLCanvasElement>(null)
   const project = useContext(StudioContext)
+  const size = useSettledSize(
+    modelEdge(previewPixels(a, zoom, devicePixelRatio), project.previewWidth, webBuild || zoom < 0.5),
+  )
   const width = project.previewWidth === 768 ? 480 : project.previewWidth === 1024 ? 640 : 1024
   const prefs = a.light?.unlit ? studioDefault : project
   const pose = a.pose ?? initialPose
@@ -74,7 +82,7 @@ export function ModelSurface({
             undefined,
             a.light,
             prefs,
-            project.previewWidth,
+            size,
             a.modelRatio,
           )
           if (ignore) return
@@ -99,7 +107,7 @@ export function ModelSurface({
       cancelAnimationFrame(frame)
       abort.abort()
     }
-  }, [src, pose, live, a.light, prefs, project.previewWidth, a.modelRatio])
+  }, [src, pose, live, a.light, prefs, size, a.modelRatio])
   return (
     <>
       {still ? (

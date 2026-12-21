@@ -3,9 +3,9 @@
   "short_name": "GoRef",
   "lang":"zh-Hant",
   "display": "standalone",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "background_color": "#17181a",
   "theme_color": "#202124",
-  "icons":[{"src":"/logo.svg","sizes":"any","type":"image/svg+xml"}]
+  "icons":[{"src":"./logo.svg","sizes":"any","type":"image/svg+xml"}]
 }

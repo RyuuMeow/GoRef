@@ -1,3 +1,4 @@
+import { appendHistory, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
 import { discard } from './storage.ts'
@@ -333,12 +334,15 @@ function App() {
   }, [])
   const [ids, S] = useState<string[]>([]),
     [temp, preview] = useState<Item[] | null>(null)
-  const idSet = new Set(ids)
+  const idSet = useMemo(() => new Set(ids), [ids])
   const [scope, setScope] = useState<string | undefined>()
   const returnViews = useRef(
     new Map<string, { parent?: string; view: View; fit: boolean; w: number; h: number }>(),
   )
-  const folder = board.items.find((i) => i.kind === 'box' && i.id === scope)
+  const folder = useMemo(
+    () => (scope ? board.items.find((i) => i.kind === 'box' && i.id === scope) : undefined),
+    [board.items, scope],
+  )
   const [destination, highlightBox] = useState<string>()
   const [renaming, setRename] = useState<Rename>()
   const [showNames, setShowNames] = useState(() => localStorage.getItem('goref-object-names') !== 'off')
@@ -386,7 +390,7 @@ function App() {
     return { level, contents }
   }, [board.items, folder?.id, linkStatus])
   const items = temp || level,
-    selected = items.filter((a) => idSet.has(a.id)),
+    selected = useMemo(() => items.filter((a) => idSet.has(a.id)), [items, idSet]),
     one = selected[0]
   const lockedItems = useMemo(() => new Map(level.filter((a) => a.locked).map((a) => [a.id, a])), [level])
   const hasLocked = selected.some((a) => a.locked)
@@ -611,7 +615,7 @@ function App() {
     const prev = adjustment.current,
       now = performance.now()
     if (!key || prev?.key !== key || prev.next !== board || board === saved || now - prev.at > 500) {
-      past.current = [...past.current.slice(-59), board]
+      past.current = appendHistory(past.current, board)
     }
     adjustment.current = key ? { key, at: now, next } : null
     future.current = []
@@ -3546,6 +3550,15 @@ function App() {
           .map((t) => (t === tabs.active ? null : t.sheet))
       : [null]
   const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
+  const indexLevel = useMemo(() => (temp ? undefined : viewportIndex(layers)), [layers, temp])
+  const pinSelection = active && idSet.size > 0
+  const onScreen = useMemo(
+    () =>
+      !indexLevel || pinSelection || renaming || canvasEdit?.mode ? layers : indexLevel(view, screenRect),
+    [indexLevel, pinSelection, renaming, canvasEdit?.mode, layers, view, size.w, size.h],
+  )
+  const nameLayers =
+    (showNames && !hidden) || renaming?.where === 'canvas' ? (onScreen === layers ? items : onScreen) : []
   const drawn = selected.length > 0 && intersects(frame, screenRect) && tool === 'select' && !hidden
   return (
     <PlaybackContext.Provider value={playback}>
@@ -3774,7 +3787,7 @@ function App() {
                     ? s.board.items.filter(
                         (a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
                       )
-                    : layers
+                    : onScreen
                   ).map((original) => {
                     const a = !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
                     if (!viewer && !s && draft?.id === a.id) return null
@@ -3851,6 +3864,9 @@ function App() {
                           ) : (
                             <Content
                               zoom={view.z}
+                              nearby={
+                                !!s || !options.pauseTabs || idSet.has(a.id) || intersects(r, screenRect)
+                              }
                               audioEdit={
                                 a.kind === 'audio' && tool === 'select' && !editLocked && !a.locked
                                   ? {
@@ -3900,7 +3916,7 @@ function App() {
                   })}
                 </PlaybackContext.Provider>
               ))}
-              {items.map((a) => {
+              {nameLayers.map((a) => {
                 if (a.kind === 'box') return null
                 const editing = renaming?.where === 'canvas' && renaming.id === a.id
                 if (!editing && (!hasTag(a) || hidden || draft?.id === a.id)) return null
@@ -3944,7 +3960,7 @@ function App() {
                 !editLocked &&
                 !space &&
                 tool === 'select' &&
-                layers.map((a) =>
+                onScreen.map((a) =>
                   canCrop(a) && !a.locked && intersects(display(a, view), screenRect) ? (
                     <CropEdges key={a.id} r={display(a, view)} id={a.id} />
                   ) : null,
@@ -4221,7 +4237,7 @@ function App() {
               <button
                 className="license"
                 onClick={() => {
-                  void fetch('/NOTICE.txt')
+                  void fetch(import.meta.env.BASE_URL + 'NOTICE.txt')
                     .then((r) => r.text())
                     .then(setNotices)
                     .catch(error)

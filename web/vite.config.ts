@@ -10,12 +10,19 @@ const codec = '/assets/ffmpeg-0.12.10.bin'
 const core = async () =>
   gzipSync(await readFile(new URL('../node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm', import.meta.url)))
 const demo = async () => studioBoard(await camera(), '3D')
+let base = '/'
 export default defineConfig({
   define: { 'import.meta.env.VITE_GOREF_WEB': 'true' },
   plugins: [
     react(),
     {
       name: 'goref-web-assets',
+      configResolved(config) {
+        base = config.base
+      },
+      transformIndexHtml() {
+        return [{ tag: 'link', attrs: { rel: 'manifest', href: base + 'app.webmanifest' }, injectTo: 'head' }]
+      },
       configureServer(server) {
         server.middlewares.use(codec, async (_req, res, next) => {
           try {
@@ -40,11 +47,20 @@ export default defineConfig({
           '/',
           '/logo.svg',
           '/camera.goref',
+          '/app.webmanifest',
+          '/NOTICE.txt',
+          '/LICENSE.txt',
+          '/FFMPEG.txt',
           ...Object.keys(bundle)
             .filter((name) => name.startsWith('assets/'))
             .map((name) => '/' + name),
         ]
         this.emitFile({ type: 'asset', fileName: codec.slice(1), source: await core() })
+        this.emitFile({
+          type: 'asset',
+          fileName: 'app.webmanifest',
+          source: await readFile(new URL('./app.webmanifest', import.meta.url)),
+        })
         this.emitFile({
           type: 'asset',
           fileName: 'FFMPEG.txt',
@@ -56,7 +72,7 @@ export default defineConfig({
           source: await readFile(new URL('../LICENSE', import.meta.url)),
         })
         this.emitFile({ type: 'asset', fileName: 'camera.goref', source: await demo() })
-        const version = 'goref-shell-' + Date.now()
+        const version = Date.now()
         const body = await readFile(new URL('./sw.js', import.meta.url), 'utf8')
         this.emitFile({
           type: 'asset',
@@ -65,7 +81,7 @@ export default defineConfig({
             'self.GOREF_VERSION=' +
             JSON.stringify(version) +
             ';self.GOREF_FILES=' +
-            JSON.stringify(files) +
+            JSON.stringify(files.map((file) => base + file.slice(1))) +
             ';\n' +
             body,
         })

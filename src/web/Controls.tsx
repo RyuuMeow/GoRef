@@ -75,6 +75,8 @@ export function Documents({
     </div>
   )
 }
+const base = import.meta.env.BASE_URL
+const workerURL = new URL(base + 'sw.js', location.href).href
 export function Offline() {
   const [active, setActive] = useState(false)
   const [busy, setBusy] = useState(true)
@@ -87,8 +89,8 @@ export function Offline() {
   useEffect(() => {
     if (!capable) return
     navigator.serviceWorker
-      .getRegistration('/')
-      .then((reg) => setActive(!!reg?.active?.scriptURL.endsWith('/sw.js')))
+      .getRegistration(base)
+      .then((reg) => setActive(reg?.active?.scriptURL === workerURL))
       .catch(() => report('無法讀取離線狀態'))
       .finally(() => setBusy(false))
   }, [])
@@ -97,12 +99,13 @@ export function Offline() {
     report('')
     try {
       if (active) {
-        const reg = await navigator.serviceWorker.getRegistration('/')
-        if (reg?.active?.scriptURL.endsWith('/sw.js')) await reg.unregister()
-        for (const key of await caches.keys()) if (key.startsWith('goref-shell-')) await caches.delete(key)
+        const reg = await navigator.serviceWorker.getRegistration(base)
+        if (reg?.active?.scriptURL === workerURL) await reg.unregister()
+        for (const key of await caches.keys())
+          if (key.startsWith('goref-shell-' + base + ':')) await caches.delete(key)
         setActive(false)
       } else {
-        const reg = await navigator.serviceWorker.register('/sw.js')
+        const reg = await navigator.serviceWorker.register(workerURL, { scope: base })
         const worker = reg.installing
         if (worker)
           await new Promise<void>((resolve, reject) => {

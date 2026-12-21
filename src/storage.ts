@@ -18,18 +18,30 @@ import {
 } from './model.ts'
 export const desktop = isTauri()
 export const win = desktop ? getCurrentWindow() : null
-const local = new Map<string, { file: Blob; url: string }>()
+const local = new Map<string, { file: Blob; url?: string }>()
 export function browserFile(id: string) {
   return local.get(id)?.file
 }
 export function remember(name: string, file: Blob, id: string = uid()): Asset {
   if (local.has(id)) throw Error('Asset already loaded')
-  local.set(id, { file, url: URL.createObjectURL(file) })
+  local.set(id, { file })
   return { id, name, size: file.size, missing: false }
 }
 export function source(a: Item) {
   if (!a.asset) return a.kind === 'video' || a.kind === 'audio' ? a.playbackSrc || a.src : a.src
-  return desktop ? convertFileSrc(a.asset.id, 'gorefmedia') : local.get(a.asset.id)?.url
+  if (desktop) return convertFileSrc(a.asset.id, 'gorefmedia')
+  const value = local.get(a.asset.id)
+  return value && (value.url ??= URL.createObjectURL(value.file))
+}
+// Keep the original Blob for undo, clipboard and project export. A dormant
+// tab does not need live media URLs, which can pin the browser's decoded data.
+export function sleepMedia(active: Item[]) {
+  const keep = new Set(active.flatMap((a) => (a.asset ? [a.asset.id] : [])))
+  for (const [id, value] of local) {
+    if (!value.url || keep.has(id)) continue
+    URL.revokeObjectURL(value.url)
+    value.url = undefined
+  }
 }
 export function visit(url?: string) {
   if (!url || !validURL(url)) return
@@ -76,7 +88,7 @@ export function release(items: Item[]) {
   else
     for (const [k, v] of local)
       if (!ids.has(k)) {
-        URL.revokeObjectURL(v.url)
+        if (v.url) URL.revokeObjectURL(v.url)
         local.delete(k)
       }
 }
@@ -87,7 +99,7 @@ export async function discard(assets: Asset[]) {
   else
     for (const id of ids) {
       const src = local.get(id)
-      if (src) URL.revokeObjectURL(src.url)
+      if (src?.url) URL.revokeObjectURL(src.url)
       local.delete(id)
     }
 }

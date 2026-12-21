@@ -54,7 +54,7 @@ export async function encode(a: Item, signal: AbortSignal, report: (s: string) =
   const stop = () => ff.terminate()
   signal.addEventListener('abort', stop, { once: true })
   try {
-    const res = await fetch('/assets/ffmpeg-0.12.10.bin', { signal })
+    const res = await fetch(import.meta.env.BASE_URL + 'assets/ffmpeg-0.12.10.bin', { signal })
     if (!res.ok || !res.body || !('DecompressionStream' in window)) throw Error('此環境無法載入轉檔元件。')
     const data = res.body.pipeThrough(new DecompressionStream('gzip'))
     wasmURL = URL.createObjectURL(
