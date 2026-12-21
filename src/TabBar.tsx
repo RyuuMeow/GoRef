@@ -1,3 +1,4 @@
+import { webBuild } from './platform.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Pin, X } from 'lucide-react'
 import { tr } from './i18n.ts'
@@ -112,7 +113,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
         }}
       >
         {tabs.list.map((t, i) => {
-          const { title, dirty, project } = t.sheet
+          const { title, dirty, project, path } = t.sheet
           return (
             <div
               key={project}
@@ -203,7 +204,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
             >
               {t.pinned && <Pin className="tabPin" size={12} fill="currentColor" />}
               <span>{title}</span>
-              {dirty && <b>*</b>}
+              {dirty && (!webBuild || path) && <b>*</b>}
               <button
                 className="closeTab"
                 aria-label={tr('Close tab')}
@@ -238,7 +239,17 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
       {tip && tabs.list.includes(tip.tab) && (
         <div role="tooltip" className="tabPreview panel" style={{ left: tip.x }}>
           <strong>{tip.tab.sheet.title}</strong>
-          {tip.tab.sheet.path && <small>{tip.tab.sheet.path}</small>}
+          {webBuild ? (
+            <small>
+              {!tip.tab.sheet.path
+                ? '草稿會自動儲存在此瀏覽器'
+                : tip.tab.sheet.dirty
+                  ? '有未儲存的修改，請手動儲存專案檔'
+                  : tip.tab.sheet.path}
+            </small>
+          ) : (
+            tip.tab.sheet.path && <small>{tip.tab.sheet.path}</small>
+          )}
           {tip.img && <img alt="" src={'data:image/png;base64,' + tip.img} />}
         </div>
       )}

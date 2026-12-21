@@ -11,6 +11,8 @@
   <a href="#install">安裝</a> &nbsp;·&nbsp; <a href="#start">快速上手</a> &nbsp;·&nbsp; <a href="#shortcuts">快捷鍵</a> &nbsp;·&nbsp; <a href="#build">從原始碼建置</a>
 </p>
 
+[GoRef 網頁版操作指南](docs/web.zh-TW.md) · 平板與電腦共用編輯介面，手機可開啟專案並唯讀瀏覽。以 Node.js 24 執行 `npm ci` 和 `npm run web`。執行 `npm run build:web` 可在 `web/dist/` 產生靜態網站。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-3d-dark.jpg">
   <img src="docs/images/goref-3d-light.jpg" width="100%" alt="GoRef 畫布左側是 Inakaya 餐廳模型、手寫註記與色票。右側是同一頭像的三個視角，選取的模型上方顯示 3D QuickBar。">

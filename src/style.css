@@ -209,7 +209,7 @@ button.choice {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.choice svg {
+button.choice svg {
   width: 13px;
   height: 13px;
   color: var(--sub);
@@ -376,11 +376,36 @@ header .icon svg {
 .row:hover .menuGlyph {
   color: var(--mint);
 }
+.menu.commands.choiceMenu {
+  z-index: 999;
+  width: max-content;
+  max-width: calc(100vw - 12px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--dim) transparent;
+  overscroll-behavior: contain;
+}
+.menu.choiceMenu button.row {
+  display: flex;
+}
+.choiceMenu .row[data-highlight],
+.fontList button[data-highlight] {
+  background: var(--hover);
+  color: var(--text);
+}
+.choiceMenu .row[aria-selected='true'],
+.fontList button[aria-selected='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+.menuGlyph .lucide-check,
+.fontList button svg {
+  color: var(--mint);
+}
 .commands .row.danger,
 .commands .row.danger .menuGlyph {
   color: #ed7069;
 }
-.commands .row svg {
+.menu .row svg {
   width: 16px;
   height: 16px;
 }
@@ -1357,7 +1382,7 @@ input.inlineName[type='text'] {
   background: color-mix(in srgb, var(--hover) 58%, var(--surface));
   border-color: transparent;
 }
-.quick .fontChoice .choice svg {
+.quick .fontChoice button.choice svg {
   width: 14px;
 }
 .quick .fontChoice .choice:is(:hover, [aria-expanded='true']) {
@@ -1414,8 +1439,12 @@ input.inlineName[type='text'] {
 .sub {
   z-index: 5;
   position: absolute;
-  padding: 3px;
   min-width: 212px;
+}
+.menu,
+.sub,
+.fontMenu {
+  padding: 3px;
   box-shadow:
     0 6px 20px #0006,
     0 1px 5px #0003;

@@ -1,3 +1,4 @@
+import { webBuild } from './platform.ts'
 import { listen } from '@tauri-apps/api/event'
 import { glyphs, type Glyph } from './menuIcons.ts'
 import { useState, useRef, useEffect } from 'react'
@@ -48,10 +49,11 @@ function FloatingMenu({ rows, at, close }: { rows: Command[]; at: Point; close: 
   const [sub, show] = useState<MenuState | null>(null)
   const timer = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
+  const rowHeight = webBuild && matchMedia('(any-pointer: coarse)').matches ? 40 : 28
   const wide = rows.some((c) => c?.[4] === 'closeOthers' || c?.[2] === 'Ctrl+Shift+M')
   const width = Math.min(innerWidth - 8, wide ? 288 : 232)
   const left = clamp(at.x, 4, innerWidth - width - 4),
-    top = clamp(at.y, 4, innerHeight - rows.reduce((n, c) => n + (c ? 28 : 7), 10))
+    top = clamp(at.y, 4, innerHeight - rows.reduce((n, c) => n + (c ? rowHeight : 7), 12))
   return (
     <div role="menu" className="menu panel commands" style={{ left, top, width }}>
       {rows.map((r, i) =>
@@ -62,7 +64,9 @@ function FloatingMenu({ rows, at, close }: { rows: Command[]; at: Point; close: 
             role="menuitem"
             disabled={r[3]}
             aria-haspopup={Array.isArray(r[1]) ? 'menu' : undefined}
-            onMouseEnter={(e) => {
+            aria-expanded={Array.isArray(r[1]) ? sub?.rows === r[1] : undefined}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== 'mouse') return
               const label = e.currentTarget.querySelector('.commandLabel')
               e.currentTarget.title =
                 label && label.scrollWidth > label.clientWidth
@@ -95,10 +99,15 @@ function FloatingMenu({ rows, at, close }: { rows: Command[]; at: Point; close: 
               clearTimeout(timer.current)
               if (Array.isArray(r[1])) {
                 const box = e.currentTarget.getBoundingClientRect()
-                show({
-                  rows: r[1],
-                  at: { x: box.right + 230 > innerWidth ? box.left - 230 : box.right, y: box.top - 4 },
-                })
+                const rows = r[1]
+                show((current) =>
+                  current?.rows === rows
+                    ? null
+                    : {
+                        rows,
+                        at: { x: box.right + 230 > innerWidth ? box.left - 230 : box.right, y: box.top - 4 },
+                      },
+                )
               } else {
                 close()
                 r[1]()
@@ -151,9 +160,11 @@ export function useMenu() {
       clear()
     }
     window.addEventListener('pointerdown', outside, true)
+    window.addEventListener('resize', clear)
     window.addEventListener('blur', clear)
     return () => {
       window.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('resize', clear)
       window.removeEventListener('blur', clear)
     }
   }, [fallback])

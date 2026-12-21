@@ -11,6 +11,8 @@
   <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#start">Quick start</a> &nbsp;·&nbsp; <a href="#shortcuts">Shortcuts</a> &nbsp;·&nbsp; <a href="#build">Build from source</a>
 </p>
 
+[GoRef Web guide (繁體中文)](docs/web.zh-TW.md) · Edit on tablets and desktops or browse projects on phones. With Node.js 24, run `npm ci` and `npm run web` for development. Run `npm run build:web` for a static build in `web/dist/`.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/goref-3d-dark.jpg">
   <img src="docs/images/goref-3d-light.jpg" width="100%" alt="GoRef showing the Inakaya storefront with a handwritten note and color palette beside three views of a head model. The 3D QuickBar is open above the selected view.">

@@ -13,9 +13,13 @@
     "tauri": "tauri",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "e2e": "node tests/ui.mjs",
-    "version": "node tools/sync-version.mjs"
+    "version": "node tools/sync-version.mjs",
+    "web": "vite web",
+    "build:web": "tsc --noEmit && vite build web"
   },
   "dependencies": {
+    "@ffmpeg/core": "0.12.10",
+    "@ffmpeg/ffmpeg": "0.12.15",
     "@fontsource/caveat": "^5.2.0",
     "@tauri-apps/api": "^2.8.0",
     "lucide-react": "^0.562.0",

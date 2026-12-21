@@ -8,7 +8,11 @@ import { readFile, mkdtemp } from 'node:fs/promises'
 
 import path from 'node:path'
 const dir = await mkdtemp(path.resolve('../goref-e2e-'))
-const browser = await chromium.launch({ channel: 'msedge', headless: true })
+const browser = await chromium.launch({
+  ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'msedge' }),
+  headless: true,
+  args: ['--enable-unsafe-swiftshader'],
+})
 const page = await browser.newPage({ viewport: { width: 1320, height: 850 }, acceptDownloads: true })
 const issues = []
 page.on('pageerror', (e) => {
@@ -63,7 +67,7 @@ async function run() {
   if (!defaults) {
     // The single-board scenarios start in Traditional Chinese with raw pen input.
     await page.addInitScript(() => {
-      if (!localStorage.getItem('goref-preferences'))
+      if (window === window.top && !localStorage.getItem('goref-preferences'))
         localStorage.setItem(
           'goref-preferences',
           JSON.stringify({ tabs: false, language: 'zh-TW', stabilization: 0 }),
@@ -93,7 +97,8 @@ async function run() {
     await nav.nth(3).click()
     for (const language of ['en', 'zh-CN', 'ja', 'ko', 'zh-TW']) {
       const strings = JSON.parse(await readFile('locales/' + language + '.json', 'utf8'))
-      await find('.language select').selectOption(language)
+      await find('.language .choice').click()
+      await find(`[role=option][value="${language}"]`).click()
       assert.equal(await find('html').getAttribute('lang'), language)
       assert.equal((await find('.appMenu button').first().textContent()).trim(), strings.File)
       assert.equal((await nav.nth(6).textContent()).trim(), strings.About)
@@ -239,6 +244,14 @@ async function run() {
         },
       }),
     )
+    // Removing touch modifiers must leave Shift + marquee additive with a mouse.
+    await find('.node.image').first().click()
+    const second = await find('.node.image').nth(1).boundingBox()
+    await page.keyboard.down('Shift')
+    await move(second.x + 10, second.y - 40, second.x + second.width - 10, second.y + second.height / 2)
+    await page.keyboard.up('Shift')
+    assert.equal(await find('.node.image.selected').count(), 2)
+    await key('Escape')
     await find('.node.image').first().click()
     await find('.node.palette').click({ button: 'right' })
     await find('[role=menu]').getByText('符合選取範圍').waitFor()
@@ -711,7 +724,8 @@ async function run() {
     assert.equal(await find('.node.selected').count(), 1)
     await key('Control+a')
     await label('排序、間距與對齊').click()
-    await label('排序依據').selectOption('area')
+    await label('排序依據').click()
+    await find('[role=option][value=area]').click()
     await label('欄數').fill('3')
     await label('間距').fill('22')
     await page.getByText('依排序套用網格').click()

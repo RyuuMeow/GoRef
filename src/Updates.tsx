@@ -1,3 +1,4 @@
+import { webBuild } from './platform.ts'
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { emitTo } from '@tauri-apps/api/event'
@@ -87,16 +88,25 @@ export function About({ auto, change }: { auto: boolean; change: (s: boolean) =>
           <Github /> GitHub <ArrowUpRight />
         </button>
       </div>
-      <div className="checkRow">
-        <button className="primary" disabled={!desktop || checking} onClick={() => void manual()}>
-          <RefreshCw className={checking ? 'spin' : ''} />
-          {checking ? tr('Checking for updates…') : tr('Check for updates')}
-        </button>
-        <span role="status">{status}</span>
-      </div>
-      <Toggle name={tr('Automatically check for updates')} on={auto} change={change} />
-      <Toggle name={tr('Launch at startup')} disabled={startup === undefined} on={!!startup} change={login} />
-      {loginError && <p role="alert">{tr('Could not change startup settings')}</p>}
+      {!webBuild && (
+        <>
+          <div className="checkRow">
+            <button className="primary" disabled={!desktop || checking} onClick={() => void manual()}>
+              <RefreshCw className={checking ? 'spin' : ''} />
+              {checking ? tr('Checking for updates…') : tr('Check for updates')}
+            </button>
+            <span role="status">{status}</span>
+          </div>
+          <Toggle name={tr('Automatically check for updates')} on={auto} change={change} />
+          <Toggle
+            name={tr('Launch at startup')}
+            disabled={startup === undefined}
+            on={!!startup}
+            change={login}
+          />
+          {loginError && <p role="alert">{tr('Could not change startup settings')}</p>}
+        </>
+      )}
       <div className="aboutLegal">
         <button aria-expanded={legal === license} onClick={() => setLegal(legal === license ? '' : license)}>
           {pkg.license}
