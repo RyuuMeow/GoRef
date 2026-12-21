@@ -1,3 +1,4 @@
+import { usePdfReader } from './DocumentTile'
 import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
 import { toolGroups, type Pin } from './toolbar'
 import { useDocuments } from './useDocuments'
@@ -440,7 +441,10 @@ function App() {
   const [menu, M] = useState(''),
     [modal, D] = useState('')
   const menus = useMenu()
-  const viewer = browser?.useScreen() ?? false
+  const viewer: boolean =
+    browser?.useScreen(() => {
+      if (docs.active) docs.finish()
+    }) ?? false
   const reading = useRef(viewer)
   reading.current = viewer
   const editLocked = viewer || options.editLocked
@@ -620,8 +624,9 @@ function App() {
         requestAnimationFrame(() => state.current.save())
         return
       }
-      if (draft) {
-        finishText()
+      if (draft || docs.active) {
+        if (docs.active) docs.finish()
+        if (draft) finishText()
         requestAnimationFrame(() => state.current.save())
       } else void write()
     },
@@ -841,6 +846,7 @@ function App() {
     if (modal === 'confirm' || busy) return
     picker?.close()
     if (draft) finishText()
+    if (docs.active) docs.finish()
     dismiss()
     if (!dirty || (projects?.canLeave && !draft)) return fn()
     confirm(() => fn)
@@ -2578,8 +2584,9 @@ function App() {
         notify(tr('Update canceled'))
         return
       }
-      if (draft) {
-        finishText()
+      if (draft || docs.active) {
+        if (docs.active) docs.finish()
+        if (draft) finishText()
         requestAnimationFrame(() => state.current.applyUpdate(version))
         return
       }
@@ -2588,8 +2595,9 @@ function App() {
     },
     drop,
     save: () => {
-      if (draft) {
-        finishText()
+      if (draft || docs.active) {
+        if (docs.active) docs.finish()
+        if (draft) finishText()
         requestAnimationFrame(() => state.current.save())
       } else void write()
     },
@@ -2766,40 +2774,38 @@ function App() {
   }
   const pinned = (k: string) => options.toolbar.includes(k as Pin)
   const imports = (p?: Point, filter: (k: Pin) => boolean = () => true): Command[] => {
-    const rows: Command[] = [
-      [tr('Import assets…'), () => void importFiles(undefined, p), 'Ctrl+I', editLocked, 'picture'],
-      [tr('Add URL…'), () => link('', p), 'Ctrl+K', editLocked, 'link'],
-      ...(browser
-        ? [
-            [
-              '新增連結',
-              () => {
-                uploadAt.current = p
-                modalOpen('新增連結')
-              },
-              '',
-              editLocked,
-              'link',
-            ] as Command,
-          ]
-        : []),
-      [tr('Add palette'), () => addPalette(p), '', editLocked, 'colors'],
-      [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox'],
-      [tr('Add Markdown'), () => newDocument('markdown', p), '', editLocked, 'text'],
-      [tr('Add mind map'), () => newDocument('mindmap', p), '', editLocked, 'tools'],
-      [tr('Add text'), () => (p ? beginText(world(p, view)) : chooseTool('text')), 'T', editLocked, 'text'],
+    const rows: Array<[Pin, Command]> = [
+      [
+        'import',
+        [tr('Import assets…'), () => void importFiles(undefined, p), 'Ctrl+I', editLocked, 'picture'],
+      ],
+      ['link', [tr('Add URL…'), () => link('', p), 'Ctrl+K', editLocked, 'link']],
     ]
-    const ids: Pin[] = [
-      'import',
-      'link',
-      ...(browser ? ['link' as const] : []),
-      'palette',
-      'box',
-      'markdown',
-      'mindmap',
-      'text',
-    ]
-    return rows.filter((_, i) => filter(ids[i]))
+    if (browser)
+      rows.push([
+        'link',
+        [
+          '新增連結',
+          () => {
+            uploadAt.current = p
+            modalOpen('新增連結')
+          },
+          '',
+          editLocked,
+          'link',
+        ],
+      ])
+    rows.push(
+      ['palette', [tr('Add palette'), () => addPalette(p), '', editLocked, 'colors']],
+      ['box', [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox']],
+      ['markdown', [tr('Add Markdown'), () => newDocument('markdown', p), '', editLocked, 'text']],
+      ['mindmap', [tr('Add mind map'), () => newDocument('mindmap', p), '', editLocked, 'tools']],
+      [
+        'text',
+        [tr('Add text'), () => (p ? beginText(world(p, view)) : chooseTool('text')), 'T', editLocked, 'text'],
+      ],
+    )
+    return rows.filter(([key]) => filter(key)).map(([, row]) => row)
   }
   const snapAction = () => updatePrefs({ snapObjects: !options.snapObjects })
   const buttons: Record<Pin, () => void> = {
@@ -2827,7 +2833,7 @@ function App() {
     markdown: tr('Add Markdown'),
     mindmap: tr('Add mind map'),
   }
-  const coarse = browser && matchMedia('(any-pointer: coarse)').matches
+  const coarse = browser?.useMatch('(any-pointer: coarse)')
   const rowHeight = coarse ? clamp((innerHeight - 120) / 13, 28, 40) : innerHeight <= 470 ? 26 : 31
   const room = Math.max(1, Math.floor((ah - 48) / (rowHeight + 1)) - 2)
   const visible = options.toolbar.slice(0, options.toolbar.length > room ? room - 1 : room)
@@ -3621,6 +3627,7 @@ function App() {
     } catch {}
     if (!path && !tabs.active.recovered && !location.hash.startsWith('#board=')) D('guide')
   })
+  const reader = usePdfReader(project, viewer)
   const touch = browser?.useTouch({
     project,
     viewer,
@@ -3662,6 +3669,7 @@ function App() {
     },
     tap: (id, twice, el) => {
       const a = items.find((a) => a.id === id)
+      if (viewer) reader.tap(twice ? undefined : a)
       if (twice) {
         cancelClick()
         const swatch = el.closest<HTMLElement>('[data-swatch]')
@@ -4026,7 +4034,11 @@ function App() {
                         : onScreen
                       ).map((original) => {
                         const a =
-                          !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
+                          viewer && reader.preview?.id === original.id
+                            ? reader.preview
+                            : !s && canvasEdit?.preview?.id === original.id
+                              ? canvasEdit.preview
+                              : original
                         if (!viewer && !s && draft?.id === a.id) return null
                         const r = display(a, plane)
                         if (
@@ -4403,6 +4415,7 @@ function App() {
                   )}
               </>
             )}
+            {reader.controls}
             {viewer && browser && <browser.OpenButton open={() => modalOpen('開啟專案')} />}
             {hidden && !viewer && (
               <button

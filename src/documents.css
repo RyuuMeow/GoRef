@@ -143,7 +143,8 @@
   display: flex;
   align-items: center;
   position: absolute;
-  bottom: 6px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 5;
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -157,6 +158,11 @@
 .phonePages svg {
   width: 18px;
 }
-.viewer .node.pdf .pdfTile {
-  pointer-events: auto;
+
+.docEditor.mdInput {
+  -webkit-user-select: text;
+  touch-action: pan-y;
+}
+.mdPage {
+  overscroll-behavior: contain;
 }

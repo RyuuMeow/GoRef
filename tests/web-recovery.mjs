@@ -14,6 +14,7 @@ try {
   await page.goto('http://localhost/')
   await page.waitForSelector('.stage:not([inert]) .node.model')
   assert.equal(await page.locator('.projectTab').getAttribute('aria-label'), '3D')
+  await page.getByRole('button', { name: '略過' }).tap()
   await page.keyboard.press('t')
   await page.touchscreen.tap(150, 220)
   await page.getByLabel('文字內容').fill('保留這次修改')

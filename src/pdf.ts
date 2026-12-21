@@ -100,10 +100,10 @@ export async function renderPDF(
     file.release()
   }
 }
-export async function capturePDF(a: Item, signal: AbortSignal) {
+export async function pageCanvas(a: Item, signal: AbortSignal, edge = 3072) {
   const url = source(a)
   if (!url) throw Error(tr('Asset not found'))
-  const scale = Math.min(3072 / Math.max(a.w, a.h), Math.sqrt(6e6 / a.w / a.h))
+  const scale = Math.min(edge / Math.max(a.w, a.h), Math.sqrt(6e6 / a.w / a.h))
   const width = Math.max(1, Math.round(a.w * scale)),
     height = Math.max(1, Math.round(a.h * scale))
   const page = await renderPDF(url, a.page!, width, height, signal)
@@ -111,5 +111,8 @@ export async function capturePDF(a: Item, signal: AbortSignal) {
   canvas.width = width
   canvas.height = height
   canvas.getContext('2d')!.drawImage(page, (width - page.width) / 2, (height - page.height) / 2)
-  return png(canvas, a.name.replace(/\.pdf$/i, '') + ' - ' + a.page)
+  return canvas
+}
+export async function capturePDF(a: Item, signal: AbortSignal) {
+  return png(await pageCanvas(a, signal), a.name.replace(/\.pdf$/i, '') + ' - ' + a.page)
 }

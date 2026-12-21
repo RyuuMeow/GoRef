@@ -4,7 +4,6 @@ import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
 import { layoutTopics, type Topic } from './documents'
 import { tr } from './i18n'
-import { webBuild } from './platform'
 import './documents.css'
 
 export const Note = memo(function Note({ text }: { text: string }) {
@@ -57,24 +56,7 @@ export const MindMap = memo(function MindMap({
         return (
           <path
             key={i}
-            d={
-              'M' +
-              (x - 50) +
-              ' ' +
-              parent.y +
-              ' C' +
-              (x - 18) +
-              ' ' +
-              parent.y +
-              ' ' +
-              (x - 32) +
-              ' ' +
-              y +
-              ' ' +
-              x +
-              ' ' +
-              y
-            }
+            d={`M${x - 50} ${parent.y} C${x - 18} ${parent.y} ${x - 32} ${y} ${x} ${y}`}
             fill="none"
             stroke="var(--sub)"
             strokeWidth="2"
@@ -151,25 +133,13 @@ export const MindMap = memo(function MindMap({
 function PdfTile({ a, url, zoom, relink }: { a: Item; url: string; zoom: number; relink?: () => void }) {
   const host = useRef<HTMLDivElement>(null)
   const [failed, error] = useState('')
-  const [peek, preview] = useState<number>()
-  const [controls, setControls] = useState(false)
   const live = useContext(PreviewZoom) ?? zoom
   const longest = Math.max(a.w, a.h)
   const edge = useSettledSize(
     Math.min(3072, Math.max(128, Math.round((live * longest * devicePixelRatio) / 64) * 64)),
   )
   const aspect = a.w / a.h
-  const page = peek ?? a.page!
-  useEffect(() => {
-    if (!webBuild) return
-    const mq = matchMedia('(max-width: 599px), (max-height: 519px)')
-    const reset = () => {
-      preview(undefined)
-      setControls(false)
-    }
-    mq.addEventListener('change', reset)
-    return () => mq.removeEventListener('change', reset)
-  }, [])
+  const page = a.page!
   useEffect(() => {
     const controller = new AbortController()
     const signal = controller.signal
@@ -187,13 +157,7 @@ function PdfTile({ a, url, zoom, relink }: { a: Item; url: string; zoom: number;
     return () => controller.abort()
   }, [url, page, aspect, edge])
   return (
-    <div
-      className="pdfTile"
-      onClick={(e) => {
-        if (webBuild && (e.target as Element).closest('.viewer') && !(e.target as Element).closest('button'))
-          setControls((v) => !v)
-      }}
-    >
+    <div className="pdfTile">
       <div className="pdfPage" ref={host} />
       {failed && (
         <div className="missingMedia">
@@ -206,23 +170,45 @@ function PdfTile({ a, url, zoom, relink }: { a: Item; url: string; zoom: number;
           )}
         </div>
       )}
-      {controls && (
-        <div
-          className="phonePages panel"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button aria-label={tr('Previous page')} disabled={page <= 1} onClick={() => preview(page - 1)}>
-            <ChevronLeft />
-          </button>
-          {page} / {a.pages}
-          <button aria-label={tr('Next page')} disabled={page >= a.pages!} onClick={() => preview(page + 1)}>
-            <ChevronRight />
-          </button>
-        </div>
-      )}
     </div>
   )
+}
+// Handle taps through the board gesture recognizer. It suppresses synthetic
+// clicks after a touch release. A page change here must never dirty the project.
+export function usePdfReader(project: string, viewer: boolean) {
+  const [reading, set] = useState<{ item: Item; page: number; visible: boolean }>()
+  useEffect(() => set(undefined), [project, viewer])
+  const active = viewer && reading
+  const preview = useMemo(() => (active ? { ...active.item, page: active.page } : undefined), [active])
+  function tap(item?: Item) {
+    set((previous) => {
+      if (!item || item.kind !== 'pdf' || item.asset?.missing)
+        return previous ? { ...previous, visible: false } : undefined
+      return previous?.item.id === item.id
+        ? { ...previous, visible: !previous.visible }
+        : { item, page: item.page!, visible: true }
+    })
+  }
+  const controls = active && active.visible && (
+    <div className="phonePages panel">
+      <button
+        aria-label={tr('Previous page')}
+        disabled={active.page <= 1}
+        onClick={() => set({ ...active, page: active.page - 1 })}
+      >
+        <ChevronLeft />
+      </button>
+      {active.page} / {active.item.pages}
+      <button
+        aria-label={tr('Next page')}
+        disabled={active.page >= active.item.pages!}
+        onClick={() => set({ ...active, page: active.page + 1 })}
+      >
+        <ChevronRight />
+      </button>
+    </div>
+  )
+  return { preview, tap, controls }
 }
 export function DocumentTile({
   a,

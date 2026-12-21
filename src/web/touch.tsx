@@ -4,19 +4,24 @@ import { pt, zoom, type Point, type View } from '../model'
 import { FolderOpen } from 'lucide-react'
 import { Toggle } from '../SettingsToggle'
 
-export function useMatch(query: string) {
+export function useMatch(query: string, onEnter?: () => void) {
+  const enter = useRef(onEnter)
+  enter.current = onEnter
   const [value, set] = useState(() => matchMedia(query).matches)
   useEffect(() => {
     const media = matchMedia(query)
-    const refresh = () => set(media.matches)
-    refresh()
+    const refresh = () => {
+      if (media.matches) enter.current?.()
+      set(media.matches)
+    }
+    set(media.matches)
     media.addEventListener('change', refresh)
     return () => media.removeEventListener('change', refresh)
   }, [query])
   return value
 }
-export function useScreen() {
-  return useMatch('(max-width: 599px), (max-height: 519px)')
+export function useScreen(onEnter?: () => void) {
+  return useMatch('(max-width: 599px), (max-height: 519px)', onEnter)
 }
 export function OpenButton({ open }: { open: () => void }) {
   return (

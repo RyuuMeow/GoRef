@@ -131,6 +131,7 @@ export async function media(files: File[], signal?: AbortSignal, progress?: (i: 
       signal?.throwIfAborted()
       if (kind === 'audio' ? !a.duration : !['model', 'markdown', 'pdf'].includes(kind) && !a.naturalW)
         throw Error('瀏覽器無法解碼「' + file.name + '」')
+      if (kind === 'markdown') await discard([asset])
       elements.push(a)
       progress?.(elements.length)
     }

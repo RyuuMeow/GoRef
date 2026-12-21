@@ -68,6 +68,16 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 GoRef shows smaller previews of large photos and models when zoomed out. Zoom in for detail. Saved projects keep the original files. Undo keeps up to 60 steps and fewer on very large boards (about 24 steps with 10,000 objects).
 
+### Favorite tools and documents
+
+Choose one or more activities on first launch and preview the toolbar. To change it later, open **Settings → Favorite tools**, right-click the toolbar, or press and hold it. Select and Pan stay visible. Hiding a tool also removes its quick-add entry from the canvas menu. Shortcuts, drag and drop, and object snapping keep working.
+
+- **Markdown** — Create a note or drop a UTF-8 `.md` or `.markdown` file. Double-click to edit, select text and use QuickBar to format it. Click outside or press Ctrl + Enter to apply. Esc cancels. Save a separate `.md` copy from QuickBar.
+- **PDF** — Drop a PDF, then select it to turn pages, enter a page number or capture the current page as an image. Copies share the source and keep independent page numbers. Tap a PDF on a phone to browse without changing the project. Password-protected PDFs require an unlocked copy.
+- **Mind map** — Double-click to edit. Select a topic and press Tab for a child, Enter for a sibling or F2 to rename it. The same actions are available on QuickBar. Use the plus and minus controls to expand or collapse branches.
+
+To share with GoRef v1.10.2, use **File → Export copy for older versions**. The copy shows the current PDF page, rendered notes and visible mind map branches as static images. Keep the editable project for future changes.
+
 ## Save and share
 
 In **Settings → Project & storage**, choose how to store local files. You can switch modes on an existing board. The change takes effect on the next save.

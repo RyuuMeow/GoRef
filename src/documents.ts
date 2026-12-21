@@ -77,7 +77,7 @@ export function layoutTopics(nodes: Topic[]) {
   return { points, width: columns * 200, height: rows * 68 }
 }
 export function toggleFormat(text: string, start: number, end: number, mark: string, block = false) {
-  const from = block ? text.lastIndexOf('\n', start - 1) + 1 : start
+  const from = block && start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : start
   const to = block ? text.indexOf('\n', Math.max(start, end - 1)) : end
   const stop = to < 0 ? text.length : to
   const value = text.slice(from, stop)

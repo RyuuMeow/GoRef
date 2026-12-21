@@ -3,8 +3,6 @@ import { flushSync } from 'react-dom'
 import { toCanvas } from 'html-to-image'
 import { MindMap } from './DocumentTile'
 import { formatMarkdown } from './markdown'
-import { source } from './storage'
-import { tr } from './i18n'
 import type { Item } from './model'
 
 // Render one tile at a time, including items in closed boxes and offscreen pages.
@@ -14,15 +12,8 @@ export async function documentCanvas(a: Item, edge = 2048) {
   const width = Math.max(1, Math.round(a.w * scale)),
     height = Math.max(1, Math.round(a.h * scale))
   if (a.kind === 'pdf') {
-    const url = source(a)
-    if (!url) throw Error(tr('Asset not found'))
-    const { renderPDF } = await import('./pdf')
-    const page = await renderPDF(url, a.page!, width, height, new AbortController().signal)
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    canvas.getContext('2d')!.drawImage(page, (width - page.width) / 2, (height - page.height) / 2)
-    return canvas
+    const { pageCanvas } = await import('./pdf')
+    return pageCanvas(a, new AbortController().signal, edge)
   }
   const host = document.createElement('div')
   const parent = document.createElement('div')

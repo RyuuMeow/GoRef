@@ -15,7 +15,7 @@ export { useCanvasEdit } from './CanvasEdit'
 import { Properties } from './Format'
 import { Online, localCopy, AddLink, bookmark } from './Online'
 export { useTransfer } from './transfer'
-export { useScreen, useTouch, OpenButton } from './touch'
+export { useScreen, useMatch, useTouch, OpenButton } from './touch'
 import './browser.css'
 
 export function fitReading(items: Item[], w: number, h: number, limit: number) {
