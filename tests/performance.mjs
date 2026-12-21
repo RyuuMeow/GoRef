@@ -174,7 +174,7 @@ async function motion(page, button) {
   )
 }
 
-async function fixture(grid = false) {
+async function fixture(kind = 'gallery', density = 1) {
   const chunks = [Buffer.from('GOREF01\n')]
   const assets = {},
     items = []
@@ -197,7 +197,17 @@ async function fixture(grid = false) {
     chunks.push(data)
     offset += data.length
   }
-  if (grid) {
+  if (kind === 'stripes') {
+    // At 1:16 each stripe should cover exactly one physical pixel.
+    const row = Buffer.alloc(3584)
+    for (let x = 0; x < row.length; x += 32) row.fill(255, x, x + 16)
+    const data = await sharp(Buffer.concat(Array(1792).fill(row)), {
+      raw: { width: 3584, height: 1792, channels: 1 },
+    })
+      .png()
+      .toBuffer()
+    add('stripes', 'stripes.png', data, 'image', 0, 0, 224 / density, 112 / density, 3584, 1792)
+  } else if (kind === 'grid') {
     const data = await readFile('tests/media/coat.webp')
     add('tile0', 'coat.webp', data, 'image', 0, 0, 100, 120, 100, 120)
     for (let i = 1; i < 1000; i++)
@@ -236,6 +246,35 @@ async function fixture(grid = false) {
   len.writeBigUInt64LE(BigInt(index.length))
   return Buffer.concat([...chunks, index, len])
 }
+
+// Check the composited pixels. A preview can be sharp but turn blurry when
+// the browser translates its parent by a fraction of a physical pixel.
+async function zoomClarity(web, density) {
+  const page = await open(web, 1201, 801, density)
+  await page.locator('input[accept=".goref"]').setInputFiles({
+    name: 'Stripes.goref',
+    mimeType: 'application/octet-stream',
+    buffer: await fixture('stripes', density),
+  })
+  const photo = page.locator('.node[data-item=stripes] img')
+  await photo.waitFor()
+  await page.keyboard.press('Control+0')
+  await page.waitForFunction(
+    () => document.querySelector('.node[data-item=stripes] img')?.naturalWidth === 224,
+  )
+  const { x, y, width, height } = await photo.boundingBox()
+  const { data, info } = await sharp(await page.screenshot())
+    .greyscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const center = Math.round((y + height / 2) * density) * info.width + Math.round((x + width / 2) * density)
+  let contrast = 0
+  for (let i = center - 32; i < center + 32; i++) contrast += Math.abs(data[i] - data[i + 1])
+  console.log('Single-pixel stripe contrast at', density, 'x:', contrast / 64)
+  assert.ok(contrast / 64 > 160)
+  await page.close()
+}
+
 try {
   const buffer = await fixture()
   for (const web of [false, true]) {
@@ -290,7 +329,7 @@ try {
     assert.equal(Object.keys(info.assets).length, 9)
     await page.close()
   }
-  const grid = await fixture(true)
+  const grid = await fixture('grid')
   for (const web of [false, true]) {
     const page = await open(web, 1200, 800)
     await page.locator('input[accept=".goref"]').setInputFiles({
@@ -331,6 +370,10 @@ try {
     console.log('3D', width, JSON.stringify(measured))
     if (!prior) assert.ok(measured.rgbaMiB <= budget)
     await page.close()
+  }
+  if (!prior) {
+    await zoomClarity(false, 1)
+    await zoomClarity(true, 1.25)
   }
   assert.deepEqual(errors, [])
 } finally {

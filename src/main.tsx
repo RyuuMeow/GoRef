@@ -3590,7 +3590,10 @@ function App() {
   })
   const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
   const plane = { x: 0, y: 0, z: view.z }
-  const pan = 'translate3d(' + view.x + 'px,' + view.y + 'px,0)'
+  // A fractional translation blends adjacent pixels across the whole layer.
+  // Snap only the final paint offset, keeping zoom anchors and board coordinates precise.
+  const pixel = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio
+  const pan = 'translate3d(' + pixel(view.x) + 'px,' + pixel(view.y) + 'px,0)'
   const layoutZoom = scaleFrom ?? view.z
   const planeClip = { ...screenRect, x: screenRect.x - view.x, y: screenRect.y - view.y }
   const indexLevel = useMemo(() => (temp ? undefined : viewportIndex(layers)), [layers, temp])
