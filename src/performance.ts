@@ -25,11 +25,12 @@ export function imageEdge(item: Item, pixels: number) {
   )
     return 0
   const edge = Math.max(item.naturalW, item.naturalH)
-  if (edge < 2048) return 0
-  for (const size of [256, 512, 1024, 1536]) {
-    if (pixels <= size && size * 2 <= edge) return size
-  }
-  return 0
+  if (!Number.isFinite(edge) || edge < 2048 || pixels > 1536 || edge < pixels * 2) return 0
+  // Halve the source dimensions so that the preview uses the same levels as
+  // the original image. Fixed widths can filter fine detail twice.
+  let size = Math.floor(edge / 2)
+  while (size > 256 && size >= pixels * 2) size = Math.floor(size / 2)
+  return Math.min(size, 1536)
 }
 
 // Cap retained item references on very large boards. Snapshots share immutable

@@ -17,6 +17,20 @@ test('preview resolution accounts for display scale and reversible crops', () =>
   assert.equal(modelEdge(120, 1600, false), 1600)
 })
 
+test('preview levels follow the original dimensions without undersampling', () => {
+  const photo = { asset: { name: 'detail.png' }, naturalW: 3504, naturalH: 1971 }
+  assert.equal(imageEdge(photo, 480), 876)
+  assert.equal(imageEdge(photo, 438), 438)
+  assert.equal(imageEdge(photo, 208), 219)
+  assert.equal(imageEdge(photo, 1025), 1536)
+  assert.equal(imageEdge(photo, 1537), 0)
+  assert.equal(imageEdge({ ...photo, naturalW: 1280 }, 480), 0)
+  const portrait = { ...photo, naturalW: 1500, naturalH: 3001 }
+  assert.equal(imageEdge(portrait, 750), 750)
+  assert.equal(imageEdge(portrait, 751), 1500)
+  assert.equal(imageEdge(portrait, 1501), 0)
+})
+
 test('retain normal undo depth while bounding large snapshot lists', () => {
   const frame = { items: Array(200) }
   const large = { items: Array(10000) }
