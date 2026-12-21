@@ -317,6 +317,7 @@ export function SettingsPanel({
       blank: appDefault.blank,
       quick: appDefault.quick,
       panWhenLocked: appDefault.panWhenLocked,
+      boxOpen: appDefault.boxOpen,
       locateOnClick: appDefault.locateOnClick,
       videoClick: appDefault.videoClick,
     },
@@ -662,6 +663,16 @@ export function SettingsPanel({
               lo={0}
               hi={100}
               change={(stabilization) => update({ stabilization })}
+            />
+            <Segment
+              name={tr('Double-click a Box')}
+              value={v.boxOpen}
+              options={[
+                ['page', tr('Switch page')],
+                ['tab', tr('Separate tab')],
+                ['expand', tr('Expand below')],
+              ]}
+              change={(boxOpen) => update({ boxOpen })}
             />
             <Segment
               name={tr('Show QuickBar after selecting')}

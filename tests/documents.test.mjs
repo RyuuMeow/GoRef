@@ -7,6 +7,9 @@ import {
   canAttach,
   moveBranch,
   layoutTopics,
+  updateMindMap,
+  initialMapSize,
+  restoreMapBounds,
   maxDepth,
   removeBranch,
   toggleFormat,
@@ -86,4 +89,41 @@ test('direct topic reparenting moves descendants intact and preserves the source
     topics.filter((n) => n.parent === 0).map((n) => n.label),
     ['2', '6'],
   )
+})
+
+test('Box double-click defaults to the current page, including unknown settings', () => {
+  for (const mode of ['page', 'tab', 'expand']) assert.equal(appPrefs({ boxOpen: mode }).boxOpen, mode)
+  for (const mode of [null, false, 'unknown', undefined])
+    assert.equal(appPrefs({ boxOpen: mode }).boxOpen, 'page')
+})
+
+test('map grows around its stationary root and preserves manual scale through folds and reload', () => {
+  const topics = [-1, 0, 0, 1, 3, 3, 3].map((parent, i) => ({ parent, label: String(i) }))
+  const a = {
+    kind: 'mindmap',
+    x: 55,
+    y: 75,
+    w: initialMapSize.w * 3,
+    h: initialMapSize.h * 3,
+    topics: topics.slice(0, 2),
+  }
+  const next = updateMindMap(a, topics)
+  assert.ok(next.w > a.w && next.h > a.h)
+  const root = (a) => {
+    const layout = layoutTopics(a.topics)
+    return a.y + (layout.points[0].y * a.w) / layout.width
+  }
+  assert.ok(Math.abs(root(a) - root(next)) < 1e-7)
+  const folded = updateMindMap(
+    next,
+    topics.map((t, i) => (i === 0 ? { ...t, folded: true } : t)),
+  )
+  assert.ok(Math.abs(folded.h - a.h) < 1e-7)
+  assert.ok(Math.abs(root(a) - root(folded)) < 1e-7)
+  assert.equal(restoreMapBounds(folded), folded)
+  assert.equal(restoreMapBounds(next), next)
+  const legacy = restoreMapBounds({ ...a, w: 400, h: 200 })
+  assert.equal(legacy.x, a.x + 12)
+  assert.equal(legacy.y + legacy.h / 2, a.y + 100)
+  assert.equal(restoreMapBounds(legacy), legacy)
 })

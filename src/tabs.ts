@@ -16,7 +16,11 @@ export const detached = !!win?.label.startsWith('sheet-')
 const label = win?.label ?? 'main'
 const main = 'main'
 type Back = { parent?: string; view: View; fit: boolean; w: number; h: number }
+// Box tabs keep only navigation state. Saving and undo use the owning Sheet.
+type BoxPosition = Pick<Sheet, 'scope' | 'view' | 'w' | 'h' | 'fit' | 'back' | 'ids'>
+export type BoxViews = { active: string; positions: Map<string, BoxPosition | undefined> }
 export type Sheet = {
+  boxViews?: BoxViews
   project: string
   board: Board
   saved: Board

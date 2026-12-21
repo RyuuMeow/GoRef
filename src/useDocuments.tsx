@@ -27,6 +27,7 @@ import {
   type Topic,
   maxNote,
   validTopics,
+  updateMindMap,
   moveBranch,
   canAttach,
   removeBranch,
@@ -147,7 +148,7 @@ export function useDocuments({
       notify(tr('Mind map limit reached'))
       return false
     }
-    replace({ ...item, topics })
+    replace(updateMindMap(item, topics))
     return true
   }
   function save(i: number, value: string) {

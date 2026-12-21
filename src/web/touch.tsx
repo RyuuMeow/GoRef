@@ -225,8 +225,17 @@ export function useTouch(input: Input) {
       released: false,
     }
     state.current = g
-    // Do not add an object on the first contact of a pinch or pan.
-    if (input.place && !options.pencil) {
+    // A long press is the touch equivalent of a right click, including
+    // while a placement is pending. Pan and pinch clear the same timer.
+    const placing = !!input.place && !options.pencil
+    if (!input.viewer && (placing || (input.tool === 'select' && !twice)))
+      timeout.current = window.setTimeout(() => {
+        if (state.current !== g || points.size !== 1 || g.mode !== 'pending') return
+        g.mode = 'consumed'
+        last.current = undefined
+        input.hold(id, p)
+      }, options.hold)
+    if (placing) {
       e.preventDefault()
       return
     }
@@ -244,13 +253,6 @@ export function useTouch(input: Input) {
       input.begin('pan', p)
       return
     }
-    if (!input.viewer && !twice)
-      timeout.current = window.setTimeout(() => {
-        if (state.current !== g || points.size !== 1 || g.mode !== 'pending') return
-        g.mode = 'consumed'
-        last.current = undefined
-        input.hold(id, p)
-      }, options.hold)
   }
   function move(e: PE) {
     if (!points.has(e.pointerId)) {

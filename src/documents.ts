@@ -67,7 +67,10 @@ export function moveBranch(nodes: Topic[], index: number, parent: number) {
   nodes.forEach((n, i) => {
     if (branch.has(n.parent)) branch.add(i)
   })
-  const order = nodes.map((_, i) => i).filter((i) => !branch.has(i)).concat([...branch])
+  const order = nodes
+    .map((_, i) => i)
+    .filter((i) => !branch.has(i))
+    .concat([...branch])
   const ids: number[] = []
   order.forEach((n, i) => (ids[n] = i))
   const topics = order.map((i) => ({
@@ -76,6 +79,19 @@ export function moveBranch(nodes: Topic[], index: number, parent: number) {
     parent: !i ? -1 : ids[i === index ? parent : nodes[i].parent],
   }))
   return { topics, current: ids[index] }
+}
+// A map's frame is the union of the visible topic rectangles. The connectors
+// and transient controls do not add margins to the object.
+export const topicWidth = 154
+export const topicHeight = 48
+const columnStep = 200
+const rowStep = 68
+const initialScale = 1.4
+// Offset the initial frame so the root lands under the pointer.
+export const initialRootOffset = (columnStep * initialScale) / 2
+export const initialMapSize = {
+  w: (columnStep + topicWidth) * initialScale,
+  h: topicHeight * initialScale,
 }
 export function layoutTopics(nodes: Topic[]) {
   const children = nodes.map(() => [] as number[])
@@ -86,10 +102,10 @@ export function layoutTopics(nodes: Topic[]) {
   let rows = 0,
     columns = 1
   function visit(i: number, depth: number): number {
-    const point = { i, x: depth * 200 + 12, y: 0, branch: !!children[i].length }
+    const point = { i, x: depth * columnStep, y: 0, branch: !!children[i].length }
     points.push(point)
     columns = Math.max(columns, depth + 1)
-    if (nodes[i].folded || !point.branch) point.y = rows++ * 68 + 34
+    if (nodes[i].folded || !point.branch) point.y = rows++ * rowStep + topicHeight / 2
     else {
       const ys = children[i].map((k) => visit(k, depth + 1))
       point.y = (ys[0] + ys[ys.length - 1]) / 2
@@ -97,7 +113,43 @@ export function layoutTopics(nodes: Topic[]) {
     return point.y
   }
   visit(0, 0)
-  return { points, width: columns * 200, height: rows * 68 }
+  return {
+    points,
+    width: (columns - 1) * columnStep + topicWidth,
+    height: (rows - 1) * rowStep + topicHeight,
+  }
+}
+
+// Keep the root fixed in board coordinates. Deriving the scale from the
+// existing frame also respects manual resizing, including group transforms.
+export function updateMindMap(a: Item, topics: Topic[]): Item {
+  const before = layoutTopics(a.topics!)
+  const after = layoutTopics(topics)
+  const scale = a.w / before.width
+  return {
+    ...a,
+    topics,
+    y: a.y + (before.points[0].y - after.points[0].y) * scale,
+    w: after.width * scale,
+    h: after.height * scale,
+  }
+}
+
+// Earlier previews used an arbitrary viewport and xMinYMid meet with a
+// 12-unit left margin. Trim that unused space once on load without moving
+// or rescaling any topic. Current files already match their content.
+export function restoreMapBounds(a: Item) {
+  if (a.kind !== 'mindmap' || !validTopics(a.topics)) return a
+  const { width, height } = layoutTopics(a.topics!)
+  if (Math.abs(a.h - (a.w / width) * height) < 1e-6) return a
+  const scale = Math.min(a.w / (width + columnStep - topicWidth), a.h / (height + rowStep - topicHeight))
+  return {
+    ...a,
+    x: a.x + 12 * scale,
+    y: a.y + (a.h - height * scale) / 2,
+    w: width * scale,
+    h: height * scale,
+  }
 }
 export function toggleFormat(text: string, start: number, end: number, mark: string, block = false) {
   const from = block && start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : start

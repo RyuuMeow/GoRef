@@ -123,15 +123,42 @@ const run = async (web) => {
       await el('.mdPage').getByText('旋轉前的草稿', { exact: false }).waitFor()
     }
     await use('新增心智圖')
-    await p.mouse.move(590, 395)
+    await p.mouse.move(410, 395)
     const preview = await el('.placePreview').boundingBox()
-    await p.mouse.click(590, 395)
+    await p.mouse.click(410, 395)
     const placed = await el('.node.mindmap').boundingBox()
     for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(placed[k] - preview[k]) < 1)
+    const root = el('.node.mindmap [data-topic="0"] > rect')
+    const initialRoot = await root.evaluate((el) => el.getBoundingClientRect().toJSON())
+    assert.ok(Math.abs(initialRoot.x + initialRoot.width / 2 - 410) < 1)
+    assert.ok(Math.abs(initialRoot.y + initialRoot.height / 2 - 395) < 1)
+    const checkMap = async (stable = true) => {
+      const frame = await el('.node.mindmap').boundingBox()
+      const r = await root.evaluate((el) => el.getBoundingClientRect().toJSON())
+      assert.ok(
+        Math.abs(r.width - initialRoot.width) < 1 && Math.abs(r.height - initialRoot.height) < 1,
+        JSON.stringify({ r, initialRoot, frame }),
+      )
+      if (stable) assert.ok(Math.abs(r.y - initialRoot.y) < 1 && Math.abs(r.x - initialRoot.x) < 1)
+      const rects = await el('.node.mindmap [data-topic] > rect').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().toJSON()),
+      )
+      for (const [edge, expected, fn] of [
+        ['left', frame.x, Math.min],
+        ['top', frame.y, Math.min],
+        ['right', frame.x + frame.width, Math.max],
+        ['bottom', frame.y + frame.height, Math.max],
+      ])
+        assert.ok(Math.abs(fn(...rects.map((r) => r[edge])) - expected) < 1, edge)
+      return frame
+    }
+    await checkMap()
     await use('新增子節點')
+    assert.ok((await checkMap()).height > placed.height)
     await el('.topicEditor input').fill('海岸研究')
     await key('Enter')
     await key('Tab')
+    assert.ok((await checkMap(false)).width > placed.width)
     await el('.topicEditor input').fill('細節')
     await key('Enter')
     await shot(p, 'map-' + web)
@@ -182,6 +209,34 @@ const run = async (web) => {
       await touch('End')
       await cdp.detach()
     }
+    const beforeDrag = await checkMap(false)
+    assert.deepEqual(await el('.board').evaluate((e) => [e.scrollLeft, e.scrollTop]), [0, 0])
+    const from = await root.evaluate((el) => el.getBoundingClientRect().toJSON())
+    const x = from.x + from.width / 2,
+      y = from.y + from.height / 2
+    if (web) {
+      const cdp = await p.context().newCDPSession(p)
+      for (const [type, touchPoints] of [
+        ['touchStart', [{ x, y }]],
+        ['touchMove', [{ x: x - 20, y: y - 10 }]],
+        ['touchMove', [{ x: x - 60, y: y - 40 }]],
+        ['touchEnd', []],
+      ])
+        await cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+      await cdp.detach()
+    } else {
+      await p.mouse.move(x, y)
+      await p.mouse.down()
+      await p.mouse.move(x - 60, y - 40, { steps: 4 })
+      await p.mouse.up()
+    }
+    const moved = await checkMap(false)
+    assert.ok(
+      Math.abs(moved.x - beforeDrag.x + 60) < 1 && Math.abs(moved.y - beforeDrag.y + 40) < 1,
+      JSON.stringify({ moved, beforeDrag }),
+    )
+    await key('Control+z')
+    assert.ok(Math.abs((await checkMap(false)).x - beforeDrag.x) < 1)
     await drag(topic(2), topic(3))
     assert.equal(await el('.node.mindmap [data-topic]').count(), 4)
     await drag(topic(2), child)

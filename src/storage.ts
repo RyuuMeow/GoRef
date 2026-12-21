@@ -1,5 +1,5 @@
 import { validEffects } from './rich.ts'
-import { validDocument, maxNote, isDocument } from './documents.ts'
+import { validDocument, maxNote, isDocument, restoreMapBounds } from './documents.ts'
 import { tr } from './i18n.ts'
 import { validCrop } from './crop.ts'
 import { validPose, validLight, type PreviewPrefs } from './orbit.ts'
@@ -321,6 +321,7 @@ function parse(info: Loaded) {
     )
       throw Error(tr('Invalid annotation data'))
   }
+  board.items = board.items.map(restoreMapBounds)
   checkParents(board.items)
   return { board, doc: info.doc, path: info.path, mode: info.mode }
 }

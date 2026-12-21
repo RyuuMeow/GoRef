@@ -1,3 +1,4 @@
+import { restoreMapBounds } from '../documents'
 import { browserFile, remember } from '../storage'
 import { uid, type Board } from '../model'
 
@@ -95,6 +96,7 @@ export async function restoreDraft(id?: string) {
     const blob = file instanceof Blob ? file : new Blob([file.bytes], { type: file.type })
     remember(row.board.items.find((a) => a.asset?.id === key)!.asset!.name, blob, key)
   })
+  row.board.items = row.board.items.map(restoreMapBounds)
   return row
 }
 

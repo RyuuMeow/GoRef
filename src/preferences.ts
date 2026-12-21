@@ -9,7 +9,9 @@ export const accents = localized(() => ({
   orange: ['#ffb380', '#aa4800', tr('Warm orange')],
   mono: ['#ffffff', '#000000', tr('Black and white')],
 }))
+export type BoxOpenMode = 'page' | 'tab' | 'expand'
 export type AppPrefs = {
+  boxOpen: BoxOpenMode
   toolbar: Pin[]
   tabs: boolean
   hideSingleTab: boolean
@@ -57,6 +59,7 @@ export const appDefault: AppPrefs = {
   snapGrid: false,
   editLocked: false,
   panWhenLocked: false,
+  boxOpen: 'page',
   locateOnClick: true,
   importAxis: 'auto',
   importSize: 420,
@@ -123,6 +126,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     snapGrid: v.snapGrid === true,
     editLocked: v.editLocked === true,
     panWhenLocked: v.panWhenLocked === true,
+    boxOpen: v.boxOpen === 'tab' || v.boxOpen === 'expand' ? v.boxOpen : 'page',
     locateOnClick: v.locateOnClick !== false,
     importAxis:
       v.importAxis === 'width' || v.importAxis === 'height' || v.importAxis === 'long'

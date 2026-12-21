@@ -61,7 +61,7 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 ## Working on a board
 
-- **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to enter its own canvas. <kbd>Alt</kbd> + <kbd>←</kbd> returns to your previous view.
+- **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to enter its own canvas. <kbd>Alt</kbd> + <kbd>←</kbd> returns to your previous view. Under **Settings → Interaction**, choose whether double-clicking a Box switches pages, opens a separate tab or expands a preview below it. Right-click or long-press for all three. Box tabs share the same project and undo history. Click a preview tile to locate the item inside.
 - **Compare projects.** Drag a tab out to a second display. Drag its title bar back to dock it. Copy a selection between these windows and paste at the pointer with its layout, editable text, and 3D views intact.
 - **Mark up a shot.** Draw with the pen, add arrows and text, or align edges, centers, and equal gaps with snapping guides. Annotations scale with the artwork.
 - **Review motion and sound.** Play clips on the canvas. Drag a playing waveform to seek or <kbd>Alt</kbd>-drag either end to trim. Paste a supported video link to embed its player.
@@ -74,12 +74,12 @@ Choose one or more activities on first launch and preview the toolbar. To change
 
 Enable **Pan with Select when editing is locked** in interaction preferences to pan from an object or empty space while editing is locked. Clicking still selects, and unlocking restores normal dragging. This option defaults to off.
 
-Choose a palette, Markdown note or mind map, then click or tap to place it. Press Esc to cancel. The canvas context menu places it at the click or long-press location.
+Choose a palette, Markdown note, mind map or Box, then click or tap to place it. Right-click, long-press the canvas or press Esc before placement to cancel and return to Select. The canvas context menu places it at the click or long-press location.
 
 - **Text** — Shadows are off by default. Use QuickBar to toggle bold, italic, underline or shadow on a text object or a highlighted range. Ctrl + B, Ctrl + I and Ctrl + U work while editing.
 - **Markdown** — Create a note or drop a UTF-8 `.md` or `.markdown` file. Double-click to edit, select text and use QuickBar to format it. Click outside or press Ctrl + Enter to apply. Esc cancels. Save a separate `.md` copy from QuickBar.
 - **PDF** — Drop a PDF, then select it to turn pages, enter a page number or capture the current page as an image. Copies share the source and keep independent page numbers. Tap a PDF on a phone to browse without changing the project. Password-protected PDFs require an unlocked copy.
-- **Mind map** — Select a topic directly, use its + button to add a child or double-click to rename. Drag a topic onto another to move its whole branch. Drag the background to move the map. Tab adds a child, Enter adds a sibling and F2 renames the selected topic.
+- **Mind map** — Select a topic directly, use its + button to add a child or double-click to rename. Drag a topic onto another to move its whole branch. The frame follows the outermost visible nodes as branches change, keeping node and text sizes fixed. Place and move the whole map by its root. Adding or folding branches keeps that root in place. Tab adds a child, Enter adds a sibling and F2 renames the selected topic.
 
 To share with GoRef v1.10.2, use **File → Export copy for older versions**. The copy shows the current PDF page, rendered notes and visible mind map branches as static images. Keep the editable project for future changes.
 

@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, memo } from 'react'
 import { ChevronLeft, ChevronRight, FolderSync } from 'lucide-react'
 import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
-import { layoutTopics, type Topic } from './documents'
+import { layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
 import { tr } from './i18n'
 import './documents.css'
 
@@ -80,9 +80,9 @@ export const MindMap = memo(function MindMap({
           }}
         >
           <rect
-            width="154"
-            height="48"
-            y="-24"
+            width={topicWidth}
+            height={topicHeight}
+            y={-topicHeight / 2}
             rx="9"
             fill={i ? 'var(--surface)' : 'var(--mint)'}
             stroke={current === i ? 'var(--mint)' : 'var(--edge)'}

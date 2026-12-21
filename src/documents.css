@@ -88,6 +88,11 @@
   background: var(--bg);
   touch-action: auto;
 }
+/* Fold and add buttons sit just outside the node, including the last column. */
+.node.mindmap .mapTree,
+.placePreview .mapTree {
+  overflow: visible;
+}
 .tool-select .node.mindmap:not(.locked) [data-topic] {
   cursor: grab;
 }

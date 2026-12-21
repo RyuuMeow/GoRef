@@ -469,7 +469,8 @@ header .icon svg {
 .board {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  /* Only the camera should pan. Focus on a new topic must not scroll this layer. */
+  overflow: clip;
   touch-action: none;
   background-color: var(--bg);
 }

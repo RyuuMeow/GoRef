@@ -2,7 +2,7 @@ import { MindMap, usePdfReader } from './DocumentTile'
 import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
 import { toolGroups, type Pin } from './toolbar'
 import { useDocuments } from './useDocuments'
-import { isDocument } from './documents'
+import { initialMapSize, initialRootOffset, isDocument } from './documents'
 import { Bold, Italic, Underline, Blend, Ellipsis } from 'lucide-react'
 import { appendHistory, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
@@ -108,7 +108,8 @@ import {
   kindOf,
 } from './model.ts'
 import { TabTransfer } from './TabTransfer.tsx'
-import { Tabs, detached, type Sheet } from './tabs.ts'
+import { BoxTabs, BoxExpansion } from './BoxViews'
+import { Tabs, detached, type Sheet, type BoxViews } from './tabs.ts'
 import { TabBar } from './TabBar.tsx'
 import { beginStroke } from './ink.ts'
 import { extract } from './colors.ts'
@@ -120,6 +121,7 @@ import { UpdatePrompt, useAutoUpdate } from './Updates.tsx'
 import { Preferences, SaveChanges, Titlebar, useDesktop, useMenu, type Command } from './Desktop.tsx'
 import { SettingsPanel } from './SettingsPanel.tsx'
 import {
+  type BoxOpenMode,
   type Settings,
   type Update,
   appPrefs,
@@ -166,7 +168,7 @@ const tools: [Exclude<Tool, PlaceTool>, typeof Hand, string][] = localized(() =>
 const placeSize = {
   palette: { w: 300, h: 48 },
   markdown: { w: 420, h: 320 },
-  mindmap: { w: 560, h: 310 },
+  mindmap: initialMapSize,
 }
 const basicColors = localized(() =>
   colors.map(
@@ -347,6 +349,13 @@ function App() {
     [temp, preview] = useState<Item[] | null>(null)
   const idSet = useMemo(() => new Set(ids), [ids])
   const [scope, setScope] = useState<string | undefined>()
+  const [boxViews, setBoxViews] = useState<BoxViews>()
+  const [expanded, expandBox] = useState<string>()
+  const boxes = useMemo(() => {
+    const map = new Map<string, Item>()
+    if (boxViews) for (const a of board.items) if (a.kind === 'box') map.set(a.id, a)
+    return map
+  }, [board.items, !!boxViews])
   const returnViews = useRef(
     new Map<string, { parent?: string; view: View; fit: boolean; w: number; h: number }>(),
   )
@@ -403,6 +412,7 @@ function App() {
   const items = temp || level,
     selected = useMemo(() => items.filter((a) => idSet.has(a.id)), [items, idSet]),
     one = selected[0]
+  const expandedBox = expanded && one?.id === expanded && one.kind === 'box' ? one : undefined
   const lockedItems = useMemo(() => new Map(level.filter((a) => a.locked).map((a) => [a.id, a])), [level])
   const hasLocked = selected.some((a) => a.locked)
   const allLocked = !!one && selected.every((a) => a.locked)
@@ -557,6 +567,21 @@ function App() {
     notify,
     undo: history,
   })
+  // A new branch may extend past a screen edge. Bring the text field into
+  // reach without fitting the whole map or changing the canvas zoom.
+  useLayoutEffect(() => {
+    if (docs.topicEditor?.editing === undefined) return
+    const board = area.current
+    const input = board?.querySelector('.topicEditor input')
+    if (!board || !input) return
+    const r = input.getBoundingClientRect()
+    const viewport = board.getBoundingClientRect()
+    const dx = Math.max(viewport.left + 70 - r.left, Math.min(0, viewport.right - 42 - r.right))
+    const dy = Math.max(viewport.top + 60 - r.top, Math.min(0, viewport.bottom - 62 - r.bottom))
+    if (!dx && !dy) return
+    isFit.current = false
+    V((v) => ({ ...v, x: v.x + dx, y: v.y + dy }))
+  }, [one?.id, docs.topicEditor?.editing])
   const dirty = wasDirty || !!docs.changed
   const canCrop = (a: Item) =>
     !isDocument(a) &&
@@ -800,6 +825,8 @@ function App() {
     setCanvas(c)
     markCanvas(c)
     setRename(undefined)
+    setBoxViews(undefined)
+    expandBox(undefined)
     returnViews.current.clear()
     setScope(undefined)
     importer.cancel()
@@ -1537,7 +1564,79 @@ function App() {
       setSampling(false)
     }
   }
+  // The empty key is the original canvas. Only inactive tabs need a snapshot.
+  function showBoxTab(key: string, close?: string, next = board.items, select?: string[], parent?: string) {
+    const positions = new Map(boxViews?.positions)
+    const from = boxViews?.active ?? ''
+    if (key === from && close === undefined) return
+    if (close !== undefined) positions.delete(close)
+    for (const id of positions.keys()) if (id && id !== key && !boxes.has(id)) positions.delete(id)
+    if (key !== from) {
+      importer.cancel()
+      cancelClick()
+      dismiss()
+      expandBox(undefined)
+      if (from !== close && (!from || boxes.has(from)))
+        positions.set(from, {
+          scope: folder?.id,
+          view,
+          fit: isFit.current,
+          w: aw,
+          h: ah,
+          back: returnViews.current,
+          ids,
+        })
+      const saved = positions.get(key)
+      const restore = saved && (!saved.scope || boxes.has(saved.scope)) && (!select || saved.scope === parent)
+      const target = restore ? saved.scope : key || parent
+      const list = next.filter((i) => i.parent === target)
+      setScope(target)
+      T('select')
+      S(select ?? (restore ? list.filter((a) => saved.ids.includes(a.id)).map((a) => a.id) : []))
+      returnViews.current = restore ? saved.back : new Map()
+      isFit.current = restore ? saved.fit : true
+      V(
+        restore && (!saved.fit || (aw === saved.w && ah === saved.h))
+          ? { ...saved.view, x: saved.view.x + (aw - saved.w) / 2, y: saved.view.y + (ah - saved.h) / 2 }
+          : fitCanvas(list, aw, ah, 1.28),
+      )
+      positions.set(key, undefined)
+    }
+    setBoxViews(positions.size > 1 ? { active: key, positions } : undefined)
+  }
+  function closeBoxTab(key: string) {
+    if (!boxViews || !key || !tabs.prepare()) return
+    const keys = [...boxViews.positions.keys()]
+    const next = boxViews.active === key ? keys[keys.indexOf(key) - 1] : boxViews.active
+    showBoxTab(next ?? '', key)
+  }
+  useLayoutEffect(() => {
+    if (!boxViews) return
+    // Deleting or undoing a Box can also remove all of its nested tabs.
+    const removed = [...boxViews.positions.keys()].find((key) => key && !boxes.has(key))
+    if (removed) showBoxTab(boxes.has(boxViews.active) ? boxViews.active : '', removed)
+  }, [boxes, boxViews])
+  function openBox(a: Item, mode: BoxOpenMode = options.boxOpen) {
+    if (viewer || mode === 'page') return enterBox(a.id)
+    if (mode === 'tab') return showBoxTab(a.id)
+    pick([a.id])
+    if (expanded === a.id) return expandBox(undefined)
+    expandBox(a.id)
+    const r = display(a, view)
+    // Make space below the Box without moving any objects on the board.
+    const dx = clamp(r.x + r.w / 2, 170, aw - 170) - (r.x + r.w / 2)
+    const dy = clamp(r.y + r.h, 92, ah - (contents.has(a.id) ? 208 : 134)) - (r.y + r.h)
+    if (dx || dy) {
+      isFit.current = false
+      V({ ...view, x: view.x + dx, y: view.y + dy })
+    }
+  }
   function enterBox(parent?: string, next = board.items, select: string[] = []) {
+    expandBox(undefined)
+    if (folder && boxViews?.active === folder.id && parent === folder.parent) {
+      const dest = parent && boxViews.positions.has(parent) ? parent : ''
+      return showBoxTab(dest, undefined, next, select, parent)
+    }
     importer.cancel()
     cancelClick()
     const leaving = folder && parent === folder.parent
@@ -1566,6 +1665,7 @@ function App() {
   }
   const panWhenLocked = !viewer && editLocked && options.panWhenLocked && tool === 'select'
   const placing = tool === 'palette' || tool === 'markdown' || tool === 'mindmap' ? tool : undefined
+  const awaitingPlacement = !!placing || tool === 'box' || (tool === 'text' && !draft) || toolsStyle
   const boxPreview = useRef<HTMLDivElement>(null)
   const packBox = useRef(false)
   function requestBox(pack = false) {
@@ -1922,6 +2022,19 @@ function App() {
     )
       return false
     if (!docs.topic(a, el, p, twice)) return false
+    // The root is the handle for the entire map. Children drag individual branches.
+    if (p && el.closest('[data-topic="0"]') && !el.closest('[data-add],[data-fold]')) {
+      const ids = [a.id]
+      gesture.current = {
+        type: 'move',
+        start: p,
+        v: view,
+        ids,
+        items: level,
+        add: [],
+        snap: snapGroup(level, ids),
+      }
+    }
     cancelClick()
     dismiss()
     S([a.id])
@@ -1960,9 +2073,13 @@ function App() {
         return
       }
     }
-    if (e.button === 2) cancelClick()
     if (e.button === 2) {
       e.preventDefault()
+      cancelClick()
+      if (awaitingPlacement) {
+        chooseTool('select')
+        return
+      }
       if (draft) finishText()
       dismiss()
       const start = local(e)
@@ -2415,6 +2532,15 @@ function App() {
       return
     }
     if (e.isComposing || busy || tabs.dragging) return
+    if (!modal && gesture.current && k === 'escape') {
+      end(true)
+      return
+    }
+    if (!modal && ctrl && !e.altKey && !e.shiftKey && k === 'w' && boxViews?.active) {
+      e.preventDefault()
+      closeBoxTab(boxViews.active)
+      return
+    }
     if (!modal && docs.active) {
       if (ctrl && k === 's') {
         e.preventDefault()
@@ -2464,10 +2590,6 @@ function App() {
       return
     }
     if (k === 'escape') {
-      if (gesture.current) {
-        end(true)
-        return
-      }
       if (draft) {
         edit(null)
         T('select')
@@ -2483,8 +2605,12 @@ function App() {
         dismiss()
         return
       }
-      if (tool === 'box' || placing) {
-        T('select')
+      if (expandedBox) {
+        expandBox(undefined)
+        return
+      }
+      if (awaitingPlacement) {
+        chooseTool('select')
         return
       }
       if (hidden) {
@@ -2849,7 +2975,7 @@ function App() {
     }
     const { w, h } = placeSize[kind]
     const at = world(p, view)
-    const size = rect(at.x - w / 2, at.y - h / 2, w, h)
+    const size = rect(at.x - w / 2 + (kind === 'mindmap' ? initialRootOffset : 0), at.y - h / 2, w, h)
     const a =
       kind === 'palette'
         ? item(kind, tr('Custom palette'), size, paletteColors(defaults.palette))
@@ -3179,7 +3305,17 @@ function App() {
     if (single && !['box', 'link'].includes(one.kind) && !embedded(source(one)))
       rows.push([tr('Export asset…'), () => void exportAsset(one), '', !!one.asset?.missing, 'share'])
     if (single && one.kind === 'box')
-      rows.push([tr('Enter Box'), () => enterBox(one.id), 'Enter', false, 'folder'])
+      rows.push(
+        [tr('Enter Box'), () => openBox(one, 'page'), 'Enter', false, 'folder'],
+        [tr('Open in separate tab'), () => openBox(one, 'tab'), '', false, 'mergeWindow'],
+        [
+          expandedBox ? tr('Collapse preview') : tr('Expand below'),
+          () => openBox(one, 'expand'),
+          '',
+          false,
+          expandedBox ? 'up' : 'down',
+        ],
+      )
     if (single && validURL(one.src || one.pinUrl || ''))
       rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
     if (editLocked) return [...rows, null, copyRow, lockRow]
@@ -3522,6 +3658,7 @@ function App() {
   }
   function doubleClick(a: Item) {
     cancelClick()
+    if (a.kind === 'box') return openBox(a)
     if (a.kind === 'model' && a.asset?.missing) return inspect(a.id)
     if (a.kind === 'image' || a.kind === 'video' || a.kind === 'audio' || a.kind === 'model') {
       const multi = multiClick.current
@@ -3645,6 +3782,8 @@ function App() {
         past.current = s.past
         future.current = s.future
         S(s.ids)
+        setBoxViews(s.boxViews)
+        expandBox(undefined)
         setScope(s.scope)
         returnViews.current = s.back
         library(s.drawer)
@@ -3686,6 +3825,7 @@ function App() {
       fit: isFit.current,
       scope,
       back: returnViews.current,
+      boxViews,
       drawer,
       w: aw,
       h: ah,
@@ -3736,7 +3876,14 @@ function App() {
       if (v.z !== view.z) holdLayout()
       V(v)
     },
-    place: placing && !space && !editLocked ? (p) => placeObject(placing, p) : undefined,
+    place:
+      !space && !editLocked
+        ? placing
+          ? (p) => placeObject(placing, p)
+          : tool === 'box'
+            ? placeBox
+            : undefined
+        : undefined,
     dragTopic: (id, el, start) =>
       topicGesture(
         items.find((a) => a.id === id),
@@ -3758,6 +3905,7 @@ function App() {
     },
     hold: (id, p) => {
       cancelClick()
+      if (awaitingPlacement) return chooseTool('select')
       const a = items.find((a) => a.id === id)
       if (a && !idSet.has(a.id)) S(grouped([a]))
       contextRequest.current = { p, onItem: !!a }
@@ -3775,7 +3923,7 @@ function App() {
           return
         }
         if (!a) focus()
-        else if (a.kind === 'box') enterBox(a.id)
+        else if (a.kind === 'box') openBox(a)
         else if (viewer) focus([a])
         else doubleClick(a)
         return
@@ -3886,6 +4034,16 @@ function App() {
   )
   const nameLayers =
     (showNames && !hidden) || renaming?.where === 'canvas' ? (onScreen === layers ? items : onScreen) : []
+  const moveOut = folder && one && !editLocked && (
+    <button
+      title={tr('Move up one level')}
+      disabled={selected.every((a) => a.locked)}
+      onClick={() => moveInto(folder.parent)}
+    >
+      {tr('Move out')}
+    </button>
+  )
+  const inBoxTab = !!folder && folder.id === boxViews?.active
   const drawn = selected.length > 0 && intersects(frame, screenRect) && tool === 'select' && !hidden
   return (
     <PlaybackContext.Provider value={playback}>
@@ -3913,6 +4071,12 @@ function App() {
           onContextMenu={(e) => e.preventDefault()}
           onPointerDownCapture={(e) => {
             const el = e.target as Element
+            if (
+              expanded &&
+              !el.closest('.boxExpansion') &&
+              el.closest<HTMLElement>('[data-item]')?.dataset.item !== expanded
+            )
+              expandBox(undefined)
             if (docs.active && !el.closest('.docEditor,.quickWrap,.topicEditor [data-topic]'))
               flushSync(() => docs.finish())
             else if (docs.topicEditor && el.closest('[data-topic]') && !el.closest('input'))
@@ -4071,6 +4235,7 @@ function App() {
                   style={{
                     left: pointer.current?.x,
                     top: pointer.current?.y,
+                    marginLeft: placing === 'mindmap' ? initialRootOffset * view.z : 0,
                     width: placeSize[placing].w,
                     height: placeSize[placing].h,
                     transform: 'translate(-50%, -50%) scale(' + view.z + ')',
@@ -4340,7 +4505,18 @@ function App() {
             </div>
             {!hidden && (
               <>
-                {folder && (
+                {boxViews && (
+                  <BoxTabs
+                    views={boxViews}
+                    moveOut={inBoxTab && moveOut}
+                    boxes={boxes}
+                    change={(key) => {
+                      if (tabs.prepare()) showBoxTab(key)
+                    }}
+                    close={closeBoxTab}
+                  />
+                )}
+                {folder && !inBoxTab && (
                   <div className="boxTrail panel">
                     <button title={tr('Go up one level  Alt+←')} onClick={() => enterBox(folder.parent)}>
                       <CornerLeftUp />
@@ -4350,16 +4526,24 @@ function App() {
                     </button>
                     <i />
                     <b title={folder.name}>{folder.name}</b>
-                    {one && !editLocked && (
-                      <button
-                        title={tr('Move up one level')}
-                        disabled={selected.every((a) => a.locked)}
-                        onClick={() => moveInto(folder.parent)}
-                      >
-                        {tr('Move out')}{' '}
-                      </button>
-                    )}
+                    {moveOut}
                   </div>
+                )}
+                {expandedBox && !active && (
+                  <BoxExpansion
+                    key={expandedBox.id}
+                    box={expandedBox}
+                    contents={contents.get(expandedBox.id) ?? []}
+                    anchor={display(expandedBox, view)}
+                    width={aw}
+                    height={ah}
+                    open={(mode) => openBox(expandedBox, mode)}
+                    locate={(child) => {
+                      enterBox(expandedBox.id, board.items, [child.id])
+                      focus([child], 1.8)
+                    }}
+                    close={() => expandBox(undefined)}
+                  />
                 )}
                 <nav
                   className="panel rail"
@@ -4502,7 +4686,11 @@ function App() {
                     set={setOrder}
                     layout={arrangeNow}
                     close={toggleLibrary}
-                    preview={inspect}
+                    preview={(id) => {
+                      const a = items.find((i) => i.id === id)
+                      if (a?.kind === 'box') openBox(a)
+                      else inspect(id)
+                    }}
                     renaming={renaming}
                     rename={setRename}
                     done={finishName}
@@ -4518,6 +4706,7 @@ function App() {
                   />
                 )}
                 {!editLocked &&
+                  !expandedBox &&
                   canvasEdit?.mode !== 'crop' &&
                   (draft ||
                     docs.active ||
