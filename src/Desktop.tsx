@@ -387,7 +387,7 @@ export function Titlebar({
             aria-haspopup="menu"
             aria-expanded={activeMenu === i}
             onPointerEnter={(e) => {
-              if (!win && activeMenu >= 0 && activeMenu !== i) {
+              if (!win && e.pointerType === 'mouse' && activeMenu >= 0 && activeMenu !== i) {
                 const r = menuTabBounds(e.currentTarget)
                 fileMenu(i, { x: r.left, y: r.bottom }, false)
               }

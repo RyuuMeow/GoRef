@@ -1,0 +1,482 @@
+/* The editor loads the same style.css, tabs.css, canvasTools.css and
+   settings.css as GoRef for Windows. Only web-specific controls go here. */
+body {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+main {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+main,
+button {
+  touch-action: manipulation;
+}
+.board,
+header,
+.commands,
+.library {
+  -webkit-touch-callout: none;
+}
+input,
+textarea,
+[contenteditable] {
+  -webkit-user-select: text;
+}
+.stage {
+  isolation: isolate;
+}
+.board {
+  isolation: isolate;
+  contain: paint;
+}
+.viewer .openBoard {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0.94;
+  box-shadow: 0 2px 6px #0003;
+}
+.viewer .openBoard:after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.viewer .openBoard svg {
+  width: 19px;
+  height: 19px;
+}
+.viewer .node {
+  cursor: grab;
+}
+.viewer .node:active {
+  cursor: grabbing;
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-height: calc(100dvh - 24px);
+  overscroll-behavior: contain;
+}
+.dialog > .title {
+  position: sticky;
+  top: -9px;
+  z-index: 4;
+  background: var(--panel);
+}
+.dialog:has(.settingsPage) {
+  width: min(744px, 96vw);
+  height: min(576px, 92dvh);
+  padding: 0;
+  overflow: hidden;
+}
+.dialog:has(.settingsPage) > .title {
+  height: 36px;
+  margin: 0;
+  padding: 0 6px 0 13px;
+  background: var(--title);
+  border-bottom: 1px solid var(--edge);
+  font-size: 13px;
+}
+.dialog .settingsPage {
+  height: calc(100% - 36px);
+}
+.dialog .settingsPage .pref input {
+  width: auto;
+}
+/* All choice triggers use the same field and chevron, including QuickBar. */
+main :is(.dialog, .stage) button.choice,
+main .quick .fontChoice .choice {
+  height: 28px;
+  padding: 3px 7px;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--fieldEdge);
+  border-radius: 4px;
+}
+.settingsPage .pref > button.choice {
+  min-width: 112px;
+}
+main button.choice:hover:not(:disabled) {
+  background: var(--hover);
+}
+main button.choice[aria-expanded='true'],
+main .quick .fontChoice .choice[aria-expanded='true'] {
+  border-color: var(--mint);
+}
+main button.choice svg {
+  width: 14px;
+  height: 14px;
+}
+main button.choice[aria-expanded='true'] svg {
+  color: var(--mint);
+  transform: rotate(180deg);
+}
+.dialog .settingsPage .prefRange input[type='range'] {
+  width: clamp(104px, 25vw, 184px);
+}
+.dialog .settingsPage a {
+  color: var(--mint);
+}
+.dialog:has(.webPanel):not(:has(.settingsPage)) {
+  width: min(402px, 94vw);
+}
+.dialog:has(.online) {
+  width: min(700px, 94vw);
+}
+.webPanel {
+  font-size: 13px;
+}
+.webPanel .editor,
+.webPanel .list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.webPanel .row,
+.webPanel .file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.webPanel .editor label {
+  display: grid;
+  gap: 5px;
+}
+.webPanel .row > * {
+  flex: 1;
+  min-width: 0;
+}
+.webPanel button:where(:not(.choice)),
+.webPanel .locator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 33px;
+  padding: 4px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  white-space: normal;
+}
+.webPanel .list > button,
+.webPanel .file button:first-child,
+.webPanel .locator {
+  justify-content: start;
+}
+.webPanel .file small {
+  white-space: normal;
+}
+.webPanel .file button:first-child {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.webPanel button:where(:not(.choice)) svg,
+.webPanel .locator svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.webPanel button span,
+.webPanel .locator span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.webPanel small {
+  display: block;
+  font-size: 11px;
+  color: var(--sub);
+}
+.webPanel .locator {
+  cursor: pointer;
+  position: relative;
+}
+.webPanel .locator input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.webPanel h4 {
+  margin: 14px 0 8px;
+}
+.webPanel p {
+  margin: 6px 0;
+  line-height: 1.55;
+}
+.webPanel button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--mint);
+  border-color: var(--mint);
+}
+.webPanel input,
+.webPanel .choice,
+.webPanel audio {
+  width: 100%;
+  max-width: 100%;
+}
+.webPanel input[type='checkbox'] {
+  width: auto;
+}
+.webPanel input[type='range'] {
+  accent-color: var(--mint);
+}
+.webPanel > .primary {
+  margin: 7px 0;
+  width: 100%;
+}
+.webPanel .online :is(video, img, iframe) {
+  width: 100%;
+  max-height: 55dvh;
+  object-fit: contain;
+  border: 0;
+}
+.webPanel .online iframe {
+  aspect-ratio: 16/9;
+}
+.rail {
+  max-height: calc(100% - 12px);
+  overflow: auto;
+  scrollbar-width: none;
+}
+.rail button {
+  flex: none;
+}
+.quickWrap {
+  max-width: calc(100% - 24px);
+}
+.quickWrap .quick {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.quickWrap .quick > * {
+  flex-shrink: 0;
+}
+@media (any-pointer: coarse) {
+  .inlineVideo .startPlay,
+  .externalPlayer .startPlay,
+  .inlineVideo.running .seek,
+  .externalPlayer .exitPlayer,
+  .externalPlayer .playerInput {
+    opacity: 1;
+    pointer-events: auto;
+    transition: none;
+  }
+  .inlineVideo .seek {
+    touch-action: none;
+  }
+  main :is(.dialog, .stage) button.choice,
+  main .quick .fontChoice .choice,
+  .fontMenu label {
+    height: 36px;
+    font-size: 14px;
+  }
+  .menu button.row,
+  .fontList button {
+    height: 40px;
+  }
+  .menu.commands,
+  .sub.menu,
+  .fontMenu {
+    font-size: 14px;
+    overscroll-behavior: contain;
+  }
+  .appMenu button.menuTrigger {
+    min-width: 45px;
+    font-size: 13px;
+    height: 28px;
+  }
+  .stage .rail button {
+    width: 40px;
+    height: clamp(28px, calc((100dvh - 120px) / 13), 40px);
+  }
+  .quick .icon {
+    width: 35px;
+    height: 35px;
+  }
+  .stage .rail svg,
+  .quick .icon svg {
+    width: 19px;
+    height: 19px;
+  }
+  /* Both panels share one height and inset. The zoom readout can still grow. */
+  .stage .bottom {
+    --control-size: 44px;
+    --inset: 3px;
+    height: var(--control-size);
+    gap: 6px;
+    right: 8px;
+    bottom: 8px;
+  }
+  .bottom .zoom,
+  .bottom > .icon.panel {
+    height: 100%;
+    padding: var(--inset);
+  }
+  .bottom > .icon.panel {
+    width: var(--control-size);
+  }
+  .bottom .zoom {
+    gap: 2px;
+  }
+  .bottom .zoom button {
+    height: 100%;
+    padding: 0;
+  }
+  .bottom .zoom .icon {
+    width: auto;
+    aspect-ratio: 1;
+  }
+  .bottom .zoom .percent {
+    min-width: 46px;
+    font-size: 13px;
+  }
+  .bottom .zoom i {
+    height: 20px;
+    margin-inline: 2px;
+  }
+  .bottom .icon svg {
+    width: 18px;
+    height: 18px;
+  }
+  .empty button,
+  .webPanel button,
+  .dialog .title > .icon {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .settingsPage nav button {
+    height: 40px;
+  }
+  .stage .corner:after,
+  .stage .shapeHandle:after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+  .settingsPage button.switch:before {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+  .settingsPage button.switch {
+    position: relative;
+  }
+}
+.node.canvasEditing {
+  z-index: 4;
+  pointer-events: none;
+}
+.node.canvasEditing.selected::after {
+  display: none;
+}
+.canvasEditing :is(.time, .seek, button) {
+  visibility: hidden;
+}
+.modelControl,
+.cropControl,
+.cropShade {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+.quick .modelLight {
+  touch-action: none;
+  cursor: move;
+}
+.modelControl {
+  cursor: grab;
+  outline: 2px solid var(--mint);
+  border-radius: 7px;
+}
+.modelControl:active {
+  cursor: grabbing;
+}
+.cropShade {
+  pointer-events: none;
+  overflow: hidden;
+}
+.cropShade > div {
+  position: absolute;
+  box-shadow: 0 0 0 100vmax #0009;
+}
+.cropControl {
+  cursor: move;
+  outline: 1.5px solid var(--mint);
+  box-shadow: inset 0 0 0 1px #0006;
+  --line: #ffffff70;
+  background:
+    linear-gradient(to right, transparent calc(100% - 1px), var(--line) 0) 0 0 / 33.333% 100%,
+    linear-gradient(to bottom, transparent calc(100% - 1px), var(--line) 0) 0 0 / 100% 33.333%;
+}
+.cropControl span {
+  position: absolute;
+  width: min(42px, 55%);
+  height: min(42px, 55%);
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.cropControl span::after {
+  content: '';
+  width: min(18px, 70%);
+  height: min(18px, 70%);
+  border: 0 solid white;
+  filter: drop-shadow(0 1px 2px #000a);
+}
+.cropControl span[data-edge^='n'] {
+  top: 0;
+}
+.cropControl span[data-edge^='s'] {
+  top: 100%;
+}
+.cropControl span[data-edge$='w'] {
+  left: 0;
+}
+.cropControl span[data-edge$='e'] {
+  left: 100%;
+}
+.cropControl span[data-edge^='n']::after {
+  border-top-width: 4px;
+  transform: translateY(calc(50% - 2px));
+}
+.cropControl span[data-edge^='s']::after {
+  border-bottom-width: 4px;
+  transform: translateY(calc(2px - 50%));
+}
+.cropControl span[data-edge$='w']::after {
+  border-left-width: 4px;
+  translate: calc(50% - 2px);
+}
+.cropControl span[data-edge$='e']::after {
+  border-right-width: 4px;
+  translate: calc(2px - 50%);
+}
+.cropControl span:is([data-edge='n'], [data-edge='s']) {
+  width: 65%;
+}
+.cropControl span:is([data-edge='e'], [data-edge='w']) {
+  height: 65%;
+}
+.cropControl span:is([data-edge='n'], [data-edge='s'])::after {
+  width: 30px;
+}
+.cropControl span:is([data-edge='e'], [data-edge='w'])::after {
+  height: 30px;
+}

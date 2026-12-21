@@ -1,11 +1,10 @@
 import { tr, localized } from './i18n.ts'
 import { menuColors } from './preferences.ts'
 import { invoke } from '@tauri-apps/api/core'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Check, Search } from 'lucide-react'
 import { desktop } from './storage.ts'
-import { useState, useEffect, useRef, useLayoutEffect, useMemo } from 'react'
+import { useId, useState, useEffect, useRef, useLayoutEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Search } from 'lucide-react'
 import { fontFamily } from './rich.ts'
 import './font.css'
 
@@ -16,12 +15,83 @@ type Props = {
   options: [string, string][]
   onChange: (value: string) => void
 }
+// A modal dialog makes everything outside it inert, including portals on body.
+// Mount in the active dialog and measure the actual rows before the first paint.
+function useDropdown(minWidth = 0) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const id = useId()
+  useLayoutEffect(() => {
+    const button = anchor.current
+    const menu = popup.current
+    if (!open || !button || !menu) return
+    const rect = button.getBoundingClientRect()
+    const below = innerHeight - rect.bottom
+    menu.style.minWidth = Math.min(innerWidth - 12, Math.max(minWidth, rect.width)) + 'px'
+    const down = below >= menu.offsetHeight + 9 || below >= rect.top
+    const left = rect.left + menu.offsetWidth + 6 <= innerWidth ? rect.left : rect.right - menu.offsetWidth
+    menu.style.left = Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, left)) + 'px'
+    menu.style.maxHeight =
+      Math.min(
+        parseFloat(getComputedStyle(menu).maxHeight) || Infinity,
+        Math.max(0, (down ? below : rect.top) - 9),
+      ) + 'px'
+    if (down) menu.style.top = rect.bottom + 3 + 'px'
+    else menu.style.bottom = innerHeight - rect.top + 3 + 'px'
+
+    const close = () => setOpen(false)
+    const outside = (e: Event) => {
+      if (!button.contains(e.target as Node) && !menu.contains(e.target as Node)) close()
+    }
+    const scroll = (e: Event) => {
+      if (e.target instanceof Element && e.target.contains(button)) close()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside, true)
+    document.addEventListener('scroll', scroll, true)
+    window.addEventListener('resize', close)
+    window.addEventListener('blur', close)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside, true)
+      document.removeEventListener('scroll', scroll, true)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('blur', close)
+    }
+  }, [open, minWidth])
+  const host = anchor.current?.closest('dialog') ?? document.body
+  return { open, setOpen, anchor, popup, host, id }
+}
+
 export function Choice({ label, value, options, onChange, menuWidth }: Props) {
   const [fallback, setFallback] = useState(!desktop)
-  const [open, setOpen] = useState(false)
-  async function show(button: HTMLButtonElement) {
-    if (open) return
+  const { open, setOpen, anchor, popup, host, id } = useDropdown(menuWidth)
+  const [active, highlight] = useState(0)
+  const selected = Math.max(
+    0,
+    options.findIndex(([k]) => k === value),
+  )
+  const current = options[selected]?.[1]
+  const search = useRef({ prefix: '', time: 0 })
+  function choose(i: number) {
+    setOpen(false)
+    anchor.current?.focus({ preventScroll: true })
+    if (options[i] && options[i][0] !== value) onChange(options[i][0])
+  }
+  useLayoutEffect(() => {
+    if (open) popup.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [open, active])
+  async function show() {
+    const button = anchor.current!
+    if (open) return setOpen(false)
+    search.current = { prefix: '', time: 0 }
+    highlight(selected)
     setOpen(true)
+    if (fallback) {
+      button.focus({ preventScroll: true })
+      return
+    }
     try {
       const r = button.getBoundingClientRect()
       const i = await invoke<number | null>('desktop_menu', {
@@ -45,36 +115,101 @@ export function Choice({ label, value, options, onChange, menuWidth }: Props) {
       setOpen(false)
     }
   }
-  if (fallback)
-    return (
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([k, text]) => (
-          <option value={k} key={k}>
-            {text}
-          </option>
-        ))}
-      </select>
-    )
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={options.find(([k]) => k === value)?.[1]}
-      aria-haspopup="menu"
-      aria-expanded={open}
-      className="choice"
-      onClick={(e) => void show(e.currentTarget)}
-      onKeyDown={(e) => {
-        if (['ArrowDown', 'ArrowUp', 'F4'].includes(e.key)) {
-          e.preventDefault()
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        aria-label={label}
+        title={current}
+        value={value}
+        style={fallback && menuWidth ? { width: menuWidth } : undefined}
+        role={fallback ? 'combobox' : undefined}
+        aria-haspopup={fallback ? 'listbox' : 'menu'}
+        aria-controls={open && fallback ? id : undefined}
+        aria-activedescendant={open && fallback ? id + '-' + active : undefined}
+        aria-expanded={open}
+        className="choice"
+        onClick={() => void show()}
+        onKeyDown={(e) => {
+          const { key } = e
+          if (!open && ['ArrowDown', 'ArrowUp', 'F4'].includes(key)) {
+            e.preventDefault()
+            e.stopPropagation()
+            void show()
+            return
+          }
+          if (!fallback || e.nativeEvent.isComposing) return
+          if (key === 'Tab') {
+            e.stopPropagation()
+            setOpen(false)
+            return
+          }
+          if (e.ctrlKey || e.metaKey) return
+          if (!open && ['Escape', 'Enter', ' '].includes(key)) return
           e.stopPropagation()
-          void show(e.currentTarget)
-        }
-      }}
-    >
-      <span>{options.find(([k]) => k === value)?.[1] ?? options[0]?.[1]}</span>
-      <ChevronDown />
-    </button>
+          if (key === 'Escape' || key === 'F4') setOpen(false)
+          else if (key === 'Enter' || key === ' ') choose(active)
+          else if (key === 'ArrowDown') highlight(Math.min(options.length - 1, active + 1))
+          else if (key === 'ArrowUp') highlight(Math.max(0, active - 1))
+          else if (key === 'Home' || key === 'End') {
+            const i = key === 'Home' ? 0 : options.length - 1
+            if (open) highlight(i)
+            else choose(i)
+          } else if (key.length === 1 && !e.altKey) {
+            const time = performance.now()
+            const prefix = (time - search.current.time < 600 ? search.current.prefix : '') + key.toLowerCase()
+            search.current = { prefix, time }
+            const i = options.findIndex(([, text]) => text.toLowerCase().startsWith(prefix))
+            if (i >= 0) {
+              if (open) highlight(i)
+              else choose(i)
+            }
+          } else return
+          e.preventDefault()
+        }}
+      >
+        <span>{current}</span>
+        <ChevronDown />
+      </button>
+      {open &&
+        fallback &&
+        createPortal(
+          <div
+            id={id}
+            className="menu panel commands choiceMenu"
+            ref={popup}
+            role="listbox"
+            aria-label={label}
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+          >
+            {options.map(([k, text], i) => (
+              <button
+                type="button"
+                className="row"
+                key={k}
+                id={id + '-' + i}
+                value={k}
+                tabIndex={-1}
+                role="option"
+                aria-selected={i === selected}
+                data-highlight={active === i ? '' : undefined}
+                onPointerMove={(e) => {
+                  if (e.pointerType === 'mouse') highlight(i)
+                }}
+                onClick={() => choose(i)}
+              >
+                <span className="menuGlyph">{i === selected && <Check />}</span>
+                <span className="commandLabel">{text}</span>
+              </button>
+            ))}
+          </div>,
+          host,
+        )}
+    </>
   )
 }
 type Face = { family: string; name: string; scripts: string[] }
@@ -120,11 +255,9 @@ function fallback(family: string): Face {
 }
 export function FontChoice({ value, onChange }: { value: string; onChange: (s: string) => void }) {
   const [fonts, set] = useState<Face[]>([])
-  const [pos, place] = useState<DOMRect>()
+  const { open, setOpen, anchor, popup, host, id } = useDropdown()
   const [query, search] = useState('')
   const [hover, highlight] = useState(0)
-  const anchor = useRef<HTMLButtonElement>(null),
-    popup = useRef<HTMLDivElement>(null)
   const language = document.documentElement.lang
   useEffect(() => {
     if (!desktop) return
@@ -154,13 +287,13 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
     })
   }, [faces, query])
   function close() {
-    place(undefined)
+    setOpen(false)
   }
   function show() {
-    if (pos) return close()
+    if (open) return close()
     search('')
     highlight(faces.indexOf(current))
-    place(anchor.current!.getBoundingClientRect())
+    setOpen(true)
   }
   function select(face?: Face) {
     if (!face) return
@@ -168,25 +301,11 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
     onChange(face.family)
   }
   useLayoutEffect(() => {
-    if (!pos) return
-    popup.current?.querySelector('input')?.focus({ preventScroll: true })
-    const outside = (e: PointerEvent) => {
-      if (!anchor.current?.contains(e.target as Node) && !popup.current?.contains(e.target as Node)) close()
-    }
-    document.addEventListener('pointerdown', outside, true)
-    window.addEventListener('resize', close)
-    window.addEventListener('blur', close)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      window.removeEventListener('resize', close)
-      window.removeEventListener('blur', close)
-    }
-  }, [pos])
+    if (open) popup.current?.querySelector('input')?.focus({ preventScroll: true })
+  }, [open])
   useLayoutEffect(() => {
     popup.current?.querySelector('[data-highlight]')?.scrollIntoView({ block: 'nearest' })
-  }, [pos, hover, query])
-  const below = pos ? innerHeight - pos.bottom : 0
-  const down = pos && (below >= 345 || below > pos.top)
+  }, [open, hover, query])
   return (
     <span className="fontChoice">
       <button
@@ -195,7 +314,8 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
         className="choice"
         aria-label={tr('Font')}
         aria-haspopup="listbox"
-        aria-expanded={!!pos}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
         onClick={show}
         onKeyDown={(e) => {
           if (['ArrowDown', 'ArrowUp', 'F4'].includes(e.key)) {
@@ -208,16 +328,11 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
         <span title={current.name}>{current.name}</span>
         <ChevronDown />
       </button>
-      {pos &&
+      {open &&
         createPortal(
           <div
             className="fontMenu panel"
             ref={popup}
-            style={{
-              left: Math.max(6, Math.min(innerWidth - 342, pos.left)),
-              ...(down ? { top: pos.bottom + 3 } : { bottom: innerHeight - pos.top + 3 }),
-              maxHeight: Math.min(342, (down ? below : pos.top) - 10),
-            }}
             onPointerDown={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
@@ -254,7 +369,7 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
                 }}
               />
             </label>
-            <div className="fontList" role="listbox" aria-label={tr('Font preview')}>
+            <div className="fontList" id={id} role="listbox" aria-label={tr('Font preview')}>
               {filtered.map((f, i) => (
                 <button
                   key={f.family}
@@ -287,7 +402,7 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
               {!filtered.length && <div>{tr('No matching fonts')}</div>}
             </div>
           </div>,
-          document.body,
+          host,
         )}
     </span>
   )

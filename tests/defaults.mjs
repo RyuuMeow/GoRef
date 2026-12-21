@@ -41,12 +41,12 @@ export async function checkDefaults(page, dir, browser) {
   prefs.setDefaultTimeout(5000)
   const sections = prefs.locator('.settingsPage nav button')
   await sections.nth(3).click()
-  const choice = prefs.locator('.language :is(button, select)')
+  const choice = prefs.locator('.language button')
   const strings = JSON.parse(await readFile('locales/' + expected + '.json', 'utf8'))
   assert.ok((await choice.innerText()).includes(strings['Follow system ({language})'].split('{language}')[0]))
   if (browser) await prefs.screenshot({ path: path.join(dir, 'Appearance.png') })
   if (!browser) {
-    assert.equal(await choice.inputValue(), 'system')
+    assert.equal(await choice.getAttribute('value'), 'system')
     const changeOS = (tag) =>
       page.evaluate((tag) => {
         Object.defineProperty(navigator, 'language', { configurable: true, value: tag })
@@ -54,7 +54,8 @@ export async function checkDefaults(page, dir, browser) {
       }, tag)
     await changeOS('ja-JP')
     await page.locator('html[lang="ja"]').waitFor()
-    await choice.selectOption('ko')
+    await choice.click()
+    await prefs.locator('[role=option][value=ko]').click()
     await changeOS('de-DE')
     assert.equal(await lang(), 'ko')
     await page.reload()
@@ -63,7 +64,7 @@ export async function checkDefaults(page, dir, browser) {
     await page.keyboard.press('Control+,')
     await sections.nth(3).click()
     await prefs.locator('.prefsTitle button').click()
-    assert.equal(await choice.inputValue(), 'system')
+    assert.equal(await choice.getAttribute('value'), 'system')
     assert.equal(await lang(), expected)
     await changeOS('de-DE')
     await page.locator('html[lang="en"]').waitFor()

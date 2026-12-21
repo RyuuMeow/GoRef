@@ -33,18 +33,18 @@ async function localImage(a: Item) {
     return
   }
 }
-export async function boardPreview(board: Board, background = false) {
+export async function boardCanvas(board: Board, background = false, edge = EDGE, transparent = false) {
   const items = topLayers(board.items.filter((a) => !a.parent)).reverse()
   if (!items.length) return
   const r = bounds(items)
-  const scale = (EDGE - 16) / Math.max(1, r.w, r.h)
+  const scale = (edge - 16) / Math.max(1, r.w, r.h)
   const canvas = document.createElement('canvas')
-  canvas.width = Math.min(EDGE, Math.ceil(r.w * scale) + 16)
-  canvas.height = Math.min(EDGE, Math.ceil(r.h * scale) + 16)
+  canvas.width = Math.min(edge, Math.ceil(r.w * scale) + 16)
+  canvas.height = Math.min(edge, Math.ceil(r.h * scale) + 16)
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = getComputedStyle(document.querySelector('.board') ?? document.body).backgroundColor
   if (ctx.fillStyle === 'rgba(0, 0, 0, 0)') ctx.fillStyle = '#e4e6e9'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  if (!transparent) ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.translate(8, 8)
   ctx.scale(scale, scale)
   ctx.translate(-r.x, -r.y)
@@ -65,9 +65,10 @@ export async function boardPreview(board: Board, background = false) {
           : media
     )
       images.set(a.id, media!)
-    else if (a.kind === 'image' && missing.length < 48) missing.push(a)
+    else if (a.kind === 'image' && (edge > EDGE || missing.length < 48)) missing.push(a)
   }
-  const deadline = performance.now() + 400
+  const timeout = edge > EDGE ? 15000 : 400
+  const deadline = performance.now() + timeout
   const worker = async () => {
     while (missing.length && performance.now() < deadline) {
       const a = missing.shift()!
@@ -78,7 +79,7 @@ export async function boardPreview(board: Board, background = false) {
   if (missing.length)
     await Promise.race([
       Promise.all(Array.from({ length: 4 }, worker)),
-      new Promise((resolve) => setTimeout(resolve, 400)),
+      new Promise((resolve) => setTimeout(resolve, timeout)),
     ])
   const scratch = document.createElement('canvas')
   for (const a of items) {
@@ -87,7 +88,9 @@ export async function boardPreview(board: Board, background = false) {
     ctx.translate(a.x, a.y)
     try {
       if (a.kind === 'audio') {
-        const path = nodes.get(a.id)?.querySelector('.audioPeaks path')?.getAttribute('d')
+        const path = background
+          ? undefined
+          : nodes.get(a.id)?.querySelector('.audioPeaks path')?.getAttribute('d')
         if (!path) {
           fallback(a, ctx)
           continue
@@ -157,6 +160,11 @@ export async function boardPreview(board: Board, background = false) {
       ctx.restore()
     }
   }
+  return canvas
+}
+export async function boardPreview(board: Board, background = false) {
+  const canvas = await boardCanvas(board, background)
+  if (!canvas) return
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   if (!blob || blob.size > 1_100_000) return
   return await new Promise<string | undefined>((resolve) => {

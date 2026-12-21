@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-function sound() {
+export function sound() {
   const rate = 24000,
     frames = rate * 8
   const b = Buffer.alloc(44 + 2 * frames)

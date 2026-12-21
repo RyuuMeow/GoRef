@@ -115,10 +115,11 @@ async function movie(a: Item) {
     if (!a.asset) await discard([original])
   }
 }
-async function render(a: Item, canvas: CanvasPrefs): Promise<Asset> {
+type MovieEncoder = (a: Item) => Promise<Asset>
+async function render(a: Item, canvas: CanvasPrefs, encode: MovieEncoder = movie): Promise<Asset> {
   if (a.trim) return shortAudio(a)
   if (a.kind === 'model') return fromFile(await bake(a, null, new AbortController().signal, canvas))
-  if (a.kind === 'video' || gif(a)) return movie(a)
+  if (a.kind === 'video' || gif(a)) return encode(a)
   if (a.kind === 'image') return fromFile(await imageFile(a))
   const drawn = a.kind === 'text' ? words(a) : raster([a])
   if (!drawn) throw Error(tr('Could not export the cropped area of this object'))
@@ -127,7 +128,7 @@ async function render(a: Item, canvas: CanvasPrefs): Promise<Asset> {
 export const hasCut = (a: Item) => !!(a.trim || a.crop)
 // A public copy has a new source. Never spread the old item here, since URLs,
 // hidden runs, spare swatches and original asset IDs must all stay private.
-export async function materialize(list: Item[], canvas: CanvasPrefs) {
+export async function materialize(list: Item[], canvas: CanvasPrefs, encode?: MovieEncoder) {
   const generated: Asset[] = [],
     items: Item[] = []
   try {
@@ -136,7 +137,7 @@ export async function materialize(list: Item[], canvas: CanvasPrefs) {
         items.push(a)
         continue
       }
-      const asset = await render(a, canvas)
+      const asset = await render(a, canvas, encode)
       generated.push(asset)
       const { x, y, w, h, id, added, locked, group, subgroups, parent } = a
       const result: Item = {
@@ -168,11 +169,11 @@ export async function materialize(list: Item[], canvas: CanvasPrefs) {
     throw e
   }
 }
-export async function exportOne(a: Item, canvas: CanvasPrefs) {
+export async function exportOne(a: Item, canvas: CanvasPrefs, encode?: MovieEncoder) {
   let asset: Asset | undefined
   try {
     asset = hasCut(a)
-      ? await render(a, canvas)
+      ? await render(a, canvas, encode)
       : (a.asset ?? (source(a) ? await localSource(a) : await render(a, canvas)))
     if (desktop) return await invoke<boolean>('export_media', { id: asset.id })
     const el = document.createElement('a')

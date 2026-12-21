@@ -19,8 +19,11 @@ import {
 export const desktop = isTauri()
 export const win = desktop ? getCurrentWindow() : null
 const local = new Map<string, { file: Blob; url: string }>()
-function remember(name: string, file: Blob): Asset {
-  const id = uid()
+export function browserFile(id: string) {
+  return local.get(id)?.file
+}
+export function remember(name: string, file: Blob, id: string = uid()): Asset {
+  if (local.has(id)) throw Error('Asset already loaded')
   local.set(id, { file, url: URL.createObjectURL(file) })
   return { id, name, size: file.size, missing: false }
 }
@@ -290,7 +293,7 @@ function parse(info: Loaded) {
   checkParents(board.items)
   return { board, doc: info.doc, path: info.path, mode: info.mode }
 }
-export async function load(file?: File | string, recent = false) {
+export async function load(file?: File | string, recent = false, placeholders = false) {
   if (desktop) {
     const r = await invoke<Loaded | null>('load_board', { path: file, recent })
     return r ? parse(r) : null
@@ -305,10 +308,19 @@ export async function load(file?: File | string, recent = false) {
     string,
     { path?: string; offset: number; name: string; size: number },
   ][]) {
-    if (m.path) throw Error(tr('Use the GoRef desktop app to open linked files'))
+    if (!m || typeof m.name !== 'string' || !Number.isSafeInteger(m.size) || m.size < 0)
+      throw Error(tr('Invalid asset data'))
+    if (m.path) {
+      if (!placeholders) throw Error(tr('Use the GoRef desktop app to open linked files'))
+      // Never read an OS path from a project in the browser. Keep one placeholder per source.
+      assets[id] = { id: uid(), name: m.name, size: m.size, missing: true }
+      continue
+    }
+    if (!Number.isSafeInteger(m.offset) || m.offset < 8 || m.offset + m.size > file.size - n - 8)
+      throw Error(tr('Invalid asset data'))
     const audio = kindOf(m.name) === 'audio'
     const video = kindOf(m.name) === 'video'
-    const ext = m.name.split('.').pop()
+    const ext = m.name.split('.').pop()?.toLowerCase()
     assets[id] = remember(
       m.name,
       file.slice(
@@ -336,7 +348,7 @@ export async function save(
   const assets = new Map(data.items.flatMap((a) => (a.asset ? [[a.asset.id, a.asset] as const] : [])))
   const board = JSON.stringify(data)
   const preview = await import('./preview.ts')
-    .then((m) => m.boardPreview(previewBoard))
+    .then((m) => m.boardPreview(previewBoard, share && !desktop))
     .catch(() => undefined)
   if (desktop) {
     const progress = new Channel<number>()
@@ -356,7 +368,8 @@ export async function save(
   const entries: Record<string, unknown> = {}
   let offset = 8
   for (const [key, a] of assets) {
-    const f = local.get(key)!.file
+    const f = local.get(key)?.file
+    if (!f) throw Error(tr('Asset not found') + ' · ' + a.name)
     entries[key] = { offset, name: a.name, size: f.size, path: null }
     offset += f.size
     parts.push(f)

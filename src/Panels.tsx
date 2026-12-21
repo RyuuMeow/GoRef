@@ -170,7 +170,10 @@ export function Library({
     list.filter(
       (a) =>
         (!k || a.kind === k) &&
-        [a.name, ...groupPath(a), a.text, a.src].join(' ').toLowerCase().includes(q.toLowerCase()),
+        [a.name, ...groupPath(a), a.text, a.src, ...(a.tags ?? [])]
+          .join(' ')
+          .toLowerCase()
+          .includes(q.toLowerCase()),
     ),
     o.sort,
     o.reverse,
@@ -447,8 +450,8 @@ export function MenuRow({
 }) {
   return (
     <button className={'row ' + (danger ? 'danger' : '')} onClick={run}>
-      {icon}
-      {label}
+      <span className="menuGlyph">{icon}</span>
+      <span className="commandLabel">{label}</span>
       <span className="spacer" />
       <small>{hint}</small>
     </button>
@@ -515,7 +518,9 @@ export function QuickBar({
   editing,
   drawer,
   wheel,
+  modelMode,
 }: Commands & {
+  modelMode?: { active: boolean; button: ReactNode }
   at: Point
   width: number
   height: number
@@ -650,16 +655,19 @@ export function QuickBar({
               <>
                 {a.kind === 'model' && !a.asset?.missing && (
                   <>
-                    <span
-                      className="orbitHint"
-                      title={tr(
-                        'Alt＋left mouse to rotate · Middle mouse to pan · Right mouse to light · Scroll to zoom',
-                      )}
-                    >
-                      <Box />
-                      Alt
-                    </span>
+                    {modelMode?.button ?? (
+                      <span
+                        className="orbitHint"
+                        title={tr(
+                          'Alt＋left mouse to rotate · Middle mouse to pan · Right mouse to light · Scroll to zoom',
+                        )}
+                      >
+                        <Box />
+                        Alt
+                      </span>
+                    )}
                     <Button
+                      cls={modelMode?.active ? 'modelLight' : ''}
                       title={tr('Lighting')}
                       active={!a.light?.unlit}
                       disabled={a.locked}

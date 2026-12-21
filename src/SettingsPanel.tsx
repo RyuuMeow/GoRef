@@ -1,3 +1,4 @@
+import { webBuild } from './platform.ts'
 import { Choice } from './Choice.tsx'
 import { Toggle } from './SettingsToggle.tsx'
 import { About } from './Updates.tsx'
@@ -271,7 +272,15 @@ function Lighting({ v, update }: { v: Settings; update: (p: Update) => void }) {
   )
 }
 
-export function SettingsPanel({ value: v, update }: { value: Settings; update: (u: Update) => void }) {
+export function SettingsPanel({
+  value: v,
+  update,
+  extra,
+}: {
+  value: Settings
+  update: (u: Update) => void
+  extra?: (page: number) => ReactNode
+}) {
   const [page, show] = useState(0)
   const [gpu, setGpu] = useState<[boolean, boolean]>()
   const [failure, setFailure] = useState(false)
@@ -351,15 +360,17 @@ export function SettingsPanel({ value: v, update }: { value: Settings; update: (
           </div>
           {page === 0 && (
             <>
-              <Segment
-                name={tr('Asset storage')}
-                options={[
-                  ['copy', tr('Copy'), Copy],
-                  ['reference', tr('Link to files'), Link2],
-                ]}
-                value={v.mode}
-                change={(mode) => update({ mode })}
-              />
+              {!webBuild && (
+                <Segment
+                  name={tr('Asset storage')}
+                  options={[
+                    ['copy', tr('Copy'), Copy],
+                    ['reference', tr('Link to files'), Link2],
+                  ]}
+                  value={v.mode}
+                  change={(mode) => update({ mode })}
+                />
+              )}
               <p>
                 {v.mode === 'copy'
                   ? tr('Assets are stored in the project file.')
@@ -498,6 +509,7 @@ export function SettingsPanel({ value: v, update }: { value: Settings; update: (
             </div>
           </>
         )}
+        {extra?.(page)}
         {page === 6 && <About auto={v.autoUpdate} change={(autoUpdate) => update({ autoUpdate })} />}
         {page === 5 && (
           <>

@@ -134,6 +134,10 @@ import './style.css'
 import './settings.css'
 import './canvasTools.css'
 
+// Only the web build loads the browser adapters. The editor, toolbar,
+// tab strip, panels, menus and settings stay shared with the Windows app.
+// Inline the build flag at the import so Vite skips web assets entirely on Windows.
+const browser = import.meta.env.VITE_GOREF_WEB ? await import('./web/browser') : undefined
 async function syncLocale() {
   const locale = desktop ? await invoke<string>('system_locale').catch(() => '') : ''
   setSystemLocale(locale || navigator.language)
@@ -231,7 +235,11 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
   useLayoutEffect(() => {
     const dialog = panel.current!
     dialog.showModal()
-    const input = dialog.querySelector<HTMLInputElement>('input:not([type=color])')
+    const input = dialog.querySelector('.settingsPage')
+      ? null
+      : dialog.querySelector<HTMLInputElement>(
+          'input:not([type=color],[type=range],[type=file],[type=checkbox])',
+        )
     if (input) {
       input.focus()
       input.select()
@@ -271,6 +279,7 @@ function App() {
   const clipboard = useRef<{ tree: Item[]; token: string; project: string; ready: Promise<boolean> } | null>(
     null,
   )
+  const webTransfer = browser?.useTransfer()
   const [canPaste, setCanPaste] = useState(false)
   useEffect(() => {
     if (!win) return
@@ -397,7 +406,10 @@ function App() {
   const [menu, M] = useState(''),
     [modal, D] = useState('')
   const menus = useMenu()
-  const { editLocked } = options
+  const viewer = browser?.useScreen() ?? false
+  const reading = useRef(viewer)
+  reading.current = viewer
+  const editLocked = viewer || options.editLocked
   function toggleEditLock() {
     dismiss()
     if (!editLocked) {
@@ -457,7 +469,8 @@ function App() {
   const [tool, T] = useState<Tool>('select'),
     [space, setSpace] = useState(false)
   const [drawer, library] = useState(false),
-    [hidden, hide] = useState(false)
+    [focused, hide] = useState(false)
+  const hidden = focused || viewer
   const [guides, setGuides] = useState<Guide[]>([])
   const [alt, setAlt] = useState(false)
   const [wheelModel, setWheelModel] = useState<Item>()
@@ -478,7 +491,9 @@ function App() {
     file = useRef<HTMLInputElement>(null),
     replace = useRef('')
   const gesture = useRef<Gesture | null>(null)
+  // A restored backup has no in-memory undo point for the original file.
   const dirty =
+    !!(browser && path && tabs.active?.recovered) ||
     JSON.stringify(canvas) !== JSON.stringify(savedCanvas) ||
     mode !== savedMode ||
     board !== saved ||
@@ -500,7 +515,9 @@ function App() {
         ? frame.y + frame.h + 8
         : 6,
   )
-  const title = path.split(/[\\/]/).pop() || (board === initial ? tr('Untitled project') : board.name)
+  const showDirty = dirty && (!browser || !!path)
+  const title =
+    (!browser && path.split(/[\\/]/).pop()) || (board === initial ? tr('Untitled project') : board.name)
   useAutoUpdate(options.autoUpdate && !detached)
   const prefs: Settings = {
     ...options,
@@ -548,7 +565,7 @@ function App() {
     prefs,
     updatePrefs,
     (f, recent) => void openProject(f, recent),
-    dirty,
+    showDirty,
     () => {
       if (busy || modal || gesture.current) return
       if (picker) {
@@ -627,7 +644,7 @@ function App() {
   function patch(changes: Partial<Item>) {
     change(items.map((a) => (ids.includes(a.id) ? { ...a, ...changes } : a)))
   }
-  function history(redo = false) {
+  function history(redo = false, keepModel?: string) {
     if (editLocked) return
     adjustment.current = null
     const from = redo ? future : past,
@@ -647,12 +664,23 @@ function App() {
           ),
         )
       }
-      S([])
+      const keep =
+        keepModel &&
+        next.items.some(
+          (a) =>
+            a.id === keepModel &&
+            a.kind === 'model' &&
+            a.parent === folder?.id &&
+            !a.locked &&
+            !a.asset?.missing,
+        )
+      S(keep ? [keepModel] : [])
       dismiss()
     }
   }
   function fitCanvas(list: Item[], w: number, h: number, limit: number) {
     const host = area.current
+    if (browser && reading.current) return browser.fitReading(list, w, h, limit)
     const panel = host?.parentElement?.querySelector('.library')
     if (!host || !panel) return fit(list, w, h, limit)
     const origin = host.getBoundingClientRect(),
@@ -767,7 +795,7 @@ function App() {
     picker?.close()
     if (draft) finishText()
     dismiss()
-    if (!dirty) return fn()
+    if (!dirty || (projects?.canLeave && !draft)) return fn()
     confirm(() => fn)
     D('confirm')
   }
@@ -791,14 +819,32 @@ function App() {
       setSavePercent(undefined)
     }
   }
+  const [conversion, setConversion] = useState<{ controller: AbortController; status: string }>()
+  const encodeWeb = browser
+    ? async (a: Item) => {
+        const controller = new AbortController()
+        const report = (status: string) => setConversion({ controller, status })
+        report('正在準備轉檔…')
+        try {
+          return await browser.encode(a, controller.signal, report)
+        } finally {
+          setConversion(undefined)
+        }
+      }
+    : undefined
   async function write(as = false, storage = mode, share = false) {
-    if (busy) return false
+    if (busy || viewer) return false
+    if (browser && board.items.some((a) => a.asset?.missing)) {
+      if (editLocked) notify('請先解除編輯鎖定，重新連結素材')
+      else modalOpen('重新連結素材')
+      return false
+    }
     dismiss()
     setBusy(share ? tr('Exporting share file') : tr('Saving project'))
     let active = true
     let prepared: Awaited<ReturnType<typeof materialize>> | undefined
     try {
-      if (share && board.items.some(hasCut)) prepared = await materialize(board.items, canvas)
+      if (share && board.items.some(hasCut)) prepared = await materialize(board.items, canvas, encodeWeb)
       const result = await save(
         { ...board, items: prepared?.items ?? board.items, canvas },
         storage,
@@ -816,6 +862,10 @@ function App() {
       }
       // Finish committing this save point before a sequential close can
       // activate another document, even when the next prompt is cancelled.
+      if (projects) {
+        tabs.active.recovered = false
+        notify('已開始下載 .goref 專案檔，請在下載項目中確認。')
+      }
       flushSync(() => {
         mark(board)
         markCanvas(canvas)
@@ -859,6 +909,7 @@ function App() {
       file.current?.click()
       return
     }
+    if (projects && f instanceof File) return projects.open(f)
     if (tabs.enabled) return tabs.openMany([f], recent)
     setBusy(tr('Opening project'))
     try {
@@ -968,11 +1019,13 @@ function App() {
     error,
     previewPrefs,
   )
+  const uploadAt = useRef<Point>(undefined)
   function importFiles(data?: string[] | File[], where?: Point, relink = '') {
     dismiss()
     if (editLocked) return
     replace.current = relink
     if (!data && !desktop) {
+      uploadAt.current = where
       upload.current?.click()
       return
     }
@@ -1063,21 +1116,26 @@ function App() {
     edit({ ...b, text })
     dismiss()
   }
-  function finishText() {
+  function textItem() {
     if (!draft) return
-    edit(null)
-    T('select')
     const text = draft.text?.trimEnd() ?? ''
     if (!text.trim()) return
     const prior = items.find((a) => a.id === draft.id)
     const named = prior && prior.name !== prior.text?.split('\n')[0].slice(0, 60)
-    const a = cropped(
+    return cropped(
       measure({
         ...retext(draft, text),
         name: named ? prior.name : text.split('\n')[0].slice(0, 60),
       }),
       prior?.crop,
     )
+  }
+  function finishText() {
+    if (!draft) return
+    edit(null)
+    T('select')
+    const a = textItem()
+    if (!a) return
     change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a])
     S([a.id])
   }
@@ -1759,7 +1817,7 @@ function App() {
     )
   }
   function down(e: PE<HTMLDivElement>) {
-    if (gesture.current || busy || modal || (e.target as HTMLElement).closest('.draft')) return
+    if (viewer || gesture.current || busy || modal || (e.target as HTMLElement).closest('.draft')) return
     if (e.altKey && tool === 'select' && !space && !draft && !editLocked && e.button <= 2) {
       const target = e.target as HTMLElement
       const a =
@@ -2018,6 +2076,7 @@ function App() {
   function end(cancel = false, release?: Point) {
     if (!gesture.current) return
     const g = gesture.current
+    if (cancel && browser && g.type === 'box') S(g.ids)
     if (!cancel && !g.moved && g.right) {
       const a = g.items.find((i) => i.id === g.target)
       // Only the hit target chooses the menu. A blank click preserves selection.
@@ -2059,6 +2118,11 @@ function App() {
     drag(false)
   }
   function drop(data: File[] | string[], p?: Point) {
+    if (viewer || projects?.loading) return
+    if (projects && data[0] instanceof File && /\.goref$/i.test(data[0].name)) {
+      requestOpen(data[0])
+      return
+    }
     if (tabs.busy || busy || modal || picker || draft || !data.length) return
     const first = data[0]
     if (tabs.enabled) {
@@ -2076,7 +2140,7 @@ function App() {
     if (busy) return
     setBusy(tr('Exporting assets'))
     try {
-      await exportOne(a, canvas)
+      await exportOne(a, canvas, encodeWeb)
     } catch (e) {
       error(e)
     } finally {
@@ -2086,7 +2150,7 @@ function App() {
   async function duplicateCut(copies: Item[]) {
     setBusy(tr('Copying cropped area'))
     try {
-      const out = await materialize(copies, canvas)
+      const out = await materialize(copies, canvas, encodeWeb)
       commit({ ...board, items: [...board.items, ...out.items] })
       S(out.items.filter((a) => a.parent === folder?.id).map((a) => a.id))
     } catch (e) {
@@ -2100,21 +2164,26 @@ function App() {
     dismiss()
     const tree = captureTree(board.items, idSet)
     const token = uid()
+    const send = async (tree: Item[], key: string) => {
+      if (!projects) return publish(tree, key)
+      webTransfer?.copy(tree)
+      await publish(tree, key).catch(() => {})
+    }
     const task = tree.some(hasCut)
-      ? materialize(tree, canvas).then(async (out) => {
+      ? materialize(tree, canvas, encodeWeb).then(async (out) => {
           if (clipboard.current?.token !== token) {
             await discard(out.generated)
             return
           }
           tree.splice(0, tree.length, ...out.items)
           try {
-            await publish(tree, token)
+            await send(tree, token)
           } catch (e) {
             await discard(out.generated)
             throw e
           }
         })
-      : publish(tree, token)
+      : send(tree, token)
     const ready = task
       .then(() => {
         setCanPaste(true)
@@ -2167,7 +2236,8 @@ function App() {
           return false
         }
         if (result.tree !== null) tree = rebindMedia(JSON.parse(result.tree), result.keys)
-      } else if (!clip || !(await clip.ready)) return false
+      } else if (webTransfer?.available) tree = await webTransfer.paste()
+      else if (!clip || !(await clip.ready)) return false
       if (!tree) return false
       pasteHere.current(tree, at, project, folder?.id)
       return true
@@ -2179,6 +2249,18 @@ function App() {
   function keys(e: KeyboardEvent) {
     const k = e.key.toLowerCase(),
       ctrl = e.ctrlKey || e.metaKey
+    if (projects?.loading) return
+    if (viewer) {
+      if (modal) return
+      if (ctrl && k === 'o') {
+        e.preventDefault()
+        file.current?.click()
+      } else if (k === '0' || k === 'f') focus()
+      else if (k === 'escape' && folder) enterBox(folder.parent)
+      else if (k === '+' || k === '=') zoomBy(1.25)
+      else if (k === '-') zoomBy(0.8)
+      return
+    }
     // Never allow WebView refresh to replace an unsaved canvas.
     if ((ctrl && k === 'r') || k === 'f11' || (desktop && k === 'f5')) e.preventDefault()
     if (e.key === 'Alt' && !e.repeat) setAlt(true)
@@ -2289,7 +2371,7 @@ function App() {
         if (!e.repeat) copySelection()
         return
       }
-      if (k === 'v' && !editLocked && (desktop || clipboard.current)) {
+      if (k === 'v' && !editLocked && (desktop || clipboard.current || webTransfer?.available)) {
         // WebView2 may skip DOM paste when Explorer's file-drop format is the only public type.
         clearTimeout(pasteTimer.current)
         const point = pasteAt()
@@ -2470,7 +2552,12 @@ function App() {
       const factor = Math.exp(
         (-clamp(e.deltaY * (e.deltaMode ? 20 : 1), -200, 200) * 0.0017 * options.wheel) / 100,
       )
-      if (e.altKey && selected.length === 1 && one.kind === 'model') {
+      if (
+        !viewer &&
+        (e.altKey || (canvasEdit?.mode === 'model' && (e.target as Element).closest('.modelControl'))) &&
+        selected.length === 1 &&
+        one.kind === 'model'
+      ) {
         if (!editLocked && !one.locked && !one.asset?.missing) {
           const pose = wheelPose(one.pose ?? initialPose, factor)
           setWheelModel((prev) => (prev?.id === one.id ? prev : one))
@@ -2500,7 +2587,11 @@ function App() {
       const pastedURL = e.clipboardData && transferURL(e.clipboardData)
       e.preventDefault()
       if (
-        (desktop || (clipboard.current && text === plainText(clipboard.current.tree))) &&
+        (desktop ||
+          (clipboard.current &&
+            text ===
+              (plainText(clipboard.current.tree) ||
+                clipboard.current.tree.map((a) => a.name).join('\r\n')))) &&
         (await pasteCopied(point, true))
       )
         return
@@ -2540,7 +2631,7 @@ function App() {
     }
     const nativeFocus = win?.onFocusChanged(({ payload }) => playerFocus(payload))
     const unload = (e: BeforeUnloadEvent) => {
-      if (!desktop && state.current.dirty) {
+      if (!desktop && !browser && state.current.dirty) {
         e.preventDefault()
         e.returnValue = true
       }
@@ -2590,6 +2681,20 @@ function App() {
   const imports = (p?: Point): Command[] => [
     [tr('Import assets…'), () => void importFiles(undefined, p), 'Ctrl+I', editLocked, 'picture'],
     [tr('Add URL…'), () => link('', p), 'Ctrl+K', editLocked, 'link'],
+    ...(browser
+      ? [
+          [
+            '新增連結',
+            () => {
+              uploadAt.current = p
+              modalOpen('新增連結')
+            },
+            '',
+            editLocked,
+            'link',
+          ] as Command,
+        ]
+      : []),
     [tr('Add palette'), () => addPalette(p), '', editLocked, 'colors'],
     [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox'],
   ]
@@ -2629,7 +2734,7 @@ function App() {
     tr('Paste objects'),
     () => void pasteCopied(p),
     'Ctrl+V',
-    editLocked || !canPaste,
+    editLocked || !(canPaste || webTransfer?.available),
     'paste',
   ]
   const editRows: Command[] = [
@@ -2829,6 +2934,7 @@ function App() {
     if (single && validURL(one.src || one.pinUrl || ''))
       rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
     if (editLocked) return [...rows, null, copyRow, lockRow]
+    if (browser && single && canvasEdit) rows.push(...browser.extras(one, modalOpen, canvasEdit.start))
     if (single && (one.kind === 'video' || one.kind === 'model'))
       rows.push([
         one.kind === 'model' ? tr('Bake to image') : tr('Bake current frame to an image'),
@@ -2978,7 +3084,7 @@ function App() {
         ? [[tr('New project in new window'), newProjectWindow, 'Ctrl+Shift+N', false, 'newWindow'] as Command]
         : []),
       [tr('Open project…'), () => requestOpen(), 'Ctrl+O', false, 'folder'],
-      [tr('Open recent'), recentRows, '', false, 'recent'],
+      ...(projects ? projects.rows : [[tr('Open recent'), recentRows, '', false, 'recent'] as Command]),
       [tr('Save'), () => void write(), 'Ctrl+S', false, 'save'],
       [tr('Save as…'), () => void write(true), 'Ctrl+Shift+S', false, 'saveAs'],
       [tr('Export project for sharing…'), () => void write(false, 'copy', true), '', false, 'share'],
@@ -3066,7 +3172,7 @@ function App() {
   const contextRequest = useRef<{ p: Point; onItem: boolean } | null>(null)
   const [contextPending, setContextPending] = useState(false)
   useEffect(() => {
-    if (contextPending && contextRequest.current) {
+    if (!viewer && contextPending && contextRequest.current) {
       const { p, onItem } = contextRequest.current
       contextRequest.current = null
       setContextPending(false)
@@ -3075,7 +3181,7 @@ function App() {
   }, [contextPending])
   function openContext(onItem: boolean, p: Point) {
     const at = {
-      x: clamp(p.x, 0, aw),
+      x: clamp(p.x, 0, aw) + (area.current?.getBoundingClientRect().left || 0),
       y: clamp(p.y, 0, ah) + (area.current?.getBoundingClientRect().top || 0),
     }
     const toolRows: Command[] = tools.map(([id, , label]) => [
@@ -3190,7 +3296,7 @@ function App() {
         pasteHere.current(tree, world(p ?? mid, view), project, folder?.id)
       },
       async ask() {
-        if (!dirty) return true
+        if (!dirty || projects?.canLeave) return true
         const answer = desktop
           ? await invoke<string>('ask_changes', {
               name: title,
@@ -3269,14 +3375,21 @@ function App() {
         isFit.current = s.fit
         setPlayheads(s.playheads)
         V(
-          s.fit && (aw !== s.w || ah !== s.h)
-            ? fit(
+          browser && viewer && s.fit
+            ? browser.fitReading(
                 s.board.items.filter((a) => a.parent === s.scope),
                 aw,
                 ah,
                 1.28,
               )
-            : { ...s.view, x: s.view.x + (aw - s.w) / 2, y: s.view.y + (ah - s.h) / 2 },
+            : s.fit && (aw !== s.w || ah !== s.h)
+              ? fit(
+                  s.board.items.filter((a) => a.parent === s.scope),
+                  aw,
+                  ah,
+                  1.28,
+                )
+              : { ...s.view, x: s.view.x + (aw - s.w) / 2, y: s.view.y + (ah - s.h) / 2 },
         )
       },
     },
@@ -3305,6 +3418,118 @@ function App() {
       dirty,
     },
   )
+  // Include a note that is still being typed in the local copy only. Escape
+  // will put the original board back without adding an undo step.
+  const recoveryBoard = useMemo(() => {
+    if (!browser || !draft) return board
+    const a = textItem()
+    if (!a) return board
+    const next = board.items.some((b) => b.id === a.id)
+      ? merge(board.items, [a])
+      : [...board.items, { ...a, parent: folder?.id }]
+    return { ...board, items: next }
+  }, [board, draft, folder?.id])
+  const projects = browser?.useProjects(tabs, recoveryBoard, viewer, modalOpen, notify)
+  const touch = browser?.useTouch({
+    project,
+    viewer,
+    locked: editLocked,
+    tool,
+    disabled: !!(busy || modal || picker || (!viewer && draft) || projects?.loading || tabs.busy),
+    editing: !!draft,
+    local,
+    hit,
+    down,
+    move,
+    end,
+    view,
+    history,
+    setView: (v) => {
+      isFit.current = false
+      V(v)
+    },
+    movable: (id) => idSet.has(id) && selected.every((a) => !a.locked),
+    begin: (type, start) => {
+      cancelClick()
+      gesture.current = {
+        type,
+        start,
+        v: view,
+        ids,
+        items: level,
+        add: [],
+        snap: type === 'move' ? snapGroup(level, ids) : undefined,
+      }
+    },
+    hold: (id, p) => {
+      cancelClick()
+      const a = items.find((a) => a.id === id)
+      if (a && !idSet.has(a.id)) S(grouped([a]))
+      contextRequest.current = { p, onItem: !!a }
+      setContextPending(true)
+    },
+    tap: (id, twice, el) => {
+      const a = items.find((a) => a.id === id)
+      if (twice) {
+        cancelClick()
+        const swatch = el.closest<HTMLElement>('[data-swatch]')
+        if (swatch && a?.kind === 'palette') {
+          swatch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+          return
+        }
+        if (!a) focus()
+        else if (a.kind === 'box') enterBox(a.id)
+        else if (viewer) focus([a])
+        else doubleClick(a)
+        return
+      }
+      if (viewer) return
+      if (!a) {
+        S([])
+        return
+      }
+      if (a.kind === 'video' && options.videoClick && idSet.has(a.id) && el.closest<HTMLElement>('.node'))
+        pendingClick(el.closest<HTMLElement>('.node')!)
+      S(grouped([a]))
+    },
+  })
+
+  const canvasEdit = browser?.useCanvasEdit({
+    project,
+    item:
+      selected.length === 1 &&
+      !one.locked &&
+      !one.asset?.missing &&
+      !editLocked &&
+      !draft &&
+      !busy &&
+      !modal &&
+      !picker &&
+      !renaming &&
+      tool === 'select'
+        ? one
+        : undefined,
+    view,
+    history: touch?.historyEnabled ? (redo) => history(redo, one.id) : undefined,
+    apply: (next) => change(merge(level, [next])),
+  })
+
+  useLayoutEffect(() => {
+    if (!browser) return
+    dismiss()
+    if (viewer) {
+      end(true)
+      D('')
+      picker?.close(true)
+      setRename(undefined)
+      setSpace(false)
+      setAlt(false)
+    }
+    if (isFit.current && area.current) {
+      const { clientWidth: w, clientHeight: h } = area.current
+      V(fitCanvas(items, w, h, 1.28))
+    }
+  }, [viewer])
   useEffect(() => tabs.connect(), [tabs])
   useEffect(() => {
     if (!tabs.booting) void tabs.mode(options.tabs)
@@ -3326,7 +3551,9 @@ function App() {
     <PlaybackContext.Provider value={playback}>
       <StudioContext.Provider value={previewPrefs}>
         <main
-          className={hidden ? 'hide' : ''}
+          data-draft={projects?.state}
+          data-document={projects?.kind}
+          className={viewer ? 'hide viewer' : hidden ? 'hide' : ''}
           style={
             {
               '--model-background':
@@ -3345,7 +3572,8 @@ function App() {
           }}
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
-            if (draft && !(e.target as HTMLElement).closest('.board,.format,.quickWrap')) finishText()
+            if (!viewer && draft && !(e.target as HTMLElement).closest('.board,.format,.quickWrap'))
+              finishText()
             if (!(e.target as HTMLElement).closest('.menu,.quickWrap,.menuTrigger,.align')) dismiss()
             if (
               !(e.target as HTMLElement).closest('input,textarea,select') &&
@@ -3361,7 +3589,8 @@ function App() {
             accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.flac,.weba,.glb,.gltf,.obj,.stl,image/jpeg,image/webp,image/png,image/gif,image/bmp,image/avif,video/mp4,video/webm,video/quicktime,video/ogg"
             ref={upload}
             onChange={(e) => {
-              void importFiles(Array.from(e.target.files || []), undefined, replace.current)
+              void importFiles(Array.from(e.target.files || []), uploadAt.current, replace.current)
+              uploadAt.current = undefined
               e.target.value = ''
             }}
           />
@@ -3375,27 +3604,29 @@ function App() {
               e.target.value = ''
             }}
           />
-          <Titlebar
-            tabs={tabs}
-            tabBar={tabs.bar ? <TabBar tabs={tabs} popup={menus.popup} /> : undefined}
-            autoHide={options.autoHideTitlebar}
-            keepVisible={renaming?.where === 'project' || tabs.dockAt !== undefined || tabDragVisible}
-            title={title}
-            dirty={dirty}
-            fileMenu={fileMenu}
-            activeMenu={menus.active}
-            drawer={drawer}
-            toggleLibrary={toggleLibrary}
-            close={() => state.current.exit()}
-            focus={fitSelected}
-          >
-            {renaming?.where === 'project' && (
-              <div className="projectEdit">
-                <InlineName name={renaming.name} label={tr('Project name')} done={finishName} />
-              </div>
-            )}
-          </Titlebar>
-          {tabs.enabled && (
+          {!viewer && (
+            <Titlebar
+              tabs={tabs}
+              tabBar={tabs.bar ? <TabBar tabs={tabs} popup={menus.popup} /> : undefined}
+              autoHide={options.autoHideTitlebar}
+              keepVisible={renaming?.where === 'project' || tabs.dockAt !== undefined || tabDragVisible}
+              title={title}
+              dirty={showDirty}
+              fileMenu={fileMenu}
+              activeMenu={menus.active}
+              drawer={drawer}
+              toggleLibrary={toggleLibrary}
+              close={() => state.current.exit()}
+              focus={fitSelected}
+            >
+              {renaming?.where === 'project' && (
+                <div className="projectEdit">
+                  <InlineName name={renaming.name} label={tr('Project name')} done={finishName} />
+                </div>
+              )}
+            </Titlebar>
+          )}
+          {!viewer && tabs.enabled && (
             <TabTransfer
               tabs={tabs}
               source={{
@@ -3409,18 +3640,18 @@ function App() {
               }}
             />
           )}
-          {menus.body}
+          {!viewer && menus.body}
           {tabs.pending && (
             <div className="panel importStatus" role="status">
               <span className="spin" />
               {tr('Opening project')}
             </div>
           )}
-          <div className="stage" inert={tabs.busy}>
+          <div className="stage" inert={tabs.busy || projects?.loading}>
             <div
               className={
                 'board tool-' +
-                (space ? 'pan' : tool) +
+                (viewer ? 'select' : space ? 'pan' : tool) +
                 (active
                   ? gesture.current?.type === 'pan'
                     ? ' moving panning'
@@ -3447,17 +3678,19 @@ function App() {
               onPointerDownCapture={(e) => {
                 pointer.current = local(e)
               }}
-              onPointerDown={down}
+              {...(touch?.handlers ?? {
+                onPointerDown: down,
+                onPointerMove: move,
+                onPointerUp: (e: PE<HTMLDivElement>) => end(false, local(e)),
+                onPointerCancel: () => end(true),
+              })}
               onDoubleClick={(e) => {
-                if (e.target === e.currentTarget && tool === 'select') focus()
+                if (!viewer && e.target === e.currentTarget && tool === 'select') focus()
               }}
-              onPointerMove={move}
-              onPointerUp={(e) => end(false, local(e))}
-              onPointerCancel={() => end(true)}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault()
-                if (busy || modal || picker || draft) return
+                if (viewer || busy || modal || picker || draft) return
                 const at = local(e)
                 const url = transferURL(e.dataTransfer)
                 const files = Array.from(e.dataTransfer.files)
@@ -3515,7 +3748,11 @@ function App() {
                     <ImagePlus />
                   </div>
                   <h2>{tr('Drop images, videos, audio, or 3D models here')}</h2>
-                  <p>{tr('Press Ctrl + V to paste an image, text, or a URL')}</p>
+                  <p>
+                    {projects && !folder && !path
+                      ? '草稿會自動儲存在此瀏覽器。選「檔案 → 儲存」可下載專案檔。'
+                      : tr('Press Ctrl + V to paste an image, text, or a URL')}
+                  </p>
                   <div>
                     <button className="primary" onClick={() => void importFiles()}>
                       <Plus />
@@ -3538,8 +3775,9 @@ function App() {
                         (a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
                       )
                     : layers
-                  ).map((a) => {
-                    if (!s && draft?.id === a.id) return null
+                  ).map((original) => {
+                    const a = !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
+                    if (!viewer && !s && draft?.id === a.id) return null
                     const r = display(a, view)
                     if (
                       a.kind !== 'video' &&
@@ -3575,6 +3813,7 @@ function App() {
                           a.kind +
                           (hasTag(a) && r.w >= 48 ? ' named' : '') +
                           (drawn && idSet.has(a.id) ? ' selected' : '') +
+                          (!s && canvasEdit?.mode && one?.id === a.id ? ' canvasEditing' : '') +
                           (a.id === destination ? ' dest' : '') +
                           (a.crop ? ' cropped' : '') +
                           (a.flip ? ' flip' : '') +
@@ -3594,6 +3833,7 @@ function App() {
                         }
                         onDoubleClick={(e) => {
                           if (
+                            !viewer &&
                             !e.altKey &&
                             tool === 'select' &&
                             !(e.target as HTMLElement).closest('button,input,.seek,.waveform')
@@ -3622,7 +3862,8 @@ function App() {
                               }
                               live={
                                 (active && gesture.current?.type === 'orbit' && idSet.has(a.id)) ||
-                                wheelModel?.id === a.id
+                                wheelModel?.id === a.id ||
+                                (canvasEdit?.mode === 'model' && !s && a.id === one.id)
                               }
                               a={a.crop && (a.kind === 'shape' || a.kind === 'ink') ? uncrop(a) : a}
                               notify={notify}
@@ -3697,6 +3938,7 @@ function App() {
                 )
               })}
               {alt &&
+                !canvasEdit?.mode &&
                 !active &&
                 !draft &&
                 !editLocked &&
@@ -3713,7 +3955,11 @@ function App() {
               {active && gesture.current?.type === 'orbit' && gesture.current.button === 2 && one && (
                 <LightBall prefs={canvas} a={one} frame={frame} w={aw} h={ah} />
               )}
-              {drawn && selected.length === 1 && one.kind === 'shape' && !one.crop
+              {canvasEdit?.lighting && (
+                <LightBall prefs={canvas} a={canvasEdit.lighting} frame={frame} w={aw} h={ah} />
+              )}
+              {canvasEdit?.overlay}
+              {drawn && !canvasEdit?.mode && selected.length === 1 && one.kind === 'shape' && !one.crop
                 ? !editLocked &&
                   !one.locked &&
                   shapeHandles(one).map((p, i) => {
@@ -3727,7 +3973,8 @@ function App() {
                       />
                     )
                   })
-                : drawn && (
+                : drawn &&
+                  !canvasEdit?.mode && (
                     <div className="frame" style={pos(frame)}>
                       {!editLocked &&
                         selected.every((a) => resizable(a) && !a.locked) &&
@@ -3755,7 +4002,8 @@ function App() {
                 )
               })}
               {marquee && <div className="marquee" style={pos(marquee)} />}
-              {draft && (
+              {/* The draft stays in state while a narrow viewport hides its editor. */}
+              {!viewer && draft && (
                 <TextEditor
                   key={draft.id}
                   a={draft}
@@ -3929,12 +4177,14 @@ function App() {
                   />
                 )}
                 {!editLocked &&
+                  canvasEdit?.mode !== 'crop' &&
                   (draft || (drawn && (options.quick || menu === 'align' || menu === 'stroke'))) &&
                   !renaming &&
                   !active &&
                   !modal && (
                     <QuickBar
                       drawer={drawer}
+                      modelMode={canvasEdit?.modelMode}
                       format={format}
                       wheel={formatWheel}
                       editing={!!draft}
@@ -3952,7 +4202,8 @@ function App() {
                   )}
               </>
             )}
-            {hidden && (
+            {viewer && browser && <browser.OpenButton open={() => modalOpen('開啟專案')} />}
+            {hidden && !viewer && (
               <button
                 className="restore panel"
                 title={tr('Exit focus mode  Tab')}
@@ -4066,11 +4317,72 @@ function App() {
               </div>
             </Modal>
           )}
-          {modal === 'prefs' && (
+          {modal === 'prefs' && !browser && (
             <aside className="browserSettings panel">
               <SettingsPanel value={prefs} update={updatePrefs} />
               <button onClick={() => D('')}>{tr('Close')}</button>
             </aside>
+          )}
+          {modal === 'prefs' && browser && !viewer && (
+            <Modal title={tr('Settings…').replace('…', '')} close={() => D('')}>
+              <SettingsPanel
+                value={prefs}
+                update={updatePrefs}
+                extra={(page) =>
+                  page === 4 ? touch?.settings : browser?.settings(page, projects?.status ?? '')
+                }
+              />
+            </Modal>
+          )}
+          {projects?.loading && (
+            <div className="veil busy">
+              <div className="panel" role="status">
+                {tr('Opening project')}
+              </div>
+            </div>
+          )}
+          {browser && projects && browser.panels.includes(modal) && (!viewer || modal === '開啟專案') && (
+            <Modal title={modal} close={() => D('')}>
+              <browser.WebPanel
+                name={modal}
+                projects={projects}
+                locked={editLocked}
+                picker={() => {
+                  D('')
+                  file.current?.click()
+                }}
+                back={
+                  folder
+                    ? () => {
+                        D('')
+                        enterBox(folder.parent)
+                      }
+                    : undefined
+                }
+                {...{ board, items, selected, canvas }}
+                open={modalOpen}
+                insert={(a) => {
+                  D('')
+                  add([a], uploadAt.current)
+                  uploadAt.current = undefined
+                }}
+                apply={(a) => {
+                  D('')
+                  change(merge(items, [a]))
+                }}
+                commit={(b) => {
+                  commit(b)
+                  if (!b.items.some((a) => a.asset?.missing)) D('')
+                }}
+                run={(task) => {
+                  D('')
+                  setBusy(tr('Exporting assets'))
+                  void task(encodeWeb!)
+                    .catch(error)
+                    .finally(() => setBusy(''))
+                }}
+              />
+            </Modal>
           )}
           {sampling && !busy && !importer.progress && !toast && (
             <div role="status" className="panel importStatus">
@@ -4096,11 +4408,12 @@ function App() {
               <CloseButton title={tr('Cancel import')} onClick={importer.cancel} />
             </div>
           )}
-          {busy && (
+          {(busy || conversion) && (
             <div className="veil busy">
               <div className="panel" role="status">
                 {savePercent === undefined ? <span className="spin" /> : null}
-                {busy}
+                {conversion?.status ?? busy}
+                {conversion && <CloseButton title="取消轉檔" onClick={() => conversion.controller.abort()} />}
                 {savePercent !== undefined && (
                   <>
                     <div

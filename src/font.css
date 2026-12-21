@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 4px;
+  max-height: 342px;
 }
 .fontMenu label {
   display: flex;
@@ -46,23 +46,22 @@
 .fontList button {
   width: 100%;
   display: grid;
-  grid-template-columns: 15px minmax(0, 1fr) 36px 80px;
+  grid-template-columns: 19px minmax(0, 1fr) 36px 80px;
   align-items: center;
   text-align: left;
-  padding: 0 6px 0 4px;
+  gap: 6px;
+  padding: 0 7px;
   height: 33px;
   color: var(--text);
   line-height: 1.2;
 }
-.fontList button[data-highlight] {
-  background: var(--hover);
-}
-.fontList button[aria-selected='true'] {
-  background: var(--selected);
+.fontList button > div {
+  display: grid;
+  place-items: center;
 }
 .fontList button svg {
-  display: block;
-  color: var(--mint);
+  width: 16px;
+  height: 16px;
 }
 .fontList button span {
   font-size: 15px;

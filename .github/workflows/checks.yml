@@ -1,0 +1,51 @@
+name: Check GoRef
+on:
+  push:
+    branches: ['feat/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-goref-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: node tools/sync-version.mjs --check
+      - run: npm ci
+      - run: npm test
+      - run: npm run tauri -- build --no-bundle
+      - run: cargo test --manifest-path src-tauri/thumbnail/Cargo.toml --locked --release
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
+      - name: Check startup and project handoff in the Windows application
+        run: node tests/windows-launch.mjs
+      - name: Check the desktop build's language and preferences in Edge
+        run: node tests/ui.mjs --defaults
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goref-web
+          path: web/dist/
+          if-no-files-found: error
+          retention-days: 7

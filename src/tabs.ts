@@ -1,3 +1,4 @@
+import { webBuild } from './platform.ts'
 import { rebindMedia } from './paste.ts'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -39,7 +40,7 @@ export type Sheet = {
   title: string
   dirty: boolean
 }
-export type Tab = { sheet: Sheet; pinned: boolean }
+export type Tab = { sheet: Sheet; pinned: boolean; recovered?: boolean }
 type WireTab = {
   sheet: Omit<Sheet, 'playheads'> & { positions: ReturnType<Playheads['snapshot']> }
   pinned: boolean
@@ -357,6 +358,22 @@ export class Tabs {
     if (separate && desktop) void this.detach(tab, undefined, true)
     else this.add(tab)
   }
+  // Browser drafts use a stable ID independent of their filename. Two
+  // downloads called Untitled.goref can be different projects.
+  openBrowser(board: Board, project: string, pinned: boolean, fileName = '', recovered = false) {
+    if (desktop) return
+    const existing = this.list.find((t) => t.sheet.project === project)
+    if (existing) {
+      this.show(existing)
+      return
+    }
+    this.closed = this.closed.filter((t) => t.sheet.project !== project)
+    const sheet = this.editor.create({ board, doc: '', path: fileName, mode: 'copy' })
+    sheet.project = project
+    sheet.playheads = new Playheads(project)
+    if (!this.enabled) this.list = []
+    this.add({ sheet, pinned, recovered }, this.list.length, true)
+  }
   private existing(path: string) {
     const opened = this.list.find((t) => sameFile(t.sheet.path, path))
     if (opened) {
@@ -421,7 +438,7 @@ export class Tabs {
     }
     if (!this.prepare()) return
     const tab = this.closed.pop()
-    if (!tab || this.existing(tab.sheet.path)) return
+    if (!tab || (!webBuild && this.existing(tab.sheet.path))) return
     this.add(tab, this.list.length, true)
   }
   release() {
@@ -439,11 +456,12 @@ export class Tabs {
     for (const tab of targets) {
       const s = tab.sheet
       s.playheads.flush()
-      if (remember && (!s.dirty || s.doc || s.path)) {
-        // Reopening an explicitly closed project must not retain discarded edits.
+      const browser = webBuild
+      if (remember && (browser || !s.dirty || s.doc || s.path)) {
+        // A web tab keeps the local recovery copy, not just the last download.
         s.past = []
         s.future = []
-        if (s.dirty)
+        if (s.dirty && !browser)
           tab.sheet = this.editor.create({
             board: { ...s.saved, canvas: s.savedCanvas },
             path: s.path,
