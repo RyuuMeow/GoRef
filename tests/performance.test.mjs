@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { appendHistory, imageEdge, modelEdge, previewPixels, viewportIndex } from '../src/performance.ts'
+import { snapGroup, snapMove } from '../src/snap.ts'
 import { display, intersects } from '../src/model.ts'
 
 test('preview resolution accounts for display scale and reversible crops', () => {
@@ -43,4 +44,36 @@ test('indexed pan matches brute force with large items, negative positions, play
     }
   }
   assert.ok(index({ x: 0, y: 0, z: 1 }, screen).length < 150)
+})
+
+test('dense board snaps preserve long guides, equal gaps and box hit order', () => {
+  const frame = { x: 0, y: 0, w: 20, h: 20 }
+  const far = Array.from({ length: 2000 }, (_, i) => ({ ...frame, x: 2000 + i * 30, y: 800 + i * 50 }))
+  const peers = [
+    { ...frame, x: -60 },
+    { ...frame, x: -30 },
+    { ...frame, x: 100, y: -10000 },
+    { ...frame, x: 20000, y: 120 },
+  ]
+  for (const delta of [
+    { x: 2, y: 0 },
+    { x: 96, y: 116 },
+    { x: 16, y: 20 },
+    { x: -84, y: -10 },
+  ]) {
+    for (const zoom of [0.1, 1, 10]) {
+      const expected = snapMove(frame, delta, peers, zoom, 12)
+      assert.deepEqual(snapMove(frame, delta, [...far, ...peers], zoom, 12), expected)
+    }
+  }
+  const boxes = ['lower', 'upper', 'locked', 'moving'].map((id) => ({
+    ...frame,
+    kind: 'box',
+    id,
+    locked: id === 'locked',
+  }))
+  assert.deepEqual(
+    snapGroup(boxes, ['moving']).boxes.map((b) => b.id),
+    ['upper', 'lower'],
+  )
 })

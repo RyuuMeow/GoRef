@@ -1,7 +1,11 @@
-import { useEffect, useState, useLayoutEffect } from 'react'
+import { createContext, useContext, useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { type Item } from './model.ts'
 import { imageEdge, previewPixels } from './performance.ts'
 import { browserFile } from './storage.ts'
+
+// Newly visible media must request its on-screen resolution even if the
+// canvas is temporarily transforming a layout from an earlier zoom level.
+export const PreviewZoom = createContext<number | undefined>(undefined)
 
 // Zoom can cross several resolution thresholds in one gesture. Keep the
 // previous frame until the user settles on a size.
@@ -21,26 +25,21 @@ const waiting = new Map<string, { task: Promise<Blob | undefined>; users: AbortS
 // Copies of an asset can share a single decoded URL. Revoke it when its last
 // canvas or library view unmounts, even though the compressed preview is cached.
 const active = new WeakMap<Blob, { url: string; users: number }>()
-function useImageURL(blob: Blob | undefined) {
-  const [url, set] = useState<string>()
-  useLayoutEffect(() => {
-    if (!blob) {
-      set(undefined)
-      return
-    }
-    const image = active.get(blob) ?? { url: URL.createObjectURL(blob), users: 0 }
-    active.set(blob, image)
-    image.users++
-    set(image.url)
-    return () => {
+function retain(blob: Blob) {
+  const image = active.get(blob) ?? { url: URL.createObjectURL(blob), users: 0 }
+  active.set(blob, image)
+  image.users++
+  return {
+    url: image.url,
+    release() {
       if (!--image.users) {
         active.delete(blob)
         URL.revokeObjectURL(image.url)
       }
-    }
-  }, [blob])
-  return url
+    },
+  }
 }
+
 // Bound simultaneous full-size decodes even if a board reveals hundreds of images.
 const slots = [Promise.resolve(), Promise.resolve()]
 let next = 0
@@ -132,25 +131,59 @@ function Scaled({
   fail,
   image,
 }: Props & { image: React.ImgHTMLAttributes<HTMLImageElement> }) {
-  const edge = useSettledSize(imageEdge(a, thumbnail ? 200 : previewPixels(a, zoom, devicePixelRatio)))
-  const [preview, show] = useState<Blob | null>()
-  const url = useImageURL(preview ?? undefined)
-  useEffect(() => {
-    if (!edge) {
-      show(undefined)
-      return
-    }
+  const liveZoom = useContext(PreviewZoom) ?? zoom
+  const edge = useSettledSize(imageEdge(a, thumbnail ? 200 : previewPixels(a, liveZoom, devicePixelRatio)))
+  const element = useRef<HTMLImageElement>(null)
+  const visible = useRef<ReturnType<typeof retain> | undefined>(undefined)
+  useLayoutEffect(() => () => visible.current?.release(), [])
+  useLayoutEffect(() => {
+    const img = element.current!
     const controller = new AbortController()
-    void request(a, src, edge, controller.signal).then((blob) => {
-      if (!controller.signal.aborted) show(blob ?? null)
-    })
+    const { signal } = controller
+    // The displayed URL belongs to the mounted image, not to a zoom request.
+    // Keep it valid until its replacement is decoded, including full -> preview.
+    async function swap(blob?: Blob) {
+      if (signal.aborted) return
+      const next = blob && retain(blob)
+      const url = next?.url ?? src
+      if (img.getAttribute('src') === url) {
+        next?.release()
+        return
+      }
+      if (img.hasAttribute('src')) {
+        const candidate = new Image()
+        candidate.crossOrigin = 'anonymous'
+        candidate.src = url
+        try {
+          await candidate.decode()
+        } catch {
+          next?.release()
+          if (next && !signal.aborted) await swap()
+          return
+        }
+      }
+      if (signal.aborted) {
+        next?.release()
+        return
+      }
+      img.src = url
+      visible.current?.release()
+      visible.current = next
+    }
+    if (edge) void request(a, src, edge, signal).then(swap)
+    else void swap()
     return () => controller.abort()
   }, [src, edge])
   return (
     <img
       {...image}
-      src={edge && preview !== null ? url : src}
-      onError={() => (url && edge ? show(null) : fail?.())}
+      ref={element}
+      onError={(e) => {
+        if (!visible.current) return fail?.()
+        e.currentTarget.src = src
+        visible.current.release()
+        visible.current = undefined
+      }}
     />
   )
 }

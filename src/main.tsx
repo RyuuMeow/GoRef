@@ -6,7 +6,9 @@ import { publish, plainText } from './clipboard.ts'
 import { captureTree, pasteTree, rebindMedia } from './paste.ts'
 import { LightBall } from './LightBall.tsx'
 import { bake } from './bake.ts'
-import { CropView, CropEdges, cropCursor } from './CropView.tsx'
+import { CanvasNode, type NodeActions } from './CanvasNode.tsx'
+import { PreviewZoom } from './Picture.tsx'
+import { CropEdges, cropCursor } from './CropView.tsx'
 import { fitModel } from './framing.ts'
 import { uncrop, cropped, trimEdge, edgeAt } from './crop.ts'
 import { StudioContext, useStudioPrefs } from './ModelSurface.tsx'
@@ -94,7 +96,6 @@ import {
   type Sort,
   item,
   resizable,
-  textScale,
   scaleSize,
   uid,
   clamp,
@@ -128,7 +129,7 @@ import {
 import { colors, useToolPrefs, paletteColors, type StrokePrefs } from './toolPrefs.ts'
 import { Playheads, prunePlayheads } from './playheads.ts'
 import { PlaybackContext } from './Playback.tsx'
-import { boxColors, skipPlaying, BoxFace, Content, Button, CloseButton, UrlForm } from './Media.tsx'
+import { boxColors, skipPlaying, BoxFace, Button, CloseButton, UrlForm } from './Media.tsx'
 import { layouts, alignments, Help, QuickBar, Library, type Order, type Action } from './Panels.tsx'
 import '@fontsource/caveat/latin-600.css'
 import './style.css'
@@ -407,6 +408,18 @@ function App() {
     isFit = useRef(true),
     layoutRef = useRef(board.items)
   const [view, V] = useState<View>(() => fit(initial.items, size.w, size.h, 1.28))
+  // While scrolling or pinching, scale one layer instead of laying out every
+  // item. Keep hit testing, culling, labels and handles at the live zoom.
+  const [scaleFrom, setScaleFrom] = useState<number>()
+  const zoomTimer = useRef(0)
+  useEffect(() => () => clearTimeout(zoomTimer.current), [])
+  function holdLayout() {
+    // Keep small boards pixel-perfect and bound rounding during very long pinches.
+    if (layers.length < 64) return
+    if (!scaleFrom || view.z / scaleFrom > 2 || view.z / scaleFrom < 0.5) setScaleFrom(view.z)
+    clearTimeout(zoomTimer.current)
+    zoomTimer.current = window.setTimeout(() => setScaleFrom(undefined), 140)
+  }
   const [menu, M] = useState(''),
     [modal, D] = useState('')
   const menus = useMenu()
@@ -1939,9 +1952,12 @@ function App() {
     } else S(g.add)
     if (g.type === 'move' || g.type === 'resize' || g.type === 'reshape') g.snap = snapGroup(g.items, g.ids)
     gesture.current = g
-    ;(
-      (e.target as HTMLElement).closest<HTMLElement>('[data-swatch],[data-item]') || e.currentTarget
-    ).setPointerCapture(e.pointerId)
+    // A pan can unmount the node under the original pointer.
+    const capture =
+      g.type === 'pan'
+        ? e.currentTarget
+        : ((e.target as HTMLElement).closest<HTMLElement>('[data-swatch],[data-item]') ?? e.currentTarget)
+    capture.setPointerCapture(e.pointerId)
   }
   function move(e: PE<HTMLDivElement>) {
     const g = gesture.current,
@@ -1989,13 +2005,7 @@ function App() {
         const group = g.snap
         if (!group) break
         const at = world(p, g.v)
-        const target = g.items
-          .slice()
-          .reverse()
-          .find(
-            (a) =>
-              a.kind === 'box' && !g.ids.includes(a.id) && !a.locked && intersects(a, rect(at.x, at.y, 0, 0)),
-          )
+        const target = group.boxes.find((a) => intersects(a, rect(at.x, at.y, 0, 0)))
         g.target = target?.id
         highlightBox(g.target)
         const snap = snapMove(
@@ -2571,6 +2581,7 @@ function App() {
         }
         return
       }
+      holdLayout()
       zoomBy(factor, local(e))
     },
     paste: async (e) => {
@@ -3450,6 +3461,7 @@ function App() {
     history,
     setView: (v) => {
       isFit.current = false
+      if (v.z !== view.z) holdLayout()
       V(v)
     },
     movable: (id) => idSet.has(id) && selected.every((a) => !a.locked),
@@ -3549,9 +3561,40 @@ function App() {
           .sort((a, b) => a.sheet.project.localeCompare(b.sheet.project))
           .map((t) => (t === tabs.active ? null : t.sheet))
       : [null]
+  const handlers: NodeActions = {
+    notify,
+    finishName,
+    doubleClick,
+    selectAudio(a, alternate) {
+      if (!space && tool === 'select' && !draft && !idSet.has(a.id)) S(grouped([a], alternate))
+    },
+    relink: (id) => void importFiles(undefined, undefined, id),
+    trim: (id, trim) => change(items.map((b) => (b.id === id ? { ...b, trim } : b))),
+    recolor(a, i, el) {
+      chooseColor(
+        el,
+        a.palette![i],
+        (c) => ({ ...a, palette: a.palette!.map((v, j) => (i === j ? c : v)) }),
+        (color) => {
+          const swatches = [...defaults.palette.swatches]
+          while (swatches.length <= i) swatches.push(colors[swatches.length % colors.length])
+          swatches[i] = color
+          remember({ palette: { ...defaults.palette, swatches } })
+        },
+      )
+    },
+  }
+  const actions = useRef(handlers)
+  useLayoutEffect(() => {
+    actions.current = handlers
+  })
   const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
+  const plane = { x: 0, y: 0, z: view.z }
+  const pan = 'translate3d(' + view.x + 'px,' + view.y + 'px,0)'
+  const layoutZoom = scaleFrom ?? view.z
+  const planeClip = { ...screenRect, x: screenRect.x - view.x, y: screenRect.y - view.y }
   const indexLevel = useMemo(() => (temp ? undefined : viewportIndex(layers)), [layers, temp])
-  const pinSelection = active && idSet.size > 0
+  const pinSelection = active && gesture.current?.type !== 'pan' && idSet.size > 0
   const onScreen = useMemo(
     () =>
       !indexLevel || pinSelection || renaming || canvasEdit?.mode ? layers : indexLevel(view, screenRect),
@@ -3670,9 +3713,11 @@ function App() {
                     ? ' moving panning'
                     : gesture.current?.type === 'orbit'
                       ? ' moving orbiting orbit' + gesture.current.button
-                      : gesture.current?.type === 'move' && selected.some((a) => !a.locked)
-                        ? ' moving moveItem'
-                        : ' moving'
+                      : gesture.current?.type === 'crop'
+                        ? ' moving cropping'
+                        : gesture.current?.type === 'move' && selected.some((a) => !a.locked)
+                          ? ' moving moveItem'
+                          : ' moving'
                   : '')
               }
               ref={area}
@@ -3778,181 +3823,115 @@ function App() {
                   </div>
                 </div>
               )}
-              {renderSheets.map((s) => (
-                <PlaybackContext.Provider
-                  key={s?.project ?? project}
-                  value={s ? { ...playback, playheads: s.playheads } : playback}
-                >
-                  {(s
-                    ? s.board.items.filter(
-                        (a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
-                      )
-                    : onScreen
-                  ).map((original) => {
-                    const a = !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
-                    if (!viewer && !s && draft?.id === a.id) return null
-                    const r = display(a, view)
-                    if (
-                      a.kind !== 'video' &&
-                      a.kind !== 'audio' &&
-                      renaming?.id !== a.id &&
-                      !intersects(r, screenRect) &&
-                      !(active && idSet.has(a.id))
-                    )
-                      return null
-                    return (
-                      <div
-                        key={(s?.project ?? project) + ':' + a.id}
-                        data-item={s ? undefined : a.id}
-                        aria-label={s ? undefined : a.name}
-                        aria-hidden={s ? true : undefined}
-                        onPointerDownCapture={
-                          a.kind === 'audio'
-                            ? (e) => {
-                                if (
-                                  e.button === 0 &&
-                                  !space &&
-                                  tool === 'select' &&
-                                  !draft &&
-                                  !idSet.has(a.id) &&
-                                  (e.target as HTMLElement).closest('.waveform,input,button')
-                                )
-                                  S(grouped([a], e.altKey))
-                              }
-                            : undefined
-                        }
-                        className={
-                          (s ? 'backgroundMedia ' : 'node ') +
-                          a.kind +
-                          (hasTag(a) && r.w >= 48 ? ' named' : '') +
-                          (drawn && idSet.has(a.id) ? ' selected' : '') +
-                          (!s && canvasEdit?.mode && one?.id === a.id ? ' canvasEditing' : '') +
-                          (a.id === destination ? ' dest' : '') +
-                          (a.crop ? ' cropped' : '') +
-                          (a.flip ? ' flip' : '') +
-                          (a.locked ? ' locked' : '')
-                        }
-                        style={
-                          ['text', 'ink', 'shape', 'box'].includes(a.kind)
-                            ? {
-                                ...pos(r),
-                                width: a.kind === 'box' ? 200 : a.w / textScale(a),
-                                height: a.kind === 'box' ? 132 : a.h / textScale(a),
-                                transform:
-                                  'scale(' + view.z * (a.kind === 'box' ? a.w / 200 : textScale(a)) + ')',
-                                transformOrigin: '0 0',
-                              }
-                            : pos(r)
-                        }
-                        onDoubleClick={(e) => {
-                          if (
-                            !viewer &&
-                            !e.altKey &&
-                            tool === 'select' &&
-                            !(e.target as HTMLElement).closest('button,input,.seek,.waveform')
+              {/* Labels and controls stay at their normal screen size. */}
+              <div
+                className="canvasPlane"
+                style={{
+                  transform: pan + ' scale(' + view.z / layoutZoom + ')',
+                }}
+              >
+                <PreviewZoom.Provider value={scaleFrom ? view.z : undefined}>
+                  {renderSheets.map((s) => (
+                    <PlaybackContext.Provider
+                      key={s?.project ?? project}
+                      value={s ? { ...playback, playheads: s.playheads } : playback}
+                    >
+                      {(s
+                        ? s.board.items.filter(
+                            (a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
                           )
-                            doubleClick(a)
-                        }}
-                      >
-                        <CropView crop={a.kind === 'video' ? undefined : a.crop}>
-                          {a.kind === 'box' ? (
-                            <BoxFace a={a} contents={contents.get(a.id) ?? []} target={a.id === destination}>
-                              {renaming?.where === 'canvas' && renaming.id === a.id ? (
-                                <InlineName label={tr('Asset name')} name={a.name} done={finishName} />
-                              ) : undefined}
-                            </BoxFace>
-                          ) : (
-                            <Content
-                              zoom={view.z}
-                              nearby={
-                                !!s || !options.pauseTabs || idSet.has(a.id) || intersects(r, screenRect)
-                              }
-                              audioEdit={
-                                a.kind === 'audio' && tool === 'select' && !editLocked && !a.locked
-                                  ? {
-                                      alt,
-                                      change: (trim) =>
-                                        change(items.map((b) => (b.id === a.id ? { ...b, trim } : b))),
-                                    }
-                                  : undefined
-                              }
-                              live={
-                                (active && gesture.current?.type === 'orbit' && idSet.has(a.id)) ||
-                                wheelModel?.id === a.id ||
-                                (canvasEdit?.mode === 'model' && !s && a.id === one.id)
-                              }
-                              a={a.crop && (a.kind === 'shape' || a.kind === 'ink') ? uncrop(a) : a}
-                              notify={notify}
-                              relink={
-                                !editLocked && !a.locked
-                                  ? () => void importFiles(undefined, undefined, a.id)
-                                  : undefined
-                              }
-                              recolor={
-                                tool === 'select' && !editLocked && !a.locked
-                                  ? (i, el) =>
-                                      chooseColor(
-                                        el,
-                                        a.palette![i],
-                                        (c) => ({
-                                          ...a,
-                                          palette: a.palette!.map((v, j) => (i === j ? c : v)),
-                                        }),
-                                        (color) => {
-                                          const swatches = [...defaults.palette.swatches]
-                                          while (swatches.length <= i)
-                                            swatches.push(colors[swatches.length % colors.length])
-                                          swatches[i] = color
-                                          remember({ palette: { ...defaults.palette, swatches } })
-                                        },
-                                      )
-                                  : undefined
-                              }
-                            />
-                          )}
-                        </CropView>
-                      </div>
-                    )
-                  })}
-                </PlaybackContext.Provider>
-              ))}
-              {nameLayers.map((a) => {
-                if (a.kind === 'box') return null
-                const editing = renaming?.where === 'canvas' && renaming.id === a.id
-                if (!editing && (!hasTag(a) || hidden || draft?.id === a.id)) return null
-                const r = display(a, view)
-                if (!editing && (r.w < 48 || !intersects(r, screenRect))) return null
-                const x = editing ? clamp(r.x, 4, aw - 190) : r.x
-                const y = editing ? clamp(r.y - 24, 1, ah - 26) : r.y - 20
-                return (
-                  <div
-                    key={a.id}
-                    data-item={a.id}
-                    className={'nameTag' + (editing ? ' editing' : '') + (idSet.has(a.id) ? ' chosen' : '')}
-                    style={{ left: x, top: y, maxWidth: editing ? 188 : Math.min(225, r.w) }}
-                  >
-                    {editing ? (
-                      <InlineName label={tr('Asset name')} name={a.name} done={finishName} />
-                    ) : (
-                      <button
-                        title={a.name}
-                        onPointerDown={(e) => {
-                          if (e.button === 0 && !space) e.stopPropagation()
-                        }}
-                        onClick={() => {
-                          if (!space) {
-                            pick([a.id])
-                            if (!editLocked && !a.locked)
-                              setRename({ where: 'canvas', id: a.id, name: a.name })
-                          }
-                        }}
-                      >
-                        {a.name}
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
+                        : onScreen
+                      ).map((original) => {
+                        const a =
+                          !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
+                        if (!viewer && !s && draft?.id === a.id) return null
+                        const r = display(a, plane)
+                        if (
+                          a.kind !== 'video' &&
+                          a.kind !== 'audio' &&
+                          renaming?.id !== a.id &&
+                          !intersects(r, planeClip) &&
+                          !(pinSelection && idSet.has(a.id))
+                        )
+                          return null
+                        return (
+                          <CanvasNode
+                            key={(s?.project ?? project) + ':' + a.id}
+                            a={a}
+                            zoom={layoutZoom}
+                            named={hasTag(a) && r.w >= 48}
+                            selected={drawn && idSet.has(a.id)}
+                            background={!!s}
+                            editing={!s && !!canvasEdit?.mode && one?.id === a.id}
+                            target={a.id === destination}
+                            contents={contents.get(a.id)}
+                            renaming={renaming?.where === 'canvas' && renaming.id === a.id}
+                            editable={!editLocked && !a.locked}
+                            selectTool={!viewer && tool === 'select'}
+                            alt={a.kind === 'audio' && alt}
+                            nearby={
+                              a.kind !== 'video' ||
+                              !!s ||
+                              !options.pauseTabs ||
+                              idSet.has(a.id) ||
+                              intersects(r, planeClip)
+                            }
+                            live={
+                              (active && gesture.current?.type === 'orbit' && idSet.has(a.id)) ||
+                              wheelModel?.id === a.id ||
+                              (canvasEdit?.mode === 'model' && !s && a.id === one.id)
+                            }
+                            language={options.language === 'system' ? systemLanguage : options.language}
+                            actions={actions}
+                          />
+                        )
+                      })}
+                    </PlaybackContext.Provider>
+                  ))}
+                </PreviewZoom.Provider>
+              </div>
+              <div className="canvasPlane" style={{ transform: pan }}>
+                {nameLayers.map((a) => {
+                  if (a.kind === 'box') return null
+                  const editing = renaming?.where === 'canvas' && renaming.id === a.id
+                  if (!editing && (!hasTag(a) || hidden || draft?.id === a.id)) return null
+                  const r = display(a, plane)
+                  if (!editing && (r.w < 48 || !intersects(r, planeClip))) return null
+                  const x = editing ? clamp(r.x + view.x, 4, aw - 190) - view.x : r.x
+                  const y = editing ? clamp(r.y + view.y - 24, 1, ah - 26) - view.y : r.y - 20
+                  return (
+                    <div
+                      key={a.id}
+                      data-item={a.id}
+                      className={'nameTag' + (editing ? ' editing' : '') + (idSet.has(a.id) ? ' chosen' : '')}
+                      style={{
+                        transform: 'translate(' + x + 'px,' + y + 'px)',
+                        maxWidth: editing ? 188 : Math.min(225, r.w),
+                      }}
+                    >
+                      {editing ? (
+                        <InlineName label={tr('Asset name')} name={a.name} done={finishName} />
+                      ) : (
+                        <button
+                          title={a.name}
+                          onPointerDown={(e) => {
+                            if (e.button === 0 && !space) e.stopPropagation()
+                          }}
+                          onClick={() => {
+                            if (!space) {
+                              pick([a.id])
+                              if (!editLocked && !a.locked)
+                                setRename({ where: 'canvas', id: a.id, name: a.name })
+                            }
+                          }}
+                        >
+                          {a.name}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
               {alt &&
                 !canvasEdit?.mode &&
                 !active &&

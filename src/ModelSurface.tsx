@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, useRef } from 'react'
 import { resolution } from './framing.ts'
 import { modelEdge, previewPixels } from './performance.ts'
-import { useSettledSize } from './Picture.tsx'
+import { PreviewZoom, useSettledSize } from './Picture.tsx'
 import { webBuild } from './platform.ts'
 import { Box } from 'lucide-react'
 import { type Item } from './model.ts'
@@ -40,8 +40,9 @@ export function ModelSurface({
   const [painted, showCanvas] = useState(false)
   const visible = useRef<HTMLCanvasElement>(null)
   const project = useContext(StudioContext)
+  const liveZoom = useContext(PreviewZoom) ?? zoom
   const size = useSettledSize(
-    modelEdge(previewPixels(a, zoom, devicePixelRatio), project.previewWidth, webBuild || zoom < 0.5),
+    modelEdge(previewPixels(a, liveZoom, devicePixelRatio), project.previewWidth, webBuild || liveZoom < 0.5),
   )
   const width = project.previewWidth === 768 ? 480 : project.previewWidth === 1024 ? 640 : 1024
   const prefs = a.light?.unlit ? studioDefault : project
