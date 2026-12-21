@@ -587,7 +587,10 @@ function App() {
     !isDocument(a) &&
     !['box', 'audio', 'link'].includes(a.kind) &&
     !(a.kind === 'video' && embedded(source(a)))
-  const hasTag = (a: Item) => showNames && !['text', 'shape', 'box'].includes(a.kind)
+  const hasTag = (a: Item) =>
+    showNames &&
+    !['text', 'shape', 'box'].includes(a.kind) &&
+    !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
   const quickAt = pt(
     frame.x + frame.w / 2,
@@ -1590,9 +1593,10 @@ function App() {
       const restore = saved && (!saved.scope || boxes.has(saved.scope)) && (!select || saved.scope === parent)
       const target = restore ? saved.scope : key || parent
       const list = next.filter((i) => i.parent === target)
+      const picked = restore && saved.ids.length ? new Set(saved.ids) : undefined
       setScope(target)
       T('select')
-      S(select ?? (restore ? list.filter((a) => saved.ids.includes(a.id)).map((a) => a.id) : []))
+      S(select ?? (picked ? list.filter((a) => picked.has(a.id)).map((a) => a.id) : []))
       returnViews.current = restore ? saved.back : new Map()
       isFit.current = restore ? saved.fit : true
       V(
@@ -4463,6 +4467,7 @@ function App() {
                   !canvasEdit?.mode && (
                     <div className="frame" style={pos(frame)}>
                       {!editLocked &&
+                        !docs.topicEditor &&
                         selected.every((a) => resizable(a) && !a.locked) &&
                         [0, 1, 2, 3].map((i) => <span key={i} data-corner={i} className={'corner c' + i} />)}
                     </div>
@@ -4505,28 +4510,32 @@ function App() {
             </div>
             {!hidden && (
               <>
-                {boxViews && (
-                  <BoxTabs
-                    views={boxViews}
-                    moveOut={inBoxTab && moveOut}
-                    boxes={boxes}
-                    change={(key) => {
-                      if (tabs.prepare()) showBoxTab(key)
-                    }}
-                    close={closeBoxTab}
-                  />
-                )}
-                {folder && !inBoxTab && (
-                  <div className="boxTrail panel">
-                    <button title={tr('Go up one level  Alt+←')} onClick={() => enterBox(folder.parent)}>
-                      <CornerLeftUp />
-                      <span>
-                        {board.items.find((a) => a.id === folder.parent)?.name ?? tr('Main canvas')}
-                      </span>
-                    </button>
-                    <i />
-                    <b title={folder.name}>{folder.name}</b>
-                    {moveOut}
+                {(boxViews || folder) && (
+                  <div className={boxViews ? 'boxNavigation' : undefined}>
+                    {boxViews && (
+                      <BoxTabs
+                        views={boxViews}
+                        moveOut={inBoxTab && moveOut}
+                        boxes={boxes}
+                        change={(key) => {
+                          if (tabs.prepare()) showBoxTab(key)
+                        }}
+                        close={closeBoxTab}
+                      />
+                    )}
+                    {folder && !inBoxTab && (
+                      <div className="boxTrail panel">
+                        <button title={tr('Go up one level  Alt+←')} onClick={() => enterBox(folder.parent)}>
+                          <CornerLeftUp />
+                          <span>
+                            {board.items.find((a) => a.id === folder.parent)?.name ?? tr('Main canvas')}
+                          </span>
+                        </button>
+                        <i />
+                        <b title={folder.name}>{folder.name}</b>
+                        {moveOut}
+                      </div>
+                    )}
                   </div>
                 )}
                 {expandedBox && !active && (

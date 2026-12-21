@@ -1,8 +1,14 @@
-.boxTabs {
+.boxNavigation {
   position: absolute;
   left: clamp(14px, 1.7vw, 32px);
   top: clamp(12px, 2.1vh, 26px);
   max-width: calc(100% - 100px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.boxTabs {
+  min-width: 0;
   padding: 3px;
   display: flex;
   gap: 3px;
@@ -48,12 +54,13 @@
 .boxTabs span {
   max-width: 150px;
 }
-.stage .boxTabs + .boxTrail {
-  top: calc(clamp(12px, 2.1vh, 26px) + 50px);
-  left: 64px;
+.stage .boxNavigation .boxTrail {
+  position: static;
+  flex: none;
+  max-width: min(430px, 54%);
 }
 @media (max-height: 620px) {
-  .boxTabs {
+  .boxNavigation {
     left: 64px;
   }
 }

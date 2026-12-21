@@ -153,6 +153,15 @@ const run = async (web) => {
       return frame
     }
     await checkMap()
+    const foldRoot = el('.topicEditor [data-fold="0"]')
+    const fold = () => (web ? foldRoot.tap() : foldRoot.click())
+    await fold()
+    assert.equal(await el('.topicEditor [data-topic]').count(), 1)
+    assert.ok((await checkMap()).width < placed.width)
+    // Touch resize handles used to intercept the collapsed root's controls.
+    await fold()
+    assert.equal(await el('.topicEditor [data-topic]').count(), 2)
+    await checkMap()
     await use('新增子節點')
     assert.ok((await checkMap()).height > placed.height)
     await el('.topicEditor input').fill('海岸研究')
