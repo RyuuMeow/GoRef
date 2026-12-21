@@ -1,5 +1,6 @@
 // Production builds, synthetic local files, no live sites. Set GOREF_BUILD_ROOT
 // to measure a previous checkout without enforcing the new preview budgets.
+// Add MOTION=1 for comparisons against v1.10.0, which supports scaled previews.
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
@@ -39,6 +40,86 @@ async function sizes(locator) {
   const result = await locator.evaluateAll((images) => images.map((i) => [i.naturalWidth, i.naturalHeight]))
   return { sizes: result, rgbaMiB: result.reduce((total, [w, h]) => total + w * h * 4, 0) / 1048576 }
 }
+// Capture actual intermediate frames. Looking only at the final resolution
+// misses an empty src while switching from a full photo back to an overview.
+async function zoomContinuity(page) {
+  const photo = page.locator('.node[data-item=photo0] img')
+  const before = await photo.boundingBox()
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -200)
+  await page.waitForFunction(
+    () => document.querySelector('.node[data-item=photo0] img')?.naturalWidth === 4096,
+  )
+  await photo.evaluate((img) => {
+    window.blankFrames = 0
+    window.checkImage = true
+    function check() {
+      if (!window.checkImage) return
+      if (!img.isConnected || !img.getAttribute('src') || !img.naturalWidth) window.blankFrames++
+      requestAnimationFrame(check)
+    }
+    requestAnimationFrame(check)
+  })
+  // Request a previously uncached preview.
+  await page.mouse.wheel(0, 200)
+  await page.mouse.wheel(0, 200)
+  await page.waitForFunction(() => {
+    const w = document.querySelector('.node[data-item=photo0] img')?.naturalWidth
+    return w > 0 && w < 4096
+  })
+  const blanks = await page.evaluate(() => {
+    window.checkImage = false
+    return window.blankFrames
+  })
+  console.log('Empty zoom frames:', blanks)
+  if (!prior) assert.equal(blanks, 0)
+}
+
+async function motion(page, button) {
+  const tile = page.locator('.node[data-item=tile500]')
+  const start = await tile.boundingBox()
+  const x = start.x + start.width / 2,
+    y = start.y + start.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down({ button })
+  await page.evaluate(() => {
+    window.writes = 0
+    window.observer = new MutationObserver((changes) => {
+      for (const change of changes) if (change.target.matches('.node.image')) window.writes++
+    })
+    window.observer.observe(document.querySelector('.board'), {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style'],
+    })
+  })
+  const time = performance.now()
+  await page.mouse.move(x + 180, y + 90, { steps: 30 })
+  await page.mouse.up({ button })
+  await page.waitForFunction(
+    (x) => document.querySelector('.node[data-item=tile500]').getBoundingClientRect().x > x + 140,
+    start.x,
+  )
+  const ms = Math.round(performance.now() - time)
+  const writes = await page.evaluate(() => {
+    window.observer.disconnect()
+    return window.writes
+  })
+  console.log(button === 'right' ? 'Pan' : 'Drag', ms, 'ms, image style writes:', writes)
+  if (button === 'right') {
+    const r = await tile.boundingBox()
+    assert.ok(Math.abs(r.x - start.x - 180) < 1 && Math.abs(r.y - start.y - 90) < 1)
+    if (!prior) assert.equal(writes, 0)
+    await page.keyboard.press('0')
+  } else {
+    await page.keyboard.press('Control+z')
+  }
+  await page.waitForFunction(
+    (x) => Math.abs(document.querySelector('.node[data-item=tile500]').getBoundingClientRect().x - x) < 1,
+    start.x,
+  )
+}
+
 async function fixture(grid = false) {
   const chunks = [Buffer.from('GOREF01\n')]
   const assets = {},
@@ -132,6 +213,7 @@ try {
         () => document.querySelector('.node[data-item=photo0] img').naturalWidth >= 1024,
       )
     }
+    if (!prior || process.env.MOTION) await zoomContinuity(page)
     await page.keyboard.press('0')
     await page.waitForFunction(() => {
       const v = document.querySelector('.node.video video')
@@ -163,6 +245,8 @@ try {
       buffer: grid,
     })
     await page.waitForFunction(() => document.querySelectorAll('.node.image').length === 1000)
+    await motion(page, 'right')
+    await motion(page, 'left')
     await page.locator('.node[data-item=tile500]').click()
     await page.keyboard.press('f')
     await page.waitForFunction(() => document.querySelectorAll('.node.image').length < 40)

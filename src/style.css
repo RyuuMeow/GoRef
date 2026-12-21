@@ -473,6 +473,13 @@ header .icon svg {
   touch-action: none;
   background-color: var(--bg);
 }
+.canvasPlane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
 .projectEdit {
   position: absolute;
   left: 50%;

@@ -16,6 +16,7 @@ export function snapGroup(items: Item[], ids: string[]) {
     ids: new Set(moving.map((a) => a.id)),
     frame: bounds(moving),
     others: items.filter((a) => !selected.has(a.id)),
+    boxes: items.filter((a) => a.kind === 'box' && !a.locked && !selected.has(a.id)).reverse(),
   }
 }
 
@@ -45,6 +46,7 @@ function closest(frame: Rect, others: Rect[], axis: Axis, tolerance: number, edg
       let offset = value - (frame[axis] + frame[side] * a)
       if (edge !== undefined && a === 0.5) offset *= 2
       if (Math.abs(offset) > tolerance) continue
+      if (offset === 0 && distance === 0) return { offset, target: other, value, distance }
       if (
         !best ||
         Math.abs(offset) < Math.abs(best.offset) ||
@@ -162,8 +164,18 @@ const gridOffset = (v: number, step: number) => (step > 0 ? Math.round(v / step)
 export function snapMove(start: Rect, delta: Point, others: Rect[], zoom: number, step: number) {
   const frame = { ...start, x: start.x + delta.x, y: start.y + delta.y }
   const tolerance = 6 / zoom
-  const x = objectSnap(frame, others, 'x', tolerance)
-  const y = objectSnap(frame, others, 'y', tolerance)
+  // Alignment only needs overlap on one axis (plus tolerance). Equal gaps
+  // require overlap on the other axis. Keep both strips, even off screen.
+  const candidates =
+    others.length < 128
+      ? others
+      : others.filter(
+          (r) =>
+            (r.x - (frame.x + frame.w) <= tolerance && frame.x - (r.x + r.w) <= tolerance) ||
+            (r.y - (frame.y + frame.h) <= tolerance && frame.y - (r.y + r.h) <= tolerance),
+        )
+  const x = objectSnap(frame, candidates, 'x', tolerance)
+  const y = objectSnap(frame, candidates, 'y', tolerance)
   const dx = x?.offset ?? gridOffset(frame.x, step)
   const dy = y?.offset ?? gridOffset(frame.y, step)
   const final = { ...frame, x: frame.x + dx, y: frame.y + dy }
