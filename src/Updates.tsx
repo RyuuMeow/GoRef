@@ -76,7 +76,7 @@ export function About({ auto, change }: { auto: boolean; change: (s: boolean) =>
   return (
     <>
       <div className="aboutProduct">
-        <img draggable={false} width={42} height={42} src="/logo.svg" alt="" />
+        <img draggable={false} width={42} height={42} src={import.meta.env.BASE_URL + 'logo.svg'} alt="" />
         <div>
           <strong>GoRef</strong>
           <span>
@@ -117,7 +117,7 @@ export function About({ auto, change }: { auto: boolean; change: (s: boolean) =>
         <button
           aria-expanded={!!legal && legal !== license}
           onClick={async () =>
-            setLegal(legal && legal !== license ? '' : await (await fetch('/NOTICE.txt')).text())
+            setLegal(legal && legal !== license ? '' : await (await fetch(import.meta.env.BASE_URL + 'NOTICE.txt')).text())
           }
         >
           {tr('Third-party licenses')}
@@ -157,7 +157,7 @@ export function UpdatePrompt() {
   return (
     <main className="preferences" onContextMenu={(e) => e.preventDefault()}>
       <header className="prefsHeader">
-        <img width="17" draggable={false} src="/logo.svg" alt="" />
+        <img width="17" draggable={false} src={import.meta.env.BASE_URL + 'logo.svg'} alt="" />
         <div data-tauri-drag-region>GoRef</div>
         <div className="window">
           <CloseButton title={tr('Close dialog')} onClick={close} />
@@ -166,7 +166,7 @@ export function UpdatePrompt() {
       {offer && (
         <section className="updatePrompt" role="dialog" aria-labelledby="update-title">
           <div className="updateDetails">
-            <img width={38} draggable={false} src="/logo.svg" alt="" />
+            <img width={38} draggable={false} src={import.meta.env.BASE_URL + 'logo.svg'} alt="" />
             <div>
               <strong id="update-title">{tr('Update available')}</strong>
               <span>

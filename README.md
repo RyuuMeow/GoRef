@@ -66,6 +66,8 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 - **Mark up a shot.** Draw with the pen, add arrows and text, or align edges, centers, and equal gaps with snapping guides. Annotations scale with the artwork.
 - **Review motion and sound.** Play clips on the canvas. Drag a playing waveform to seek or <kbd>Alt</kbd>-drag either end to trim. Paste a supported video link to embed its player.
 
+GoRef shows smaller previews of large photos and models when zoomed out. Zoom in for detail. Saved projects keep the original files. Undo keeps up to 60 steps and fewer on very large boards (about 24 steps with 10,000 objects).
+
 ## Save and share
 
 In **Settings → Project & storage**, choose how to store local files. You can switch modes on an existing board. The change takes effect on the next save.

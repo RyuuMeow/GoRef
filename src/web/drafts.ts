@@ -46,8 +46,20 @@ function complete(tx: IDBTransaction) {
 }
 export async function listDrafts(): Promise<Entry[]> {
   const db = await connect()
-  const rows: Stored[] = await read(db.transaction('documents').objectStore('documents').getAll())
-  return rows.sort((a, b) => b.updated - a.updated).map(({ board, ...row }) => row)
+  // Project metadata is small, but getAll() would also clone every board
+  // (including all pen points) at once when the project picker opens.
+  const tx = db.transaction('documents')
+  const cursor = tx.objectStore('documents').openCursor()
+  const rows: Entry[] = []
+  cursor.onsuccess = () => {
+    const next = cursor.result
+    if (!next) return
+    const { board, ...row } = next.value as Stored
+    rows.push(row)
+    next.continue()
+  }
+  await complete(tx)
+  return rows.sort((a, b) => b.updated - a.updated)
 }
 export async function deleteDraft(id: string) {
   const db = await connect()

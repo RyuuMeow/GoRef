@@ -2,6 +2,9 @@ import { bounds, type Board, type Item } from './model.ts'
 import { topLayers } from './layers.ts'
 import { raster } from './clipboard.ts'
 import { words } from './output.ts'
+import { previewPixels } from './performance.ts'
+import { resolution } from './framing.ts'
+import { initialPose } from './orbit.ts'
 import { source } from './storage.ts'
 
 const EDGE = 512
@@ -33,6 +36,73 @@ async function localImage(a: Item) {
     return
   }
 }
+// Read a suspended clip at its saved playhead without waking the board player.
+async function pausedFrame(a: Item, time: number) {
+  const video = document.createElement('video')
+  try {
+    video.muted = true
+    video.crossOrigin = 'anonymous'
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(Error('Video frame timed out')), 5000)
+      video.onerror = () => {
+        clearTimeout(timeout)
+        reject(video.error)
+      }
+      const done = () => {
+        clearTimeout(timeout)
+        resolve()
+      }
+      video.onloadedmetadata = () => {
+        if (time > 0) {
+          video.onseeked = done
+          video.currentTime = time
+        } else if (video.readyState >= 2) done()
+        else video.onloadeddata = done
+      }
+      video.src = source(a)!
+    })
+    const frame = document.createElement('canvas')
+    frame.width = video.videoWidth
+    frame.height = video.videoHeight
+    frame.getContext('2d')!.drawImage(video, 0, 0)
+    return frame
+  } finally {
+    video.removeAttribute('src')
+    video.load()
+  }
+}
+// A canvas export must use source pixels even when the editor is showing a
+// reduced tile. Resolve one item at a time instead of retaining a second board.
+async function exportMedia(a: Item, media: Drawable | undefined, scale: number, board: Board) {
+  if (!a.asset || a.asset.missing) return media
+  if (media instanceof HTMLVideoElement && media.dataset.pausedAt !== undefined)
+    return pausedFrame(a, Number(media.dataset.pausedAt))
+  const edge = previewPixels(a, scale, 1)
+  if (media instanceof HTMLImageElement && Math.max(media.naturalWidth, media.naturalHeight) >= edge)
+    return media
+  if (a.kind === 'image') {
+    if (media instanceof HTMLImageElement && media.src === source(a)) return media
+    return (await localImage(a)) ?? media
+  }
+  if (a.kind === 'model') {
+    const studio = await import('./studio.ts')
+    const canvas = document.createElement('canvas')
+    Object.assign(canvas, resolution(Math.min(4096, edge), a.modelRatio))
+    await studio.drawPose(
+      a.asset,
+      source(a)!,
+      a.pose ?? initialPose,
+      canvas,
+      new AbortController().signal,
+      a.light,
+      board.canvas,
+      a.modelRatio,
+    )
+    return canvas
+  }
+  return media
+}
+
 export async function boardCanvas(board: Board, background = false, edge = EDGE, transparent = false) {
   const items = topLayers(board.items.filter((a) => !a.parent)).reverse()
   if (!items.length) return
@@ -59,15 +129,15 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
     const media = n?.querySelector<Drawable>('video,img,canvas')
     if (
       media instanceof HTMLVideoElement
-        ? media.readyState >= 2
+        ? media.readyState >= 2 || (edge > EDGE && media.dataset.pausedAt !== undefined)
         : media instanceof HTMLImageElement
           ? media.naturalWidth
           : media
     )
       images.set(a.id, media!)
-    else if (a.kind === 'image' && (edge > EDGE || missing.length < 48)) missing.push(a)
+    else if (a.kind === 'image' && edge <= EDGE && missing.length < 48) missing.push(a)
   }
-  const timeout = edge > EDGE ? 15000 : 400
+  const timeout = 400
   const deadline = performance.now() + timeout
   const worker = async () => {
     while (missing.length && performance.now() < deadline) {
@@ -109,12 +179,14 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
           ? words(a, Math.min(scale * 2, 2))
           : ['shape', 'ink', 'palette'].includes(a.kind)
             ? raster([a])
-            : images.get(a.id)
+            : edge > EDGE
+              ? await exportMedia(a, images.get(a.id), scale, board)
+              : images.get(a.id)
       if (!image) {
         fallback(a, ctx)
         continue
       }
-      const crop = images.has(a.id) ? a.crop : undefined
+      const crop = ['image', 'model', 'video'].includes(a.kind) ? a.crop : undefined
       const w =
         image instanceof HTMLVideoElement
           ? image.videoWidth

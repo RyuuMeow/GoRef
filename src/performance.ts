@@ -1,0 +1,96 @@
+import type { Board, Item, Rect, View } from './model.ts'
+
+// Work in the uncropped frame. A small crop can still show a 1:1 portion of a large image.
+export function previewPixels(item: Item, zoom: number, density: number) {
+  const w = item.w / (item.crop?.w ?? 1)
+  const h = item.h / (item.crop?.h ?? 1)
+  return Math.ceil(Math.max(w, h) * zoom * density)
+}
+
+export function modelEdge(pixels: number, limit: number, adaptive: boolean) {
+  // Keep the desktop quality preset at normal sizes. Throttle small overview tiles.
+  if (!adaptive) return limit
+  for (const size of [192, 256, 384, 512, 576, 768, 1024]) {
+    if (size >= pixels) return Math.min(size, limit)
+  }
+  return limit
+}
+
+export function imageEdge(item: Item, pixels: number) {
+  if (
+    !item.asset ||
+    !item.naturalW ||
+    !item.naturalH ||
+    !/\.(png|jpe?g|bmp|avif|webp)$/i.test(item.asset.name)
+  )
+    return 0
+  const edge = Math.max(item.naturalW, item.naturalH)
+  if (edge < 2048) return 0
+  for (const size of [256, 512, 1024, 1536]) {
+    if (pixels <= size && size * 2 <= edge) return size
+  }
+  return 0
+}
+
+// Cap retained item references on very large boards. Snapshots share immutable
+// items and original files, so charging each snapshot for all media overcounts.
+export function appendHistory(past: Board[], current: Board) {
+  let left = 240_000 - current.items.length
+  let start = past.length
+  while (start > 0 && past.length - start < 59) {
+    left -= past[start - 1].items.length
+    if (left < 0) break
+    start--
+  }
+  return [...past.slice(start), current]
+}
+
+// Static levels are queried on every pan. Preserve painter order, including boxes.
+// Very large shapes and media that can play off screen stay in the always-checked list.
+export function viewportIndex(layers: Item[]) {
+  if (layers.length < 256) return
+  const cells = new Map<string, number[]>()
+  const fixed: number[] = []
+  const cell = (n: number) => Math.floor(n / 512)
+  layers.forEach((a, i) => {
+    const x0 = cell(a.x),
+      x1 = cell(a.x + a.w),
+      y0 = cell(a.y),
+      y1 = cell(a.y + a.h)
+    if (
+      a.kind === 'video' ||
+      a.kind === 'audio' ||
+      (x1 - x0 + 1) * (y1 - y0 + 1) > 16 ||
+      ![x0, x1, y0, y1].every(Number.isSafeInteger)
+    ) {
+      fixed.push(i)
+      return
+    }
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++) {
+        const key = x + ',' + y
+        const bucket = cells.get(key)
+        if (bucket) bucket.push(i)
+        else cells.set(key, [i])
+      }
+  })
+  return (view: View, r: Rect) => {
+    const x0 = cell((r.x - view.x) / view.z),
+      x1 = cell((r.x + r.w - view.x) / view.z)
+    const y0 = cell((r.y - view.y) / view.z),
+      y1 = cell((r.y + r.h - view.y) / view.z)
+    if (
+      ![x0, x1, y0, y1].every(Number.isSafeInteger) ||
+      (x1 - x0 + 1) * (y1 - y0 + 1) > Math.min(1024, layers.length)
+    )
+      return layers
+    const candidates = new Set(fixed)
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++) {
+        const bucket = cells.get(x + ',' + y)
+        if (bucket) for (const i of bucket) candidates.add(i)
+        if (candidates.size > layers.length / 2) return layers
+      }
+    return [...candidates].sort((a, b) => a - b).map((i) => layers[i])
+  }
+}

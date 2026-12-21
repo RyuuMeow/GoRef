@@ -166,7 +166,7 @@ export function Preferences() {
   return (
     <main className="preferences" onContextMenu={(e) => e.preventDefault()}>
       <header className="prefsHeader">
-        <img width="17" draggable={false} src="/logo.svg" alt="" />
+        <img width="17" draggable={false} src={import.meta.env.BASE_URL + 'logo.svg'} alt="" />
         <div data-tauri-drag-region>{tr('GoRef settings')}</div>
         <WindowControls max={max} minimize title={tr('Close settings')} close={() => void win?.close()} />
       </header>
@@ -214,7 +214,7 @@ export function SaveChanges() {
   return (
     <main onContextMenu={(e) => e.preventDefault()}>
       <header className="prefsHeader">
-        <img width="17" draggable={false} src="/logo.svg" alt="" />
+        <img width="17" draggable={false} src={import.meta.env.BASE_URL + 'logo.svg'} alt="" />
         <div data-tauri-drag-region>GoRef</div>
         <WindowControls title={tr('Close dialog')} close={() => answer('cancel')} />
       </header>
@@ -372,7 +372,7 @@ export function Titlebar({
       aria-hidden={concealed || undefined}
     >
       <div className="appMenu">
-        <img width="17" draggable={false} src="/logo.svg" alt="GoRef" />
+        <img width="17" draggable={false} src={import.meta.env.BASE_URL + 'logo.svg'} alt="GoRef" />
         {[tr('File'), tr('Insert'), tr('Edit'), tr('Select'), tr('Arrange'), tr('View')].map((k, i) => (
           <button
             key={k}

@@ -1,3 +1,4 @@
+import { Picture } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
 import { ModelSurface } from './ModelSurface.tsx'
@@ -127,13 +128,7 @@ export function BoxFace({
             gif(i) ? (
               <Gif key={i.id} a={i} thumbnail />
             ) : (
-              <img
-                key={i.id}
-                alt=""
-                draggable={false}
-                src={source(i)}
-                style={{ filter: i.grayscale ? 'grayscale(1)' : '' }}
-              />
+              <Picture key={i.id} a={i} src={source(i)!} thumbnail zoom={1} />
             ),
           )}
         </div>
@@ -208,6 +203,7 @@ type MediaProps = {
   notify: (s: string) => void
   live?: boolean
   thumbnail?: boolean
+  nearby?: boolean
   relink?: () => void
   recolor?: (i: number, anchor: HTMLElement) => void
 }
@@ -217,6 +213,7 @@ export function Content({
   live = false,
   notify,
   thumbnail = false,
+  nearby = true,
   recolor,
   relink,
   audioEdit,
@@ -362,21 +359,13 @@ export function Content({
   if (a.kind === 'model')
     return (
       <div className="studioTile">
-        <ModelSurface a={a} src={src!} live={live} fail={() => setFailed(true)} />
+        <ModelSurface zoom={zoom} a={a} src={src!} live={live} fail={() => setFailed(true)} />
       </div>
     )
   if (a.kind === 'image' && gif(a)) return <Gif a={a} thumbnail={thumbnail} fail={() => setFailed(true)} />
   if (a.kind === 'image')
     return (
-      <img
-        draggable={false}
-        style={{ filter: a.grayscale ? 'grayscale(1)' : '' }}
-        decoding="async"
-        crossOrigin={a.asset ? 'anonymous' : undefined}
-        onError={() => setFailed(true)}
-        alt={a.name}
-        src={src}
-      />
+      <Picture key={src} a={a} src={src!} thumbnail={thumbnail} zoom={zoom} fail={() => setFailed(true)} />
     )
   if (thumbnail)
     return yt ? (
@@ -386,6 +375,7 @@ export function Content({
     )
   return (
     <InlineVideo
+      nearby={nearby}
       key={src}
       a={a}
       zoom={zoom}
@@ -515,6 +505,7 @@ export function skipPlaying(selected: Set<string>, seconds: number) {
   return true
 }
 function InlineVideo({
+  nearby,
   a,
   zoom,
   src,
@@ -522,6 +513,7 @@ function InlineVideo({
   notify,
   fail,
 }: {
+  nearby: boolean
   a: Item
   zoom: number
   src: string
@@ -552,7 +544,29 @@ function InlineVideo({
   const [preview, scrub] = useState<number | null>(null)
   const [started, start] = useState(false)
   const [readyToSeek, allowSeek] = useState(false)
-  const videoUrl = src
+  // Give a pan time to settle. Only suspend paused file-backed clips, never
+  // a playing video, external player or media opted into background playback.
+  const idle = !!a.asset && !yt && !nearby && !playing && !loopVideo && !a.audioOnly
+  const [asleep, suspend] = useState(idle)
+  useEffect(() => {
+    if (!idle) {
+      suspend(false)
+      return
+    }
+    const timer = setTimeout(() => {
+      const video = movie.current
+      if (!video?.paused || video.seeking || dragging.current || restoring.current) return
+      syncMovie(video, true)
+      initialTime.current = video.currentTime
+      restoring.current = initialTime.current > 0
+      suspend(true)
+    }, 900)
+    return () => clearTimeout(timer)
+  }, [idle])
+  const videoUrl = asleep && idle ? undefined : src
+  useEffect(() => {
+    if (!videoUrl) movie.current?.load()
+  }, [videoUrl])
   function canSeek(video: HTMLVideoElement) {
     const r = video.seekable
     allowSeek(r.length > 0 && r.end(r.length - 1) > r.start(0))
@@ -779,9 +793,11 @@ function InlineVideo({
           muted={muted}
           loop={loopVideo}
           disablePictureInPicture
+          data-paused-at={videoUrl ? undefined : initialTime.current}
           src={videoUrl}
           preload="metadata"
           onError={() => {
+            if (!videoUrl) return
             if (allowCors && !a.asset) setAllowCors(false)
             else fail()
           }}

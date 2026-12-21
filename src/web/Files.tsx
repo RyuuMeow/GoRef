@@ -90,7 +90,7 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
       await document.fonts.ready
       const flat = list.map((a) => ({ ...a, parent: undefined }))
       const { boardCanvas } = await import('../preview')
-      const image = await boardCanvas({ ...board, items: flat }, false, edge, clear)
+      const image = await boardCanvas({ ...board, canvas, items: flat }, false, edge, clear)
       if (!image) throw Error('畫布沒有可匯出的內容')
       const file = await png(image, board.name)
       const link = document.createElement('a')

@@ -69,6 +69,12 @@
 - 設定視窗與其他對話框在畫面中央開啟。專案設定包含排版預設、畫布與網格、3D 模型。軟體設定有外觀主題、操作偏好、效能與播放、關於。右下角可切換編輯鎖定與格線吸附，左側磁鐵按鈕切換物件吸附。
 - 鍵盤操作可按 F1 查看原版快捷鍵。瀏覽器可能保留自己的快捷鍵，遇到衝突可從主選單執行。Windows 視窗置頂、分頁拆成獨立桌面視窗、原生檔案路徑連結、開機啟動及桌面更新不提供於網站。
 
+## 大型畫布
+
+- 縮小時會依畫面大小產生圖片和模型預覽，放大後會恢復細節。一般儲存仍保留原始素材。
+- 開啟暫停背景分頁的設定時，移出畫面的已暫停本機影片也可以釋放記憶體。移回畫面會回到原本的播放位置。
+- 每個專案最多可復原 60 步。每一步都含有 1 萬個物件時，會保留最近 24 步。
+
 ## 技術與相容性
 
 - `web/entry.ts` 直接載入桌面版的 `src/main.tsx`，共用選單、QuickBar、圖層、設定與樣式。`src/web/` 負責觸控、瀏覽器儲存及特有操作。範例使用 [既有測試素材](../SAMPLE.md)。
@@ -78,6 +84,8 @@
 - 驗證時指定 `WEB_URL=http://localhost:4173/` 及需要時的 `CHROMIUM` 瀏覽器路徑。建置完成後可用 `node tests/web-menus.mjs` 和 `node tests/web-saves.mjs` 直接測試選單、控制列、草稿和備份。其餘依序執行 `node tests/web-layout.mjs`、`node tests/web-touch.mjs`、`node tests/web.mjs`、`node tests/web-offline.mjs` 和 `node tests/web-projects.mjs`。另執行 `node tests/web-workflows.mjs` 與 `node tests/web-codecs.mjs`。最後一組用系統的 ffmpeg 與 ffprobe 製作及驗證測試檔，使用網站時不用安裝這些工具。測試包含多尺寸工具列、觸控縮放、轉向、跨分頁衝突、離線載入、播放、模型與專案往返。另用 `npm test` 跑共用模組測試。
 
 安裝 Playwright 的 WebKit 後，可執行 `node tests/web-recovery.mjs` 檢查私密分頁內的草稿復原。私密瀏覽結束前，仍需手動下載要保留的專案。
+
+執行 `npm run build` 和 `npm run build:web` 後，可用 `node tests/performance.mjs` 測試兩個版本的圖片預覽、縮放、播放位置和原檔儲存。可用 `CHROMIUM` 指定瀏覽器路徑。測試輸出的 MiB 以圖片寬 × 高 × 4 位元組估算，只計算預覽像素。
 
 ## 後續驗證
 
