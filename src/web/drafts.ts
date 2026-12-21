@@ -12,6 +12,7 @@ type Entry = Backup & {
   media: string[]
 }
 type Stored = Entry & { board: Board }
+type StoredMedia = Blob | { bytes: ArrayBuffer; type: string }
 let connection: Promise<IDBDatabase> | undefined
 function connect() {
   if (!connection) {
@@ -72,13 +73,15 @@ export async function restoreDraft(id?: string) {
   const tx = db.transaction(['documents', 'media'])
   const row: Stored = await read(tx.objectStore('documents').get(id))
   if (!row) return
-  const blobs: Blob[] = await Promise.all(
+  const files: StoredMedia[] = await Promise.all(
     row.media.map((key) => read(tx.objectStore('media').get([row.id, key]))),
   )
-  if (blobs.some((blob) => !blob)) throw Error('草稿素材缺失')
+  if (files.some((file) => !file)) throw Error('草稿素材缺失')
   row.media.forEach((key, i) => {
-    if (!browserFile(key))
-      remember(row.board.items.find((a) => a.asset?.id === key)!.asset!.name, blobs[i], key)
+    if (browserFile(key)) return
+    const file = files[i]
+    const blob = file instanceof Blob ? file : new Blob([file.bytes], { type: file.type })
+    remember(row.board.items.find((a) => a.asset?.id === key)!.asset!.name, blob, key)
   })
   return row
 }
@@ -86,40 +89,60 @@ export async function restoreDraft(id?: string) {
 export type Session = { id: string; revision?: string }
 export async function write(session: Session, board: Board, backup: Backup) {
   const media = [...new Set(board.items.flatMap((a) => (a.asset && !a.asset.missing ? [a.asset.id] : [])))]
-  const files = media.map((key) => browserFile(key))
-  if (files.some((f) => !f)) throw Error('缺少素材')
+  const files: StoredMedia[] = media.map((key) => {
+    const file = browserFile(key)
+    if (!file) throw Error('缺少素材')
+    return file
+  })
   const db = await connect()
-  const tx = db.transaction(['documents', 'media', 'session'], 'readwrite')
-  const docs = tx.objectStore('documents'),
-    store = tx.objectStore('media')
-  const { id } = session,
-    revision = uid()
-  const prev = docs.get(id)
-  // Keep unchanged media out of repeated edits. Metadata and all Blob changes
-  // commit together, so quota errors leave the previous revision readable.
-  prev.onsuccess = () => {
-    const old: Stored | undefined = prev.result
-    if (old?.revision !== session.revision) {
-      tx.abort()
-      return
+  const revision = uid()
+  const added = new Set<number>()
+  function commit() {
+    const tx = db.transaction(['documents', 'media', 'session'], 'readwrite')
+    const docs = tx.objectStore('documents'),
+      store = tx.objectStore('media')
+    const { id } = session
+    const prev = docs.get(id)
+    // Keep unchanged media out of repeated edits. Metadata and all Blob changes
+    // commit together, so quota errors leave the previous revision readable.
+    prev.onsuccess = () => {
+      const old: Stored | undefined = prev.result
+      if (old?.revision !== session.revision) {
+        tx.abort()
+        return
+      }
+      const existing = new Set(old?.media)
+      media.forEach((key, i) => {
+        if (existing.delete(key)) return
+        added.add(i)
+        store.put(files[i], [id, key])
+      })
+      existing.forEach((key) => store.delete([id, key]))
+      docs.put({
+        id,
+        revision,
+        ...backup,
+        updated: Date.now(),
+        name: board.name,
+        board,
+        media,
+      })
+      tx.objectStore('session').put(id, 'current')
     }
-    const existing = new Set(old?.media)
-    media.forEach((key, i) => {
-      if (!existing.delete(key)) store.put(files[i], [id, key])
-    })
-    existing.forEach((key) => store.delete([id, key]))
-    docs.put({
-      id,
-      revision,
-      ...backup,
-      updated: Date.now(),
-      name: board.name,
-      board,
-      media,
-    })
-    tx.objectStore('session').put(id, 'current')
+    return complete(tx)
   }
-  await complete(tx)
+  try {
+    await commit()
+  } catch (e) {
+    // Private WebKit sessions may accept IndexedDB records but reject Blobs.
+    // Retry only the new media as bytes. Recheck the revision in the new transaction.
+    if (!(e instanceof DOMException) || !/preparing Blob\/File data/i.test(e.message) || !added.size) throw e
+    for (const i of added) {
+      const file = files[i]
+      if (file instanceof Blob) files[i] = { type: file.type, bytes: await file.arrayBuffer() }
+    }
+    await commit()
+  }
   session.revision = revision
 }
 

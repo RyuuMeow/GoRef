@@ -8,7 +8,7 @@ import { checkFeatures } from './features.mjs'
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
-import { readFile, readdir, mkdtemp, writeFile, rename, mkdir, unlink } from 'node:fs/promises'
+import { readFile, mkdtemp, writeFile, rename, mkdir, unlink } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 const dir = await mkdtemp(path.resolve('../goref-native-'))
@@ -139,47 +139,31 @@ if (!crossPaste && !audioTest && !materials && !fixture && !studio && !demo) {
   await writeFile(path.join(dir, 'recent-projects.json'), JSON.stringify([last]))
   await writeFile(path.join(dir, 'settings-position.json'), '[90,70]')
 }
-// Hosted Windows images don't always write DevToolsActivePort. An isolated
-// runner can request a known loopback port and wait for WebView2 directly.
-const testPort = Number(process.env.GOREF_WEBVIEW_TEST_PORT || 0)
-assert.ok(Number.isInteger(testPort) && testPort >= 0 && testPort <= 65535)
 const app = spawn(
   path.resolve('src-tauri/target/release/goref.exe'),
   crossPaste || audioTest || materials || fixture || studio || demo ? [doc] : [],
   {
-    stdio: 'inherit',
+    windowsHide: true,
     env: {
       ...process.env,
       LOCALAPPDATA: dir,
       WEBVIEW2_USER_DATA_FOLDER: dir,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-        '--remote-debugging-port=' + testPort + ' --remote-debugging-address=127.0.0.1',
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1',
     },
   },
 )
 let browser, page
 try {
   let port
-  for (let i = 0; i < 120 && !port; i++) {
+  for (let i = 0; i < 60 && !port; i++) {
     await delay(250)
-    if (app.exitCode !== null) throw Error('GoRef exited before WebView2 started: ' + app.exitCode)
     try {
-      if (testPort) {
-        const resp = await fetch('http://127.0.0.1:' + testPort + '/json/version', {
-          signal: AbortSignal.timeout(1000),
-        })
-        if (resp.ok && (await resp.json()).webSocketDebuggerUrl) port = testPort
-      } else {
-        port = Number(
-          (await readFile(path.join(dir, 'EBWebView', 'DevToolsActivePort'), 'utf8')).split('\n')[0],
-        )
-      }
+      port = Number(
+        (await readFile(path.join(dir, 'EBWebView', 'DevToolsActivePort'), 'utf8')).split('\n')[0],
+      )
     } catch {}
   }
-  if (!port) {
-    console.error('Isolated test profile', await readdir(dir))
-    throw Error('No WebView test endpoint')
-  }
+  if (!port) throw Error('No WebView test endpoint')
   browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
   for (let i = 0; i < 30 && !page; i++) {
     page = browser

@@ -77,6 +77,8 @@
 - 使用 Node.js 24，在專案根目錄執行 `npm ci` 與 `npm run web` 開發。執行 `npm run build:web` 後用 `npx vite preview web --port 4173 --strictPort` 驗證建置版。正式部署需 HTTPS。
 - 驗證時指定 `WEB_URL=http://localhost:4173/` 及需要時的 `CHROMIUM` 瀏覽器路徑。建置完成後可用 `node tests/web-menus.mjs` 和 `node tests/web-saves.mjs` 直接測試選單、控制列、草稿和備份。其餘依序執行 `node tests/web-layout.mjs`、`node tests/web-touch.mjs`、`node tests/web.mjs`、`node tests/web-offline.mjs` 和 `node tests/web-projects.mjs`。另執行 `node tests/web-workflows.mjs` 與 `node tests/web-codecs.mjs`。最後一組用系統的 ffmpeg 與 ffprobe 製作及驗證測試檔，使用網站時不用安裝這些工具。測試包含多尺寸工具列、觸控縮放、轉向、跨分頁衝突、離線載入、播放、模型與專案往返。另用 `npm test` 跑共用模組測試。
 
+安裝 Playwright 的 WebKit 後，可執行 `node tests/web-recovery.mjs` 檢查私密分頁內的草稿復原。私密瀏覽結束前，仍需手動下載要保留的專案。
+
 ## 後續驗證
 
 實機檢查 iPadOS Safari、Apple Pencil、Android 相簿及軟鍵盤。另以 Windows 原生版與大量素材測試跨平台開檔、裁切、影片時間軸、記憶體與繪圖延遲。Windows 特有的置頂視窗、檔案總管整合與跨視窗停駐功能不在瀏覽器驗證範圍內。

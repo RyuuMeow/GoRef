@@ -26,10 +26,10 @@ jobs:
       - run: npm run tauri -- build --no-bundle
       - run: cargo test --manifest-path src-tauri/thumbnail/Cargo.toml --locked --release
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
-      - name: Check startup, language and settings in WebView2
-        env:
-          GOREF_WEBVIEW_TEST_PORT: '9222'
-        run: node tests/native.mjs --defaults
+      - name: Check startup and project handoff in the Windows application
+        run: node tests/windows-launch.mjs
+      - name: Check the desktop build's language and preferences in Edge
+        run: node tests/ui.mjs --defaults
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15
