@@ -2,7 +2,7 @@ import { tr } from './i18n.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { Item, View } from './model.ts'
 import { screen, textScale } from './model.ts'
-import { fontFamily, runsOf, type Span } from './rich.ts'
+import { fontFamily, typeStyle, runsOf, type Span } from './rich.ts'
 function selection(el: HTMLElement) {
   const sel = window.getSelection()
   if (!sel?.rangeCount) return
@@ -66,6 +66,7 @@ export function TextEditor({
       ...runsOf(a).map((r) => {
         const node = document.createElement('span')
         node.style.fontSize = r.weight + 'px'
+        Object.assign(node.style, typeStyle(r))
         node.style.color = r.color
         node.style.fontFamily = fontFamily(r)
         if (r.script) node.className = 'script'
@@ -104,6 +105,7 @@ export function TextEditor({
         color: a.color,
         fontSize: a.weight,
         fontFamily: fontFamily(a),
+        ...(!a.runs && typeStyle(a)),
       }}
     />
   )

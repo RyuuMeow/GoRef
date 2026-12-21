@@ -1,9 +1,9 @@
-import { usePdfReader } from './DocumentTile'
+import { MindMap, usePdfReader } from './DocumentTile'
 import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
 import { toolGroups, type Pin } from './toolbar'
 import { useDocuments } from './useDocuments'
 import { isDocument } from './documents'
-import { Ellipsis } from 'lucide-react'
+import { Bold, Italic, Underline, Blend, Ellipsis } from 'lucide-react'
 import { appendHistory, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
@@ -83,6 +83,7 @@ import {
   type Rect,
   type View,
   type Tool,
+  type PlaceTool,
   screen,
   pt,
   rect,
@@ -152,7 +153,7 @@ await syncLocale()
 trackTheme()
 const defaultGrid = localStorage.getItem('grid') === 'false' ? 'none' : 'dots'
 const initial: Board = { name: tr('Untitled project'), items: [] }
-const tools: [Tool, typeof Hand, string][] = localized(() => [
+const tools: [Exclude<Tool, PlaceTool>, typeof Hand, string][] = localized(() => [
   ['select', MousePointer2, tr('Select  V')],
   ['pan', Hand, tr('Pan  H')],
   ['pen', Pencil, tr('Pen  P')],
@@ -162,6 +163,11 @@ const tools: [Tool, typeof Hand, string][] = localized(() => [
   ['line', Slash, tr('Line  L')],
   ['arrow', MoveUpRight, tr('Arrow  A')],
 ])
+const placeSize = {
+  palette: { w: 300, h: 48 },
+  markdown: { w: 420, h: 320 },
+  mindmap: { w: 560, h: 310 },
+}
 const basicColors = localized(() =>
   colors.map(
     (color, i) =>
@@ -516,7 +522,7 @@ function App() {
   useEffect(() => () => clearTimeout(wheelTimer.current), [])
   const [active, drag] = useState(false),
     [marquee, outline] = useState<Rect | null>(null)
-  const { weight: font, family, color: textColor } = defaults.text
+  const { family, color: textColor } = defaults.text
   const drawingTool = tool === 'line' || tool === 'rectangle' || tool === 'arrow' ? tool : 'pen'
   const { color, weight, pattern } = defaults[drawingTool]
   const [previewColor, previewPaint] = useState<string>()
@@ -1158,9 +1164,7 @@ function App() {
         rect(0, 0, 1, 1),
         {
           text,
-          color: textColor,
-          family,
-          weight: font,
+          ...defaults.text,
           script: family === 'Caveat',
         },
       ),
@@ -1172,9 +1176,7 @@ function App() {
     const b =
       (a ? uncrop(a) : undefined) ||
       item('text', tr('Text'), rect(p.x, p.y, 200, 36), {
-        color: textColor,
-        weight: font,
-        family,
+        ...defaults.text,
         script: family === 'Caveat',
       })
     S([])
@@ -1213,13 +1215,14 @@ function App() {
   const textStyle = targetText
     ? runAt(targetText, draft ? span.start : 0)
     : tool === 'text'
-      ? { family, color: previewColor ?? textColor, weight: font }
+      ? { ...defaults.text, color: previewColor ?? textColor }
       : undefined
   function defaultsText(p: Format) {
-    remember({ text: { weight: p.weight ?? font, color: p.color ?? textColor, family: p.family ?? family } })
+    const { script, ...style } = p
+    remember({ text: { ...defaults.text, ...style } })
   }
   function formatText(p: Format, saveDefault = true) {
-    if (saveDefault) defaultsText(p)
+    if (saveDefault && (!draft || span.start === span.end)) defaultsText(p)
     if (!targetText) return
     const next = measure(restyle(targetText, p, draft ? span : undefined))
     if (draft) {
@@ -1336,6 +1339,24 @@ function App() {
         value={fontName(textStyle)}
         onChange={(family) => formatText({ family, script: family === 'Caveat' })}
       />
+      <i />
+      {(
+        [
+          ['bold', tr('Bold'), Bold],
+          ['italic', tr('Italic'), Italic],
+          ['underline', tr('Underline'), Underline],
+          ['shadow', tr('Text shadow'), Blend],
+        ] as const
+      ).map(([flag, title, Icon]) => (
+        <Button
+          key={flag}
+          title={title}
+          active={!!textStyle[flag]}
+          onClick={() => formatText({ [flag]: !textStyle[flag] })}
+        >
+          <Icon />
+        </Button>
+      ))}
     </>
   ) : stroke || toolsStyle ? (
     <>
@@ -1543,6 +1564,8 @@ function App() {
       ),
     )
   }
+  const panWhenLocked = !viewer && editLocked && options.panWhenLocked && tool === 'select'
+  const placing = tool === 'palette' || tool === 'markdown' || tool === 'mindmap' ? tool : undefined
   const boxPreview = useRef<HTMLDivElement>(null)
   const packBox = useRef(false)
   function requestBox(pack = false) {
@@ -1885,6 +1908,25 @@ function App() {
       target.closest<HTMLElement>('[data-item]')?.dataset.item
     )
   }
+  function topicGesture(a: Item | undefined, el: Element, p?: Point, twice = false) {
+    if (
+      a?.kind !== 'mindmap' ||
+      a.locked ||
+      a.group ||
+      editLocked ||
+      tool !== 'select' ||
+      space ||
+      draft ||
+      !el.closest('[data-topic]') ||
+      (idSet.has(a.id) && ids.length > 1)
+    )
+      return false
+    if (!docs.topic(a, el, p, twice)) return false
+    cancelClick()
+    dismiss()
+    S([a.id])
+    return true
+  }
   function down(e: PE<HTMLDivElement>) {
     if (viewer || gesture.current || busy || modal || (e.target as HTMLElement).closest('.draft')) return
     if (e.altKey && tool === 'select' && !space && !draft && !editLocked && e.button <= 2) {
@@ -1938,9 +1980,10 @@ function App() {
       e.currentTarget.setPointerCapture(e.pointerId)
       return
     }
-    if (tool === 'box' && !space && e.button === 0) {
+    if ((placing || tool === 'box') && !space && e.button === 0) {
       e.preventDefault()
-      placeBox(local(e))
+      if (placing) placeObject(placing, local(e))
+      else placeBox(local(e))
       return
     }
     if ((e.target as HTMLElement).closest('button,textarea,input,.seek')) return
@@ -1953,6 +1996,12 @@ function App() {
       handle = (e.target as HTMLElement).dataset.handle,
       corner = (e.target as HTMLElement).dataset.corner
     const add = e.shiftKey || e.ctrlKey || e.metaKey
+    if (!add && !e.altKey && e.button === 0 && topicGesture(a, e.target as Element, p)) {
+      e.preventDefault()
+      const topic = (e.target as Element).closest('[data-topic]')
+      topic?.setPointerCapture(e.pointerId)
+      return
+    }
     dismiss()
     const g: Gesture = {
       type: 'box',
@@ -1964,6 +2013,20 @@ function App() {
     }
     if (e.button === 1 || space || tool === 'pan') {
       g.type = 'pan'
+    } else if (panWhenLocked && e.button === 0) {
+      // Do not change the selection until release. A drag should leave the
+      // previously selected objects and the project itself untouched.
+      g.type = 'pan'
+      const all = a ? grouped([a], e.altKey) : []
+      g.clickIds = !a
+        ? g.add
+        : !add
+          ? all
+          : idSet.has(a.id)
+            ? ids.filter((id) => !all.includes(id))
+            : [...new Set([...ids, ...all])]
+      if (a?.kind === 'video' && !add && !e.altKey && options.videoClick && idSet.has(a.id))
+        g.video = (e.target as Element).closest<HTMLElement>('[data-item]') ?? undefined
     } else if (tool === 'text') {
       e.preventDefault()
       beginText(world(p, view))
@@ -2006,7 +2069,7 @@ function App() {
     gesture.current = g
     // A pan can unmount the node under the original pointer.
     const capture =
-      g.type === 'pan'
+      g.type === 'pan' && !g.clickIds
         ? e.currentTarget
         : ((e.target as HTMLElement).closest<HTMLElement>('[data-swatch],[data-item]') ?? e.currentTarget)
     capture.setPointerCapture(e.pointerId)
@@ -2014,12 +2077,20 @@ function App() {
   function move(e: PE<HTMLDivElement>) {
     const g = gesture.current,
       p = local(e)
-    if (!g) return
+    if (!g) {
+      docs.moveTopic(p, e.clientX, e.clientY)
+      return
+    }
     const dx = p.x - g.start.x,
       dy = p.y - g.start.y,
       z = g.v.z
-    if (g.type !== 'pen' && !g.moved && Math.hypot(dx, dy) < (g.right ? 5 : g.type === 'move' ? 4 : 2)) return
-    if (!g.moved) cancelClick()
+    const selectPan = g.type === 'pan' && g.clickIds !== undefined
+    const threshold = g.right ? 5 : g.type === 'move' || selectPan ? 4 : 2
+    if (g.type !== 'pen' && !g.moved && Math.hypot(dx, dy) < threshold) return
+    if (!g.moved) {
+      cancelClick()
+      if (selectPan) e.currentTarget.setPointerCapture(e.pointerId)
+    }
     g.moved = true
     if (editLocked && g.type !== 'pan' && g.type !== 'box') return
     drag(true)
@@ -2140,6 +2211,7 @@ function App() {
     }
   }
   function end(cancel = false, release?: Point) {
+    if (docs.endTopic(cancel || !release)) return
     if (!gesture.current) return
     const g = gesture.current
     if (cancel && browser && g.type === 'box') S(g.ids)
@@ -2379,6 +2451,12 @@ function App() {
       menus.clear()
       return
     }
+    if (draft && ctrl && !e.altKey && textStyle && ['b', 'i', 'u'].includes(k)) {
+      e.preventDefault()
+      const flag = k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'
+      formatText({ [flag]: !textStyle[flag] })
+      return
+    }
     if (draft && ctrl && k === 's') {
       e.preventDefault()
       finishText()
@@ -2405,7 +2483,7 @@ function App() {
         dismiss()
         return
       }
-      if (tool === 'box') {
+      if (tool === 'box' || placing) {
         T('select')
         return
       }
@@ -2745,8 +2823,6 @@ function App() {
     dismiss()
     setRename({ where: 'project', id: project, name: board.name })
   }
-  const addPalette = (where?: Point) =>
-    add([item('palette', tr('Custom palette'), rect(0, 0, 300, 48), paletteColors(defaults.palette))], where)
   function toggleLibrary() {
     dismiss()
     library((v) => !v)
@@ -2758,19 +2834,31 @@ function App() {
   }
   const fitSelected = () => focus(selected.length ? selected : items)
   const all = () => pick(items.map((a) => a.id))
-  function newDocument(kind: 'markdown' | 'mindmap', p?: Point) {
+  function initialTopics() {
+    return [
+      { label: tr('Main topic'), parent: -1 },
+      { label: tr('New topic'), parent: 0 },
+    ]
+  }
+  function placeObject(kind: PlaceTool, p?: Point) {
     if (editLocked) return
+    if (!p) {
+      cancelClick()
+      chooseTool(kind === tool ? 'select' : kind)
+      return
+    }
+    const { w, h } = placeSize[kind]
+    const at = world(p, view)
+    const size = rect(at.x - w / 2, at.y - h / 2, w, h)
     const a =
-      kind === 'markdown'
-        ? item(kind, 'Markdown', rect(0, 0, 420, 320), { text: '' })
-        : item(kind, tr('Mind map'), rect(0, 0, 560, 310), {
-            topics: [
-              { label: tr('Main topic'), parent: -1 },
-              { label: tr('New topic'), parent: 0 },
-            ],
-          })
-    add([a], p)
-    docs.start(a)
+      kind === 'palette'
+        ? item(kind, tr('Custom palette'), size, paletteColors(defaults.palette))
+        : kind === 'markdown'
+          ? item(kind, 'Markdown', size, { text: '' })
+          : item(kind, tr('Mind map'), size, { topics: initialTopics() })
+    change([...items, a])
+    pick([a.id])
+    if (kind !== 'palette') docs.start(a)
   }
   const pinned = (k: string) => options.toolbar.includes(k as Pin)
   const imports = (p?: Point, filter: (k: Pin) => boolean = () => true): Command[] => {
@@ -2796,10 +2884,10 @@ function App() {
         ],
       ])
     rows.push(
-      ['palette', [tr('Add palette'), () => addPalette(p), '', editLocked, 'colors']],
+      ['palette', [tr('Add palette'), () => placeObject('palette', p), '', editLocked, 'colors']],
       ['box', [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox']],
-      ['markdown', [tr('Add Markdown'), () => newDocument('markdown', p), '', editLocked, 'text']],
-      ['mindmap', [tr('Add mind map'), () => newDocument('mindmap', p), '', editLocked, 'tools']],
+      ['markdown', [tr('Add Markdown'), () => placeObject('markdown', p), '', editLocked, 'text']],
+      ['mindmap', [tr('Add mind map'), () => placeObject('mindmap', p), '', editLocked, 'tools']],
       [
         'text',
         [tr('Add text'), () => (p ? beginText(world(p, view)) : chooseTool('text')), 'T', editLocked, 'text'],
@@ -2818,9 +2906,9 @@ function App() {
     box: () => requestBox(),
     import: () => void importFiles(),
     link: () => link(),
-    palette: () => addPalette(),
-    markdown: () => newDocument('markdown'),
-    mindmap: () => newDocument('mindmap'),
+    palette: () => placeObject('palette'),
+    markdown: () => placeObject('markdown'),
+    mindmap: () => placeObject('mindmap'),
     snap: snapAction,
   }
   const tooltip = {
@@ -3632,6 +3720,7 @@ function App() {
     project,
     viewer,
     locked: editLocked,
+    panWhenLocked,
     tool,
     disabled: !!(busy || modal || picker || (!viewer && draft) || projects?.loading || tabs.busy),
     editing: !!draft,
@@ -3647,6 +3736,13 @@ function App() {
       if (v.z !== view.z) holdLayout()
       V(v)
     },
+    place: placing && !space && !editLocked ? (p) => placeObject(placing, p) : undefined,
+    dragTopic: (id, el, start) =>
+      topicGesture(
+        items.find((a) => a.id === id),
+        el,
+        start,
+      ),
     movable: (id) => idSet.has(id) && selected.every((a) => !a.locked),
     begin: (type, start) => {
       cancelClick()
@@ -3670,6 +3766,7 @@ function App() {
     tap: (id, twice, el) => {
       const a = items.find((a) => a.id === id)
       if (viewer) reader.tap(twice ? undefined : a)
+      else if (topicGesture(a, el, undefined, twice)) return
       if (twice) {
         cancelClick()
         const swatch = el.closest<HTMLElement>('[data-swatch]')
@@ -3815,8 +3912,11 @@ function App() {
           }}
           onContextMenu={(e) => e.preventDefault()}
           onPointerDownCapture={(e) => {
-            if (docs.active && !(e.target as Element).closest('.docEditor,.quickWrap'))
+            const el = e.target as Element
+            if (docs.active && !el.closest('.docEditor,.quickWrap,.topicEditor [data-topic]'))
               flushSync(() => docs.finish())
+            else if (docs.topicEditor && el.closest('[data-topic]') && !el.closest('input'))
+              flushSync(() => document.querySelector<HTMLInputElement>('.topicEditor input')?.blur())
           }}
           onPointerDown={(e) => {
             if (!viewer && draft && !(e.target as HTMLElement).closest('.board,.format,.quickWrap'))
@@ -3918,7 +4018,7 @@ function App() {
                 if (ghost) {
                   ghost.style.left = pos.x + 'px'
                   ghost.style.top = pos.y + 'px'
-                  ghost.hidden = false
+                  ghost.hidden = e.pointerType === 'touch'
                 }
               }}
               onPointerLeave={() => {
@@ -3962,6 +4062,33 @@ function App() {
                   active && gesture.current?.type === 'crop' ? cropCursor(gesture.current.edge!) : undefined,
               }}
             >
+              {placing && !space && !active && (
+                <div
+                  className="placePreview"
+                  ref={boxPreview}
+                  aria-hidden="true"
+                  hidden={!pointer.current}
+                  style={{
+                    left: pointer.current?.x,
+                    top: pointer.current?.y,
+                    width: placeSize[placing].w,
+                    height: placeSize[placing].h,
+                    transform: 'translate(-50%, -50%) scale(' + view.z + ')',
+                  }}
+                >
+                  {placing === 'palette' ? (
+                    <div className="palette">
+                      {paletteColors(defaults.palette).palette.map((c, i) => (
+                        <div key={i} style={{ backgroundColor: c }} />
+                      ))}
+                    </div>
+                  ) : placing === 'mindmap' ? (
+                    <MindMap nodes={initialTopics()} />
+                  ) : (
+                    <div className="mdPage">Markdown</div>
+                  )}
+                </div>
+              )}
               {tool === 'box' && !space && !active && (
                 <div
                   className="boxPreview"
@@ -3991,7 +4118,7 @@ function App() {
                   />
                 </div>
               )}
-              {!items.length && !draft && !editLocked && tool !== 'box' && (
+              {!items.length && !draft && !editLocked && tool !== 'box' && !placing && (
                 <div className="empty">
                   <div className="dropIcon">
                     <ImagePlus />
@@ -4053,6 +4180,9 @@ function App() {
                           <CanvasNode
                             key={(s?.project ?? project) + ':' + a.id}
                             a={a}
+                            topicEditor={
+                              a.kind === 'mindmap' && one?.id === a.id ? docs.topicEditor : undefined
+                            }
                             zoom={layoutZoom}
                             named={hasTag(a) && r.w >= 48}
                             selected={drawn && idSet.has(a.id)}

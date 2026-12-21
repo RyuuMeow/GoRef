@@ -1,3 +1,4 @@
+import { validEffects } from './rich.ts'
 import { validDocument, maxNote, isDocument } from './documents.ts'
 import { tr } from './i18n.ts'
 import { validCrop } from './crop.ts'
@@ -283,6 +284,7 @@ function parse(info: Loaded) {
       (a.pattern !== undefined && !['solid', 'dashed', 'dotted'].includes(a.pattern)) ||
       (a.color !== undefined && !/^#[0-9a-f]{6}$/i.test(a.color)) ||
       invalidFamily(a.family) ||
+      (a.kind === 'text' && !validEffects(a)) ||
       (a.grayscale !== undefined && typeof a.grayscale !== 'boolean') ||
       (a.runs !== undefined &&
         (!Array.isArray(a.runs) ||
@@ -292,6 +294,7 @@ function parse(info: Loaded) {
               typeof r.text !== 'string' ||
               typeof r.script !== 'boolean' ||
               invalidFamily(r.family) ||
+              !validEffects(r) ||
               !Number.isFinite(r.weight) ||
               r.weight < 1 ||
               r.weight > 256 ||

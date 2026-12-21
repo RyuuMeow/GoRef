@@ -573,7 +573,9 @@ export function QuickBar({
   }, [drawer])
   const half = barWidth / 2,
     edge = half + 8
-  let x = clamp(at.x, edge, width - edge),
+  // Leave the tool rail accessible, even for the longer text toolbar.
+  const left = width >= barWidth + 80 ? edge + 62 : edge
+  let x = clamp(at.x, left, width - edge),
     y = clamp(at.y, 6, height - 44)
   if (panel && x + edge > panel.l && x - edge < panel.r && y + 44 > panel.t && y - 8 < panel.b) {
     const options = [
@@ -581,7 +583,7 @@ export function QuickBar({
       { x: panel.r + edge, y },
       { x, y: panel.t - 44 },
       { x, y: panel.b + 8 },
-    ].filter((p) => p.x >= edge && p.x <= width - edge && p.y >= 6 && p.y <= height - 44)
+    ].filter((p) => p.x >= left && p.x <= width - edge && p.y >= 6 && p.y <= height - 44)
     const distance = (p: Point) => Math.hypot(p.x - x, p.y - y)
     const nearest = options.sort((a, b) => distance(a) - distance(b))[0]
     if (nearest) {

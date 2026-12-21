@@ -26,6 +26,7 @@ export type AppPrefs = {
   snapObjects: boolean
   snapGrid: boolean
   editLocked: boolean
+  panWhenLocked: boolean
   locateOnClick: boolean
   importAxis: 'auto' | 'long' | 'width' | 'height'
   importSize: number
@@ -55,6 +56,7 @@ export const appDefault: AppPrefs = {
   snapObjects: false,
   snapGrid: false,
   editLocked: false,
+  panWhenLocked: false,
   locateOnClick: true,
   importAxis: 'auto',
   importSize: 420,
@@ -120,6 +122,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     snapObjects: v.snapObjects === true,
     snapGrid: v.snapGrid === true,
     editLocked: v.editLocked === true,
+    panWhenLocked: v.panWhenLocked === true,
     locateOnClick: v.locateOnClick !== false,
     importAxis:
       v.importAxis === 'width' || v.importAxis === 'height' || v.importAxis === 'long'

@@ -6,7 +6,7 @@ import { Picture, PreviewZoom } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
 import { ModelSurface } from './ModelSurface.tsx'
-import { fontFamily } from './rich.ts'
+import { fontFamily, typeStyle } from './rich.ts'
 import { rgbOf } from './paint.ts'
 import { AudioTile, type AudioEdit } from './AudioTile.tsx'
 import { useAudio } from './audio.ts'
@@ -239,13 +239,18 @@ export function Content({
     return (
       <div
         className={'words ' + (!a.runs && a.script ? 'script' : '')}
-        style={{ fontSize: a.weight, color: a.color, fontFamily: fontFamily(a) }}
+        style={{
+          fontSize: a.weight,
+          color: a.color,
+          fontFamily: fontFamily(a),
+          ...(!a.runs && typeStyle(a)),
+        }}
       >
         {a.runs?.map((r, i) => (
           <span
             key={i}
             className={r.script ? 'script' : ''}
-            style={{ fontSize: r.weight, color: r.color, fontFamily: fontFamily(r) }}
+            style={{ fontSize: r.weight, color: r.color, fontFamily: fontFamily(r), ...typeStyle(r) }}
           >
             {r.text}
           </span>

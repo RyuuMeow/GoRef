@@ -54,6 +54,29 @@ export function removeBranch(nodes: Topic[], index: number) {
   })
   return result
 }
+// Always keep parents before children in the saved array, including when
+// an earlier branch is attached to a newer topic. Preserve sibling order.
+export function canAttach(nodes: Topic[], index: number, parent: number) {
+  if (!nodes[index] || index <= 0 || !nodes[parent] || nodes[index].parent === parent) return false
+  for (let i = parent; i >= 0; i = nodes[i].parent) if (i === index) return false
+  return true
+}
+export function moveBranch(nodes: Topic[], index: number, parent: number) {
+  if (!canAttach(nodes, index, parent)) return
+  const branch = new Set([index])
+  nodes.forEach((n, i) => {
+    if (branch.has(n.parent)) branch.add(i)
+  })
+  const order = nodes.map((_, i) => i).filter((i) => !branch.has(i)).concat([...branch])
+  const ids: number[] = []
+  order.forEach((n, i) => (ids[n] = i))
+  const topics = order.map((i) => ({
+    ...nodes[i],
+    ...(i === parent && { folded: false }),
+    parent: !i ? -1 : ids[i === index ? parent : nodes[i].parent],
+  }))
+  return { topics, current: ids[index] }
+}
 export function layoutTopics(nodes: Topic[]) {
   const children = nodes.map(() => [] as number[])
   nodes.forEach(({ parent }, i) => {

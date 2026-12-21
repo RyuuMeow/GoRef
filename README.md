@@ -72,9 +72,14 @@ GoRef shows smaller previews of large photos and models when zoomed out. Zoom in
 
 Choose one or more activities on first launch and preview the toolbar. To change it later, open **Settings → Favorite tools**, right-click the toolbar, or press and hold it. Select and Pan stay visible. Hiding a tool also removes its quick-add entry from the canvas menu. Shortcuts, drag and drop, and object snapping keep working.
 
+Enable **Pan with Select when editing is locked** in interaction preferences to pan from an object or empty space while editing is locked. Clicking still selects, and unlocking restores normal dragging. This option defaults to off.
+
+Choose a palette, Markdown note or mind map, then click or tap to place it. Press Esc to cancel. The canvas context menu places it at the click or long-press location.
+
+- **Text** — Shadows are off by default. Use QuickBar to toggle bold, italic, underline or shadow on a text object or a highlighted range. Ctrl + B, Ctrl + I and Ctrl + U work while editing.
 - **Markdown** — Create a note or drop a UTF-8 `.md` or `.markdown` file. Double-click to edit, select text and use QuickBar to format it. Click outside or press Ctrl + Enter to apply. Esc cancels. Save a separate `.md` copy from QuickBar.
 - **PDF** — Drop a PDF, then select it to turn pages, enter a page number or capture the current page as an image. Copies share the source and keep independent page numbers. Tap a PDF on a phone to browse without changing the project. Password-protected PDFs require an unlocked copy.
-- **Mind map** — Double-click to edit. Select a topic and press Tab for a child, Enter for a sibling or F2 to rename it. The same actions are available on QuickBar. Use the plus and minus controls to expand or collapse branches.
+- **Mind map** — Select a topic directly, use its + button to add a child or double-click to rename. Drag a topic onto another to move its whole branch. Drag the background to move the map. Tab adds a child, Enter adds a sibling and F2 renames the selected topic.
 
 To share with GoRef v1.10.2, use **File → Export copy for older versions**. The copy shows the current PDF page, rendered notes and visible mind map branches as static images. Keep the editable project for future changes.
 

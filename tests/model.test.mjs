@@ -293,6 +293,20 @@ test('mixed formatting survives insertion, Unicode and apply-to-all', () => {
   assert.equal(restyle(edited, { weight: 18 }).runs, undefined)
   assert.equal(restyle(edited, { weight: 18 }).text, '稿件二\nABC')
 })
+test('text effects survive edits and turning them back off joins adjacent runs', () => {
+  const a = item('text', '', rect(0, 0, 100, 20), { text: '海岸線與燈塔' })
+  const style = { bold: true, italic: true, underline: true, shadow: true }
+  const local = restyle(a, style, { start: 0, end: 3 })
+  for (const k of Object.keys(style)) {
+    assert.equal(runsOf(local)[0][k], true)
+    assert.equal(!!runsOf(local)[1][k], false)
+    assert.equal(runsOf(retext(local, '海岸線與燈塔。'))[0][k], true)
+  }
+  const plain = restyle(local, { bold: false, italic: false, underline: false, shadow: false })
+  assert.equal(plain.runs, undefined)
+  assert.equal(!!plain.shadow, false)
+  assert.equal(plain.text, a.text)
+})
 test('nested boxes, independent copies and cyclic move protection', () => {
   const r = rect(2, 8, 150, 120)
   const root = item('box', 'root', r)

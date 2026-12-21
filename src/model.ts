@@ -17,12 +17,15 @@ export type Kind =
   | 'markdown'
   | 'mindmap'
   | 'pdf'
-export type Tool = Shape | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase'
+export type PlaceTool = 'palette' | 'markdown' | 'mindmap'
+export type Tool = Shape | PlaceTool | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase'
 export type Clip = { start: number; end: number; name: string }
 export type Asset = { id: string; name: string; size: number; missing: boolean }
 export type Pattern = 'solid' | 'dashed' | 'dotted'
-export type Run = { text: string; color: string; weight: number; script: boolean; family?: string }
-export type Item = Rect & {
+export const effects = ['bold', 'italic', 'underline', 'shadow'] as const
+export type TextEffects = Partial<Record<(typeof effects)[number], boolean>>
+export type Run = TextEffects & { text: string; color: string; weight: number; script: boolean; family?: string }
+export type Item = Rect & TextEffects & {
   id: string
   kind: Kind
   name: string

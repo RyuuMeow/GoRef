@@ -4,6 +4,7 @@ import { textScale, type Item } from './model.ts'
 import { uncrop } from './crop.ts'
 import { CropView } from './CropView.tsx'
 import { InlineName } from './InlineName.tsx'
+import { MindMap, type MapProps } from './DocumentTile'
 import { BoxFace, Content } from './Media.tsx'
 
 export type NodeActions = {
@@ -18,6 +19,7 @@ export type NodeActions = {
 
 type Props = {
   a: Item
+  topicEditor?: Omit<MapProps, 'nodes'>
   zoom: number
   named: boolean
   selected: boolean
@@ -39,6 +41,7 @@ type Props = {
 // content while the pointer handlers read the current board and selection.
 export const CanvasNode = memo(function CanvasNode({
   a,
+  topicEditor,
   zoom,
   named,
   selected,
@@ -104,6 +107,8 @@ export const CanvasNode = memo(function CanvasNode({
               />
             ) : undefined}
           </BoxFace>
+        ) : a.kind === 'mindmap' ? (
+          <MindMap nodes={a.topics!} {...topicEditor} />
         ) : (
           <Content
             zoom={zoom}

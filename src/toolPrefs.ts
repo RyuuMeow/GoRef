@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { sorts, type Pattern, type Shape, type Sort } from './model.ts'
+import { readEffects } from './rich.ts'
+import { sorts, type TextEffects, type Pattern, type Shape, type Sort } from './model.ts'
 
 export const colors = ['#ffffff', '#94efd1', '#ffbf66', '#ff7269', '#005bba', '#17191e']
 export type StrokePrefs = { color: string; weight: number; pattern: Pattern }
 type Tools = Record<Shape | 'pen', StrokePrefs> & {
-  text: { color: string; weight: number; family: string }
+  text: TextEffects & { color: string; weight: number; family: string }
   box: string
   palette: { count: number; swatches: string[] }
   order: { sort: Sort; reverse: boolean }
@@ -29,6 +30,7 @@ export function toolPrefs(v: Partial<Tools>, color: string): Tools {
   const swatches = Array.isArray(v.palette?.swatches) ? v.palette.swatches.slice(0, 64) : colors
   return {
     text: {
+      ...readEffects(v.text),
       color: hex(v.text?.color, color),
       weight: number(v.text?.weight, 1, 256, 24),
       family:

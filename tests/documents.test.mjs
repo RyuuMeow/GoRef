@@ -4,6 +4,8 @@ import { appPrefs } from '../src/preferences.ts'
 import { originalPins, pins, presets, readPins } from '../src/toolbar.ts'
 import { kindOf, resizable } from '../src/model.ts'
 import {
+  canAttach,
+  moveBranch,
   layoutTopics,
   maxDepth,
   removeBranch,
@@ -66,4 +68,22 @@ test('mind maps refuse cycles, deep trees and invalid references; folding preser
   nodes[1].folded = true
   assert.equal(layoutTopics(nodes).points.length, 4)
   assert.equal(nodes.length, 5)
+})
+
+test('direct topic reparenting moves descendants intact and preserves the source for undo', () => {
+  const nodes = [-1, 0, 0, 1, 2, 3, 0].map((parent, i) => ({ label: String(i), parent, folded: i === 4 }))
+  for (const target of [0, 1, 3, 5, 8, -1]) assert.equal(canAttach(nodes, 1, target), false)
+  assert.equal(moveBranch(nodes, 0, 4), undefined)
+  const { topics, current } = moveBranch(nodes, 1, 4)
+  assert.ok(validTopics(topics))
+  assert.equal(topics[current].label, '1')
+  assert.equal(topics[topics[current].parent].label, '4')
+  assert.equal(topics[topics[current].parent].folded, false)
+  assert.equal(topics[topics.at(-1).parent].label, '3')
+  assert.equal(nodes[4].folded, true)
+  assert.equal(nodes[1].parent, 0)
+  assert.deepEqual(
+    topics.filter((n) => n.parent === 0).map((n) => n.label),
+    ['2', '6'],
+  )
 })

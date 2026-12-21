@@ -13,7 +13,6 @@ import {
   ImagePlus,
   FilePenLine,
   Download,
-  Network,
   CornerDownRight,
   Plus,
   PencilLine,
@@ -22,10 +21,17 @@ import {
   UnfoldVertical,
 } from 'lucide-react'
 import { tr } from './i18n'
-import { clamp, type Rect, type Item } from './model'
+import { clamp, type Rect, type Point, type Item } from './model'
 import { Button } from './Media'
-import { MindMap } from './DocumentTile'
-import { type Topic, maxNote, validTopics, removeBranch, toggleFormat } from './documents'
+import {
+  type Topic,
+  maxNote,
+  validTopics,
+  moveBranch,
+  canAttach,
+  removeBranch,
+  toggleFormat,
+} from './documents'
 
 type Props = {
   selected?: Item
@@ -90,6 +96,9 @@ export function useDocuments({
   const [draft, type] = useState('')
   const [current, select] = useState(0)
   const [editing, rename] = useState<number>()
+  const drag = useRef<{ id: string; i: number; start: Point; moving?: boolean; target?: number }>(undefined)
+  const [feedback, show] = useState<{ i: number; target?: number; p: Point }>()
+  const ghost = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const active = !!a && session?.id === a.id && session.project === project && !a.locked
   const note = active && a.kind === 'markdown'
@@ -99,6 +108,12 @@ export function useDocuments({
   useEffect(() => {
     if (session && !active) setSession(undefined)
   }, [session, active])
+  useEffect(() => {
+    if (!map) {
+      drag.current = undefined
+      show(undefined)
+    }
+  }, [map, project])
   function start(item: Item) {
     if (item.locked) return
     setSession({ id: item.id, project })
@@ -108,9 +123,11 @@ export function useDocuments({
   }
   function finish(cancel = false) {
     if (!active) return
+    drag.current = undefined
+    show(undefined)
     if (!cancel && note && a.text !== draft) replace({ ...a, text: draft })
     if (!cancel && map && editing !== undefined) {
-      const field = document.querySelector<HTMLInputElement>('.docEditor input')
+      const field = document.querySelector<HTMLInputElement>('.topicEditor input')
       if (field) save(editing, field.value)
     }
     setSession(undefined)
@@ -125,12 +142,12 @@ export function useDocuments({
       el.setSelectionRange(f.start, f.end)
     })
   }
-  function write(topics: Topic[]) {
-    if (!a || !validTopics(topics)) {
+  function write(topics: Topic[], item = a) {
+    if (!item || !validTopics(topics)) {
       notify(tr('Mind map limit reached'))
       return false
     }
-    replace({ ...a, topics })
+    replace({ ...item, topics })
     return true
   }
   function save(i: number, value: string) {
@@ -139,13 +156,15 @@ export function useDocuments({
     if (label && nodes[i] && label !== nodes[i].label)
       write(nodes.map((n, j) => (i === j ? { ...n, label } : n)))
   }
-  function insert(sibling = false) {
-    const parent = sibling ? nodes[index].parent : index
+  function insert(sibling = false, i = index, item = a) {
+    const list = item?.topics
+    if (!list?.[i]) return
+    const parent = sibling ? list[i].parent : i
     if (parent < 0) return
-    const next = nodes.map((n, i) => (i === parent ? { ...n, folded: false } : n))
-    if (write([...next, { parent, label: tr('New topic') }])) {
-      select(nodes.length)
-      rename(nodes.length)
+    const next = list.map((n, i) => (i === parent ? { ...n, folded: false } : n))
+    if (write([...next, { parent, label: tr('New topic') }], item)) {
+      select(list.length)
+      rename(list.length)
     }
   }
   function remove() {
@@ -153,9 +172,52 @@ export function useDocuments({
     select(nodes[index].parent)
     write(removeBranch(nodes, index))
   }
-  function toggle(i: number) {
+  function toggle(i: number, item = a) {
+    if (!item?.topics) return
     select(i)
-    write(nodes.map((node, k) => (k === i ? { ...node, folded: !node.folded } : node)))
+    write(
+      item.topics.map((node, k) => (k === i ? { ...node, folded: !node.folded } : node)),
+      item,
+    )
+  }
+  // The board handles touch recognition first. Both mouse and touch then use
+  // the same hit targets, so there is no second drawing over the actual map.
+  function topic(item: Item, el: Element, startAt?: Point, twice = false) {
+    const i = Number(el.closest('[data-topic]')?.getAttribute('data-topic'))
+    if (!item.topics?.[i] || el.closest('input')) return false
+    if (!map || a.id !== item.id) start(item)
+    select(i)
+    if (el.closest('[data-add]')) insert(false, i, item)
+    else if (el.closest('[data-fold]')) toggle(i, item)
+    else if (twice) rename(i)
+    else if (i && startAt) drag.current = { id: item.id, i, start: startAt }
+    return true
+  }
+  function moveTopic(p: Point, clientX: number, clientY: number) {
+    const d = drag.current
+    if (!d) return
+    if (!d.moving && Math.hypot(p.x - d.start.x, p.y - d.start.y) < 5) return
+    const hit = document.elementFromPoint(clientX, clientY)?.closest('[data-topic]')
+    const target = Number(hit?.getAttribute('data-topic'))
+    const valid =
+      hit?.closest('[data-item]')?.getAttribute('data-item') === d.id && canAttach(nodes, d.i, target)
+        ? target
+        : undefined
+    if (!d.moving || d.target !== valid) show({ i: d.i, target: valid, p })
+    d.moving = true
+    d.target = valid
+    if (ghost.current) ghost.current.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'
+  }
+  function endTopic(cancel: boolean) {
+    const d = drag.current
+    if (!d) return false
+    drag.current = undefined
+    show(undefined)
+    if (!cancel && map && d.id === a.id && d.target !== undefined) {
+      const result = moveBranch(nodes, d.i, d.target)
+      if (result && write(result.topics)) select(result.current)
+    }
+    return true
   }
   function key(e: KeyboardEvent) {
     if (!active || e.isComposing || e.keyCode === 229) return false
@@ -164,7 +226,7 @@ export function useDocuments({
     if (ctrl && k === 's') return false
     if (k === 'escape') {
       e.preventDefault()
-      finish(note)
+      if (!endTopic(true)) finish(note)
       return true
     }
     if (note) {
@@ -239,25 +301,17 @@ export function useDocuments({
     )
   } else if (map) {
     const branch = nodes.some((n) => n.parent === index)
-    overlay = (
-      <div
-        className="docEditor"
-        style={style}
-        onPointerDown={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
-      >
-        <MindMap
-          nodes={nodes}
-          current={index}
-          select={select}
-          rename={rename}
-          editing={editing}
-          toggle={toggle}
-          save={save}
-          cancel={() => rename(undefined)}
-        />
-      </div>
-    )
+    if (feedback)
+      overlay = (
+        <div
+          ref={ghost}
+          aria-hidden="true"
+          className="topicDrag"
+          style={{ left: 14, top: 14, transform: 'translate(' + feedback.p.x + 'px,' + feedback.p.y + 'px)' }}
+        >
+          {nodes[feedback.i]?.label}
+        </div>
+      )
     controls =
       editing !== undefined ? (
         <>
@@ -266,7 +320,7 @@ export function useDocuments({
           </Button>
           <Button
             title={tr('Apply')}
-            onClick={() => document.querySelector<HTMLInputElement>('.docEditor input')?.blur()}
+            onClick={() => document.querySelector<HTMLInputElement>('.topicEditor input')?.blur()}
           >
             <Check />
           </Button>
@@ -310,12 +364,6 @@ export function useDocuments({
           </Button>
         </>
       )
-    if (a.kind === 'mindmap')
-      controls = (
-        <Button title={tr('Edit mind map')} onClick={() => start(a)}>
-          <Network />
-        </Button>
-      )
     if (a.kind === 'pdf' && !a.asset?.missing)
       controls = (
         <Pages
@@ -329,6 +377,20 @@ export function useDocuments({
   }
   return {
     start,
+    topic,
+    moveTopic,
+    endTopic,
+    topicEditor: map
+      ? {
+          current: index,
+          rename,
+          editing,
+          save,
+          cancel: () => rename(undefined),
+          moving: feedback?.i,
+          drop: feedback?.target,
+        }
+      : undefined,
     finish,
     active,
     controls,

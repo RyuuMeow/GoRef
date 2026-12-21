@@ -316,6 +316,7 @@ export function SettingsPanel({
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
       quick: appDefault.quick,
+      panWhenLocked: appDefault.panWhenLocked,
       locateOnClick: appDefault.locateOnClick,
       videoClick: appDefault.videoClick,
     },
@@ -670,6 +671,11 @@ export function SettingsPanel({
                 [false, tr('Off')],
               ]}
               change={(quick) => update({ quick })}
+            />
+            <Toggle
+              name={tr('Pan with Select when editing is locked')}
+              on={v.panWhenLocked}
+              change={(panWhenLocked) => update({ panWhenLocked })}
             />
             <Segment
               name={tr('Click an asset in the library to locate it')}

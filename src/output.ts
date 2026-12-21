@@ -7,7 +7,7 @@ import { shortAudio } from './wave.ts'
 import { raster } from './clipboard.ts'
 import { source, desktop, fromFile, discard } from './storage.ts'
 import { gif } from './Playback.tsx'
-import { runsOf, fontFamily } from './rich.ts'
+import { runsOf, runFont } from './rich.ts'
 import { uncrop } from './crop.ts'
 
 function exportName(a: Item) {
@@ -67,10 +67,16 @@ export function words(a: Item, scale = 2) {
     const height = Math.max(a.weight ?? 24, ...line.map((r) => r.weight))
     let x = 0
     for (const run of line) {
-      ctx.font = '500 ' + run.weight + 'px ' + fontFamily(run)
+      ctx.font = runFont(run)
       ctx.fillStyle = run.color
-      ctx.fillText(run.text, x, y + height * 1.02)
-      x += ctx.measureText(run.text).width
+      ctx.shadowColor = run.shadow ? '#0008' : 'transparent'
+      ctx.shadowOffsetY = scale * textScale(a)
+      ctx.shadowBlur = 4 * scale * textScale(a)
+      const baseline = y + height * 1.02
+      const width = ctx.measureText(run.text).width
+      ctx.fillText(run.text, x, baseline)
+      if (run.underline) ctx.fillRect(x, baseline + run.weight * 0.08, width, Math.max(1, run.weight / 16))
+      x += width
     }
     y += height * 1.32
   }

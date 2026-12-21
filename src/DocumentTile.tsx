@@ -27,12 +27,12 @@ export const Note = memo(function Note({ text }: { text: string }) {
     <article className="mdPage">{text || 'Markdown'}</article>
   )
 })
-type MapProps = {
+export type MapProps = {
   nodes: Topic[]
   current?: number
-  select?: (i: number) => void
+  drop?: number
+  moving?: number
   rename?: (i: number) => void
-  toggle?: (i: number) => void
   editing?: number
   save?: (i: number, s: string) => void
   cancel?: () => void
@@ -40,9 +40,9 @@ type MapProps = {
 export const MindMap = memo(function MindMap({
   nodes,
   current,
-  select,
+  moving,
+  drop,
   rename,
-  toggle,
   editing,
   save,
   cancel,
@@ -50,7 +50,11 @@ export const MindMap = memo(function MindMap({
   const { points, width, height } = useMemo(() => layoutTopics(nodes), [nodes])
   const positions = new Map(points.map((p) => [p.i, p]))
   return (
-    <svg className="mapTree" viewBox={'0 0 ' + width + ' ' + height} preserveAspectRatio="xMinYMid meet">
+    <svg
+      className={'mapTree' + (current !== undefined ? ' topicEditor' : '')}
+      viewBox={'0 0 ' + width + ' ' + height}
+      preserveAspectRatio="xMinYMid meet"
+    >
       {points.slice(1).map(({ x, y, i }) => {
         const parent = positions.get(nodes[i].parent)!
         return (
@@ -67,10 +71,13 @@ export const MindMap = memo(function MindMap({
         <g
           key={i}
           transform={'translate(' + x + ' ' + y + ')'}
-          className={current === i ? 'current' : ''}
+          className={drop === i ? 'dropTopic' : moving === i ? 'movingTopic' : current === i ? 'current' : ''}
           data-topic={i}
-          onClick={() => select?.(i)}
-          onDoubleClick={() => rename?.(i)}
+          onDoubleClick={(e) => {
+            if (!rename) return
+            e.stopPropagation()
+            if (!(e.target as Element).closest('input,[data-add],[data-fold]')) rename(i)
+          }}
         >
           <rect
             width="154"
@@ -113,16 +120,30 @@ export const MindMap = memo(function MindMap({
           {branch && (
             <g
               data-fold={i}
-              onDoubleClick={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation()
-                toggle?.(i)
-              }}
+              transform={current === i && editing === undefined ? 'translate(0 -14)' : undefined}
             >
-              <circle cx="165" r="12" fill="var(--panel)" stroke="var(--sub)" />
-              <text textAnchor="middle" x="165" y="6" fill="var(--text)" fontSize="18">
-                {nodes[i].folded ? '+' : '−'}
-              </text>
+              <title>{nodes[i].folded ? tr('Expand branch') : tr('Collapse branch')}</title>
+              <circle cx="166" r="12" fill="var(--panel)" stroke="var(--sub)" />
+              <path
+                d={nodes[i].folded ? 'M164 -5l5 5-5 5' : 'M161 -2l5 5 5-5'}
+                stroke="var(--text)"
+                strokeWidth="2"
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          )}
+          {current === i && editing === undefined && moving === undefined && (
+            <g
+              data-add={i}
+              role="button"
+              aria-label={tr('Add child')}
+              transform={branch ? 'translate(0 14)' : undefined}
+            >
+              <title>{tr('Add child')}</title>
+              <circle cx="166" r="12" fill="var(--mint)" />
+              <path d="M160 0h12M166 -6V6" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" />
             </g>
           )}
         </g>

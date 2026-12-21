@@ -81,7 +81,10 @@ type Input = {
   disabled: boolean
   viewer: boolean
   locked: boolean
+  panWhenLocked: boolean
   tool: string
+  place?: (p: Point) => void
+  dragTopic: (id: string, el: HTMLElement, start: Point) => boolean
   movable: (id: string) => boolean
 }
 type State = {
@@ -185,6 +188,9 @@ export function useTouch(input: Input) {
     if (pen.current !== undefined) return
     const el = e.target as HTMLElement
     if (!points.size && el.closest('button,input,textarea,.seek,.waveform,.draft,[contenteditable]')) return
+    // Avoid the compatibility mousedown blurring the new topic editor
+    // immediately after a tap on the inline add control.
+    if (el.closest('[data-topic]')) e.preventDefault()
     const p = input.local(e),
       now = performance.now()
     resetTimer()
@@ -219,6 +225,11 @@ export function useTouch(input: Input) {
       released: false,
     }
     state.current = g
+    // Do not add an object on the first contact of a pinch or pan.
+    if (input.place && !options.pencil) {
+      e.preventDefault()
+      return
+    }
     const drawing = input.tool !== 'select' && input.tool !== 'pan'
     if (
       !input.viewer &&
@@ -265,8 +276,21 @@ export function useTouch(input: Input) {
     if (g.mode === 'pending') {
       if (g.candidate) return
       g.mode = 'drag'
+      if (input.place) {
+        input.begin('pan', g.start)
+        input.move(e)
+        return
+      }
+      if (g.id && g.el.closest('[data-topic]') && input.dragTopic(g.id, g.el, g.start)) {
+        input.move(e)
+        return
+      }
       const type =
-        !input.viewer && g.twice ? 'box' : !input.locked && g.id && input.movable(g.id) ? 'move' : 'pan'
+        !input.viewer && !input.panWhenLocked && g.twice
+          ? 'box'
+          : !input.locked && g.id && input.movable(g.id)
+            ? 'move'
+            : 'pan'
       input.begin(type, g.start)
     }
     input.move(e)
@@ -295,7 +319,8 @@ export function useTouch(input: Input) {
           : undefined
     } else if (g.mode === 'pending' && !cancel) {
       last.current = g.twice ? undefined : { time: now, count: 1, p: g.start }
-      input.tap(g.id, g.twice, g.el)
+      if (input.place) input.place(g.start)
+      else input.tap(g.id, g.twice, g.el)
     } else if (g.mode === 'native' || g.mode === 'drag') {
       last.current = undefined
       input.end(cancel, input.local(e))

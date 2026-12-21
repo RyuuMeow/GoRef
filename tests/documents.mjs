@@ -19,7 +19,7 @@ async function download(p, run) {
   await run()
   return readFile(await (await d).path())
 }
-async function launch(web, isPhone = false) {
+async function launch(web, isPhone = false, returning = false) {
   const p = await b.newPage({
     locale: 'zh-TW',
     viewport: isPhone ? { width: 390, height: 844 } : { width: 1024, height: 768 },
@@ -39,6 +39,13 @@ async function launch(web, isPhone = false) {
     await p.route('http://localhost/**', (route) => {
       const path = new URL(route.request().url()).pathname
       return route.fulfill({ path: 'dist' + (path === '/' ? '/index.html' : path) })
+    })
+  if (returning)
+    await p.addInitScript(() => {
+      localStorage.setItem(
+        'goref-preferences',
+        JSON.stringify({ tabs: true, language: 'zh-TW', theme: 'light' }),
+      )
     })
   await p.goto('http://localhost/')
   await p.locator('.stage:not([inert])').waitFor()
@@ -72,6 +79,8 @@ const run = async (web) => {
     await el('#menu1').click()
     await p.getByRole('menuitem', { name: '其他工具' }).click()
     await p.getByRole('menuitem', { name: '新增 Markdown' }).click()
+    assert.equal(await el('textarea.mdInput').count(), 0)
+    await p.mouse.click(390, 345)
     await el('textarea.mdInput').waitFor()
     await key('Escape')
     await key('Control+z')
@@ -81,6 +90,13 @@ const run = async (web) => {
     await el('.pinGroup [aria-label="心智圖"]').click()
     await key('Escape')
     await use('新增 Markdown')
+    await p.mouse.move(310, 385)
+    await el('.placePreview').waitFor()
+    await key('Escape')
+    assert.equal(await el('.node.markdown').count(), 0)
+    await use('新增 Markdown')
+    if (web) await p.touchscreen.tap(310, 385)
+    else await p.mouse.click(310, 385)
     const note = el('textarea.mdInput')
     await note.fill('## Notes\n窗光\n<script>alert(1)</script>')
     await note.evaluate((e) => e.setSelectionRange(9, 11))
@@ -107,20 +123,83 @@ const run = async (web) => {
       await el('.mdPage').getByText('旋轉前的草稿', { exact: false }).waitFor()
     }
     await use('新增心智圖')
+    await p.mouse.move(590, 395)
+    const preview = await el('.placePreview').boundingBox()
+    await p.mouse.click(590, 395)
+    const placed = await el('.node.mindmap').boundingBox()
+    for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(placed[k] - preview[k]) < 1)
     await use('新增子節點')
-    await el('.docEditor input').fill('海岸研究')
+    await el('.topicEditor input').fill('海岸研究')
     await key('Enter')
     await key('Tab')
-    await el('.docEditor input').fill('細節')
+    await el('.topicEditor input').fill('細節')
     await key('Enter')
     await shot(p, 'map-' + web)
-    assert.equal(await el('.docEditor [data-topic]').count(), 4)
-    await el('.docEditor [data-fold="2"]').click()
-    assert.equal(await el('.docEditor [data-topic]').count(), 3)
+    assert.equal(await el('.topicEditor [data-topic]').count(), 4)
+    await el('.topicEditor [data-fold="2"]').click()
+    assert.equal(await el('.topicEditor [data-topic]').count(), 3)
     await key('Control+z')
-    assert.equal(await el('.docEditor [data-topic]').count(), 4)
+    assert.equal(await el('.topicEditor [data-topic]').count(), 4)
     await use('完成')
-    console.log('PASS', web ? 'web' : 'desktop', 'tool setup, Markdown, mind map')
+    const topic = (i) => el('.node.mindmap [data-topic="' + i + '"]')
+    const child = topic(1)
+    const pick = async (node) => (web ? node.tap() : node.click())
+    await p.mouse.click(125, 660)
+    assert.equal(await el('.topicEditor').count(), 0)
+    await pick(child)
+    const plus = el('.node.mindmap [data-add="1"]')
+    await plus.waitFor()
+    await pick(plus)
+    await el('.topicEditor input').fill('新想法')
+    await key('Enter')
+    await el('.topicEditor').getByText('新想法').waitFor()
+    await key('Control+z')
+    await el('.topicEditor').getByText('新想法').waitFor({ state: 'detached' })
+    await key('Control+z')
+    assert.equal(await el('.topicEditor [data-topic]').count(), 4)
+    await use('完成')
+    if (web) {
+      await child.tap()
+      await child.tap()
+    } else await child.dblclick()
+    await el('.topicEditor input').fill('第一個節點')
+    await key('Enter')
+    await use('完成')
+    const drag = async (from, to) => {
+      if (!web) return from.dragTo(to)
+      const cdp = await p.context().newCDPSession(p)
+      const xy = async (node) => {
+        const r = await node.boundingBox()
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+      }
+      const a = await xy(from),
+        b = await xy(to)
+      const touch = (type, ...touchPoints) =>
+        cdp.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints })
+      await touch('Start', a)
+      await touch('Move', { x: a.x + 12, y: a.y })
+      await touch('Move', b)
+      await touch('End')
+      await cdp.detach()
+    }
+    await drag(topic(2), topic(3))
+    assert.equal(await el('.node.mindmap [data-topic]').count(), 4)
+    await drag(topic(2), child)
+    await el('.topicEditor [data-fold="1"]').waitFor()
+    await shot(p, 'joined-' + web)
+    await pick(el('.topicEditor [data-fold="1"]'))
+    assert.equal(await el('.topicEditor [data-topic]').count(), 2)
+    await key('Control+z')
+    await key('Control+z')
+    assert.equal(await el('.node.mindmap [data-fold="1"]').count(), 0)
+    await key('Control+y')
+    await el('.topicEditor [data-fold="1"]').waitFor()
+    await use('完成')
+    console.log(
+      'PASS',
+      web ? 'tablet touch' : 'desktop',
+      'place, select, add, rename, reparent, block cycles, undo and redo',
+    )
     const doc = await b.newPage()
     await doc.setContent('<h1>Page One</h1><h1 style="break-before:page">Page Two</h1>')
     const buffer = await doc.pdf({ format: 'A5' })
@@ -168,7 +247,10 @@ const run = async (web) => {
       [1, 2],
     )
     assert.equal(Object.values(assets).filter((i) => i.name.endsWith('.pdf')).length, 1)
-    assert.equal(items.find((i) => i.kind === 'mindmap').topics[3].label, '細節')
+    const tree = items.find((i) => i.kind === 'mindmap').topics
+    assert.equal(tree[3].label, '細節')
+    assert.equal(tree[2].parent, 1)
+    assert.equal(tree[1].label, '第一個節點')
     assert.equal(items.filter((i) => i.kind === 'markdown').length, 2)
     console.log('PASS multi-page PDF, shared source, capture, import .md, save .goref')
     {
@@ -186,8 +268,111 @@ const run = async (web) => {
     await p.close()
   }
 }
+async function checkTextAndPalette(web) {
+  const p = await launch(web, false, true)
+  const label = (name) => p.getByLabel(name, { exact: true }).first()
+  const key = (k) => p.keyboard.press(k)
+  try {
+    await p.locator('.empty').waitFor()
+    await label('新增色票').click()
+    await p.mouse.move(355, 495)
+    await p.locator('.placePreview').waitFor()
+    assert.equal(await p.locator('.node.palette').count(), 0)
+    if (web) {
+      const cdp = await p.context().newCDPSession(p)
+      for (const [type, points] of [
+        ['Start', [{ x: 360, y: 320 }]],
+        [
+          'Start',
+          [
+            { x: 360, y: 320 },
+            { x: 525, y: 320 },
+          ],
+        ],
+        [
+          'Move',
+          [
+            { x: 330, y: 320 },
+            { x: 555, y: 320 },
+          ],
+        ],
+        ['End', []],
+      ])
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints: points })
+      await cdp.detach()
+      assert.equal(await p.locator('.node.palette').count(), 0)
+      await p.touchscreen.tap(355, 495)
+    } else await p.mouse.click(355, 495)
+    const swatch = await p.locator('.node.palette').boundingBox()
+    assert.ok(
+      Math.abs(swatch.x + swatch.width / 2 - 355) < 1 && Math.abs(swatch.y + swatch.height / 2 - 495) < 1,
+    )
+    await p.mouse.click(635, 595, { button: 'right' })
+    await p.getByRole('menuitem', { name: '新增色票', exact: true }).click()
+    const second = await p.locator('.node.palette.selected').boundingBox()
+    assert.ok(
+      Math.abs(second.x + second.width / 2 - 635) < 1 && Math.abs(second.y + second.height / 2 - 595) < 1,
+    )
+    await key('t')
+    await p.mouse.click(220, 275)
+    await p.keyboard.insertText('海岸線與燈塔')
+    await p.locator('.draft').evaluate((el) => {
+      const n = el.firstChild
+      window.getSelection().setBaseAndExtent(n, 0, n, 3)
+    })
+    await p.waitForTimeout(80)
+    for (const name of ['粗體', '斜體', '底線', '文字陰影']) {
+      if (web) await label(name).tap()
+      else await label(name).click()
+    }
+    await key('Enter')
+    await p.locator('.node.text').waitFor()
+    await shot(p, 'text-styles-' + web)
+    if (web) {
+      await p.setViewportSize({ width: 768, height: 1024 })
+      await p.waitForFunction(() => {
+        const bar = document.querySelector('.quickWrap')?.getBoundingClientRect()
+        const rail = document.querySelector('.rail')?.getBoundingClientRect()
+        return bar && rail && bar.left > rail.right && bar.right <= innerWidth
+      })
+      await shot(p, 'text-portrait')
+      await p.setViewportSize({ width: 1024, height: 768 })
+    }
+    async function check(page) {
+      const styles = await page.locator('.node.text .words span').evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const s = getComputedStyle(n)
+          return [n.textContent, s.fontWeight, s.fontStyle, s.textDecorationLine, s.textShadow !== 'none']
+        }),
+      )
+      assert.deepEqual(styles, [
+        ['海岸線', '700', 'italic', 'underline', true],
+        ['與燈塔', '500', 'normal', 'none', false],
+      ])
+    }
+    await check(p)
+    await key('t')
+    assert.equal(await label('文字陰影').getAttribute('aria-pressed'), 'false')
+    await key('Escape')
+    const data = await download(p, () => key('Control+s'))
+    const other = await launch(!web, false, true)
+    await other
+      .locator('input[accept=".goref"]')
+      .setInputFiles({ name: 'styles.goref', mimeType: 'application/octet-stream', buffer: data })
+    await other.locator('.node.text').waitFor()
+    await check(other)
+    await other.close()
+    console.log('PASS', web ? 'tablet' : 'desktop', 'palette placement, text styles and cross-build save')
+  } catch (e) {
+    await shot(p, 'fail-text-' + web)
+    throw e
+  } finally {
+    await p.close()
+  }
+}
 try {
   for (const web of [true, false]) {
+    await checkTextAndPalette(web)
     const data = await run(web)
     const p = await launch(!web)
     await p.locator('.toolSetup').waitFor()

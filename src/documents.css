@@ -88,8 +88,38 @@
   background: var(--bg);
   touch-action: auto;
 }
-.docEditor .mapTree g {
+.tool-select .node.mindmap:not(.locked) [data-topic] {
+  cursor: grab;
+}
+.tool-select .node.mindmap:not(.locked) :is([data-add], [data-fold]) {
   cursor: pointer;
+}
+.mapTree .dropTopic > rect {
+  stroke: var(--mint);
+  stroke-width: 5px;
+  fill: var(--selected);
+}
+.mapTree .dropTopic foreignObject div {
+  color: var(--text) !important;
+}
+.mapTree .movingTopic {
+  opacity: 0.48;
+}
+.topicDrag {
+  position: absolute;
+  z-index: 20;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--mint);
+  border-radius: 6px;
+  pointer-events: none;
+  box-shadow: 0 3px 9px #0003;
 }
 .mapTree foreignObject div {
   white-space: normal;
