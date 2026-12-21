@@ -33,6 +33,7 @@ try {
     await returningVisit(page, 'http://localhost/')
     await openExample(page)
     await page.locator('.node.image').first().waitFor()
+    assert.equal(await page.locator('.projectTab').getAttribute('aria-label'), 'Basic')
     const bottom = page.locator('.bottom')
     const sizes = await bottom.evaluate((el) =>
       [...el.children].map((node) => {

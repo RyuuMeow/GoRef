@@ -56,6 +56,7 @@ try {
   await page.waitForSelector('.stage:not([inert]) .node.model', { timeout: 30000 })
   assert.equal(await page.locator('.node.model').count(), 3)
   assert.equal(await page.locator('.projectTab').count(), 1)
+  assert.equal(await page.locator('.projectTab').getAttribute('aria-label'), '3D')
   assert.equal(await page.locator('main').getAttribute('data-draft'), 'clean')
   assert.equal(await star(), 0)
   assert.equal(new URL(page.url()).hash, '')

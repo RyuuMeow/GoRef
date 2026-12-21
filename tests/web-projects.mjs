@@ -218,8 +218,11 @@ try {
   await page.mouse.move(cx + 55, cy + 20, { steps: 4 })
   await page.mouse.up({ button: 'right' })
   await page.locator('[data-item=hero] canvas').waitFor({ timeout: 15000 })
-  await stored()
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/goref-3d.png' })
+  // Reproduce browsers that omit the synthetic click after a lighting drag.
+  await toggle.evaluate((el) =>
+    el.addEventListener('touchend', (e) => e.preventDefault(), { once: true, passive: false }),
+  )
   await toggle.tap()
   await control.waitFor({ state: 'detached' })
   await toggle.tap()
@@ -229,6 +232,10 @@ try {
   await toggle.tap()
   await control.waitFor()
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await control.waitFor({ state: 'detached' })
+  await toggle.click()
+  await control.waitFor()
+  await toggle.click()
   await control.waitFor({ state: 'detached' })
   await stored()
   const edited = (await project()).items.find((a) => a.id === 'hero')
@@ -268,7 +275,7 @@ try {
   assert.notEqual((await project()).items.find((a) => a.id === old.id).pose.yaw, old.pose.yaw)
   await page.locator('#menu0').click()
   await page.getByRole('menuitem', { name: '本機專案' }).click()
-  await page.locator('.file button').filter({ hasText: '北大西洋' }).click()
+  await page.locator('.file button').filter({ hasText: 'Basic' }).click()
   await page.waitForSelector('.shape')
   await page.waitForSelector('.box')
   assert.deepEqual(errors, [])

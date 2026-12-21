@@ -95,7 +95,7 @@ export async function example(): Promise<Board> {
       text: 'Warm accent',
     }),
   )
-  return { name: '北大西洋', items }
+  return { name: 'Basic', items }
 }
 
 export async function openBoard(file: File) {

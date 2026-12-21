@@ -520,7 +520,7 @@ export function QuickBar({
   wheel,
   modelMode,
 }: Commands & {
-  modelMode?: { active: boolean; toggle: () => void }
+  modelMode?: { active: boolean; button: ReactNode }
   at: Point
   width: number
   height: number
@@ -655,11 +655,7 @@ export function QuickBar({
               <>
                 {a.kind === 'model' && !a.asset?.missing && (
                   <>
-                    {modelMode ? (
-                      <Button title="3D 模式" active={modelMode.active} onClick={modelMode.toggle}>
-                        <Box />
-                      </Button>
-                    ) : (
+                    {modelMode?.button ?? (
                       <span
                         className="orbitHint"
                         title={tr(

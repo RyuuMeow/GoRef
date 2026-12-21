@@ -9,7 +9,7 @@ import { camera, studioBoard } from '../tests/fixture.mjs'
 const codec = '/assets/ffmpeg-0.12.10.bin'
 const core = async () =>
   gzipSync(await readFile(new URL('../node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm', import.meta.url)))
-const demo = async () => studioBoard(await camera())
+const demo = async () => studioBoard(await camera(), '3D')
 export default defineConfig({
   define: { 'import.meta.env.VITE_GOREF_WEB': 'true' },
   plugins: [

@@ -98,7 +98,7 @@ export async function camera() {
     globalThis.FileReader = previous
   }
 }
-export function studioBoard(data) {
+export function studioBoard(data, name = 'GoRef 35  ·  相機視角') {
   const asset = { id: 'camera', name: 'GoRef-35.glb', size: data.length, missing: false }
   const view = (id, name, x, y, w, yaw, pitch, zoom, offset = 0) => ({
     id,
@@ -128,7 +128,7 @@ export function studioBoard(data) {
       palette: ['#14232B', '#294254', '#889BA3', '#C3CBCB', '#F4EFE2', '#EF641F', '#B73524'],
     },
   ]
-  const board = JSON.stringify({ name: 'GoRef 35  ·  相機視角', items })
+  const board = JSON.stringify({ name, items })
   const manifest = Buffer.from(
     JSON.stringify({
       board,

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { Box } from 'lucide-react'
 import { cropCursor } from '../CropView'
 import { cropped, trimEdge, uncrop } from '../crop'
 import { clamp, display, pt, type Item, type Point, type Rect, type View } from '../model'
@@ -30,6 +31,37 @@ type Drag = {
 }
 
 const position = ({ x, y, w, h }: Rect) => ({ left: x, top: y, width: w, height: h })
+
+function ModelToggle({ active, toggle }: { active: boolean; toggle: () => void }) {
+  // A browser may skip the compatibility click after a lighting drag.
+  // Handle the tap on release, keeping clicks for mouse, keyboard and AT.
+  const tap = useRef<{ id: number; x: number; y: number } | null>(null)
+  return (
+    <button
+      type="button"
+      title="3D 模式"
+      aria-label="3D 模式"
+      aria-pressed={active}
+      className={active ? 'icon active' : 'icon'}
+      onPointerDown={(e) => {
+        tap.current =
+          e.pointerType === 'touch' && e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null
+      }}
+      onPointerCancel={() => {
+        tap.current = null
+      }}
+      onPointerUp={(e) => {
+        const start = tap.current
+        if (start?.id === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 7) toggle()
+      }}
+      onClick={(e) => {
+        if (!e.detail || !tap.current) toggle()
+      }}
+    >
+      <Box />
+    </button>
+  )
+}
 
 function moveCrop(a: Item, dx: number, dy: number) {
   if (!a.crop) return a
@@ -250,7 +282,10 @@ export function useCanvasEdit({ project, item, view, apply, history }: Options) 
     }
   }, [session, mode, item, view.z])
 
-  const modelMode = { active: mode === 'model', toggle: () => (mode ? finish() : start('model')) }
+  const modelMode = {
+    active: mode === 'model',
+    button: <ModelToggle active={mode === 'model'} toggle={() => (mode ? finish() : start('model'))} />,
+  }
   if (!mode || !item) return { start, modelMode }
   if (mode === 'model')
     return {
