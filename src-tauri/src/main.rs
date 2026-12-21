@@ -84,6 +84,8 @@ async fn pick(
                     "mp3", "wav", "m4a", "flac", "ogg", "oga", "opus", "aac", "weba",
                 ],
             )
+            .add_filter("PDF", &["pdf"])
+            .add_filter("Markdown", &["md", "markdown"])
             .add_filter(crate::i18n::tr("3D model"), &["glb", "gltf", "obj", "stl"]);
         if single {
             picker.pick_file().into_iter().collect()

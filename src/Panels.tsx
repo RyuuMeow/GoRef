@@ -1,3 +1,4 @@
+import { FileText, FilePenLine, Network } from 'lucide-react'
 import { tr, localized } from './i18n.ts'
 import { InlineName, type Rename } from './InlineName.tsx'
 import { layerTree, orderedItems, type Branch, type Slot } from './layers.ts'
@@ -85,6 +86,9 @@ export const icons = {
   video: Film,
   audio: AudioLines,
   ink: PencilLine,
+  markdown: FilePenLine,
+  mindmap: Network,
+  pdf: FileText,
   text: Type,
   link: Link2,
   palette: Palette,
@@ -700,7 +704,7 @@ export function QuickBar({
                   <Button title={tr('Open web page')} onClick={() => visit(a.src)}>
                     <ArrowUpRight />
                   </Button>
-                ) : ['palette', 'ink', 'shape'].includes(a.kind) ? null : (
+                ) : ['palette', 'ink', 'shape', 'mindmap', 'markdown', 'pdf'].includes(a.kind) ? null : (
                   <Button title={tr('Edit content')} onClick={make('edit')}>
                     <PencilLine />
                   </Button>

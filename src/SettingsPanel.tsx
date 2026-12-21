@@ -1,3 +1,5 @@
+import { FavoriteSettings } from './ToolSetup'
+import { PanelLeft } from 'lucide-react'
 import { webBuild } from './platform.ts'
 import { Choice } from './Choice.tsx'
 import { Toggle } from './SettingsToggle.tsx'
@@ -40,6 +42,7 @@ const sections = localized(
       [tr('Interaction'), MousePointer2],
       [tr('Media & performance'), Gauge],
       [tr('About'), Info],
+      [tr('Favorite tools'), PanelLeft],
     ] as const,
 )
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -346,7 +349,7 @@ export function SettingsPanel({
         <div className="projectControls" inert={v.editLocked && page < 3}>
           <div className="prefsTitle">
             <h2>{sections[page][0]}</h2>
-            {page !== 6 && (
+            {page < 6 && (
               <Button
                 title={page === 0 ? tr('Reset layout defaults') : tr('Reset this page to defaults')}
                 onClick={() => {
@@ -509,6 +512,7 @@ export function SettingsPanel({
             </div>
           </>
         )}
+        {page === 7 && <FavoriteSettings value={v.toolbar} change={(toolbar) => update({ toolbar })} />}
         {extra?.(page)}
         {page === 6 && <About auto={v.autoUpdate} change={(autoUpdate) => update({ autoUpdate })} />}
         {page === 5 && (

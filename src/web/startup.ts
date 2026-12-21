@@ -5,6 +5,8 @@ try {
   if (!localStorage.getItem('goref-preferences')) {
     const legacy = localStorage.getItem('goref-web-settings')
     firstVisit = !legacy
+    if (firstVisit && !location.hash.startsWith('#board='))
+      localStorage.setItem('goref-tool-guide', 'pending')
     const previous = JSON.parse(legacy || '{}') || {}
     localStorage.setItem(
       'goref-preferences',

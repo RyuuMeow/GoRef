@@ -96,7 +96,9 @@ export function useImports(
         active.current = null
         display(undefined)
       }
-      if (!accepted) await discard(assets).catch(error)
+      // Markdown becomes editable text. Only binary media need a backing asset.
+      const unused = accepted ? assets.filter((a) => kindOf(a.name) === 'markdown') : assets
+      if (unused.length) await discard(unused).catch(error)
     }
   }
   return { run, progress, cancel, active }

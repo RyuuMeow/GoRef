@@ -1,3 +1,8 @@
+import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
+import { toolGroups, type Pin } from './toolbar'
+import { useDocuments } from './useDocuments'
+import { isDocument } from './documents'
+import { Ellipsis } from 'lucide-react'
 import { appendHistory, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
@@ -47,9 +52,7 @@ import {
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import {
-  Magnet,
   Grid3X3,
-  FolderPlus,
   CornerLeftUp,
   Square,
   Slash,
@@ -399,6 +402,20 @@ function App() {
   // Box containers always sit behind artwork. Ordering tools work inside each band.
   const layers = useMemo(() => topLayers(items).reverse(), [items])
   const [options, setOptions] = useState(readApp)
+  const pendingGuide = useRef<boolean | undefined>(undefined)
+  if (pendingGuide.current === undefined) {
+    try {
+      pendingGuide.current =
+        !detached &&
+        (localStorage.getItem('goref-tool-guide') === 'pending' ||
+          (!browser &&
+            !localStorage.getItem('goref-tool-guide') &&
+            !localStorage.getItem('goref-preferences') &&
+            !localStorage.getItem('goref-tabs-used')))
+    } catch {
+      pendingGuide.current = false
+    }
+  }
   const playback = useMemo(
     () => ({ playheads, loopVideo: options.loopVideo, gifHover: options.gifHover }),
     [playheads, options.loopVideo, options.gifHover],
@@ -509,7 +526,7 @@ function App() {
     replace = useRef('')
   const gesture = useRef<Gesture | null>(null)
   // A restored backup has no in-memory undo point for the original file.
-  const dirty =
+  const wasDirty =
     !!(browser && path && tabs.active?.recovered) ||
     JSON.stringify(canvas) !== JSON.stringify(savedCanvas) ||
     mode !== savedMode ||
@@ -520,8 +537,21 @@ function App() {
     mid = pt(aw / 2, ah / 2)
   layoutRef.current = level
   const frame = draft ? display(draft, view) : bounds(selected.map((a) => display(a, view)))
+  const docs = useDocuments({
+    selected: !editLocked && selected.length === 1 && !draft ? one : undefined,
+    frame,
+    project,
+    replace: (a) => change(merge(level, [a])),
+    extract: bakeStill,
+    download: (a) => void exportAsset(a),
+    notify,
+    undo: history,
+  })
+  const dirty = wasDirty || !!docs.changed
   const canCrop = (a: Item) =>
-    !['box', 'audio', 'link'].includes(a.kind) && !(a.kind === 'video' && embedded(source(a)))
+    !isDocument(a) &&
+    !['box', 'audio', 'link'].includes(a.kind) &&
+    !(a.kind === 'video' && embedded(source(a)))
   const hasTag = (a: Item) => showNames && !['text', 'shape', 'box'].includes(a.kind)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
   const quickAt = pt(
@@ -686,7 +716,7 @@ function App() {
         next.items.some(
           (a) =>
             a.id === keepModel &&
-            a.kind === 'model' &&
+            (a.kind === 'model' || a.kind === 'mindmap') &&
             a.parent === folder?.id &&
             !a.locked &&
             !a.asset?.missing,
@@ -849,7 +879,7 @@ function App() {
         }
       }
     : undefined
-  async function write(as = false, storage = mode, share = false) {
+  async function write(as = false, storage = mode, share = false, legacy = false) {
     if (busy || viewer) return false
     if (browser && board.items.some((a) => a.asset?.missing)) {
       if (editLocked) notify('請先解除編輯鎖定，重新連結素材')
@@ -857,11 +887,16 @@ function App() {
       return false
     }
     dismiss()
+    if (!as && !share && path && !saved.items.some(isDocument) && board.items.some(isDocument)) {
+      as = true
+      notify(tr('Documents need a newer GoRef. Save a new copy to keep the original.'))
+    }
     setBusy(share ? tr('Exporting share file') : tr('Saving project'))
     let active = true
     let prepared: Awaited<ReturnType<typeof materialize>> | undefined
     try {
-      if (share && board.items.some(hasCut)) prepared = await materialize(board.items, canvas, encodeWeb)
+      if (share && (legacy || board.items.some(hasCut)))
+        prepared = await materialize(board.items, canvas, encodeWeb, legacy)
       const result = await save(
         { ...board, items: prepared?.items ?? board.items, canvas },
         storage,
@@ -1013,6 +1048,9 @@ function App() {
             !b.locked && (a.asset ? b.asset?.id === a.asset.id : b.src === a.src && b.kind === a.kind)
               ? {
                   ...b,
+                  ...(b.kind === 'pdf'
+                    ? { page: Math.min(b.page!, list[0].pages!), pages: list[0].pages }
+                    : {}),
                   src: undefined,
                   asset,
                   naturalW,
@@ -1050,6 +1088,13 @@ function App() {
     return importer.run({ data, at: world(where ?? mid, view), relink })
   }
   function bakeStill(a: Item) {
+    if (a.kind === 'pdf' && !editLocked && !a.asset?.missing) {
+      void importer.run({
+        at: center(a),
+        bake: { id: a.id, render: async (signal) => (await import('./pdf')).capturePDF(a, signal) },
+      })
+      return
+    }
     if (
       editLocked ||
       a.asset?.missing ||
@@ -1378,6 +1423,7 @@ function App() {
     pick([id])
     if (a.kind === 'box') enterBox(a.id)
     else if ((editLocked || a.locked) && a.kind !== 'link') focus([a])
+    else if (a.kind === 'markdown' || a.kind === 'mindmap') docs.start(a)
     else if (a.kind === 'text') beginText(a, a)
     else if (a.kind === 'link') visit(a.src)
     else if (a.kind === 'image' || a.kind === 'video' || a.kind === 'audio' || a.kind === 'model') {
@@ -2291,6 +2337,15 @@ function App() {
       return
     }
     if (e.isComposing || busy || tabs.dragging) return
+    if (!modal && docs.active) {
+      if (ctrl && k === 's') {
+        e.preventDefault()
+        docs.finish()
+        requestAnimationFrame(() => state.current.save())
+        return
+      }
+      if (docs.key(e)) return
+    }
     if (tabAnswer) {
       if (k === 'escape') answerClose('cancel')
       return
@@ -2561,6 +2616,8 @@ function App() {
       end(!!gesture.current?.right || (!!gesture.current?.video && !gesture.current.moved))
     },
     wheel: (e) => {
+      const scroll = (e.target as Element).closest('.docEditor,.mdPage')
+      if (scroll && scroll.scrollHeight > scroll.clientHeight && !e.ctrlKey) return
       e.preventDefault()
       if (busy || draft || gesture.current) return
       const factor = Math.exp(
@@ -2693,26 +2750,108 @@ function App() {
   }
   const fitSelected = () => focus(selected.length ? selected : items)
   const all = () => pick(items.map((a) => a.id))
-  const imports = (p?: Point): Command[] => [
-    [tr('Import assets…'), () => void importFiles(undefined, p), 'Ctrl+I', editLocked, 'picture'],
-    [tr('Add URL…'), () => link('', p), 'Ctrl+K', editLocked, 'link'],
-    ...(browser
-      ? [
-          [
-            '新增連結',
-            () => {
-              uploadAt.current = p
-              modalOpen('新增連結')
-            },
-            '',
-            editLocked,
-            'link',
-          ] as Command,
-        ]
-      : []),
-    [tr('Add palette'), () => addPalette(p), '', editLocked, 'colors'],
-    [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox'],
-  ]
+  function newDocument(kind: 'markdown' | 'mindmap', p?: Point) {
+    if (editLocked) return
+    const a =
+      kind === 'markdown'
+        ? item(kind, 'Markdown', rect(0, 0, 420, 320), { text: '' })
+        : item(kind, tr('Mind map'), rect(0, 0, 560, 310), {
+            topics: [
+              { label: tr('Main topic'), parent: -1 },
+              { label: tr('New topic'), parent: 0 },
+            ],
+          })
+    add([a], p)
+    docs.start(a)
+  }
+  const pinned = (k: string) => options.toolbar.includes(k as Pin)
+  const imports = (p?: Point, filter: (k: Pin) => boolean = () => true): Command[] => {
+    const rows: Command[] = [
+      [tr('Import assets…'), () => void importFiles(undefined, p), 'Ctrl+I', editLocked, 'picture'],
+      [tr('Add URL…'), () => link('', p), 'Ctrl+K', editLocked, 'link'],
+      ...(browser
+        ? [
+            [
+              '新增連結',
+              () => {
+                uploadAt.current = p
+                modalOpen('新增連結')
+              },
+              '',
+              editLocked,
+              'link',
+            ] as Command,
+          ]
+        : []),
+      [tr('Add palette'), () => addPalette(p), '', editLocked, 'colors'],
+      [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox'],
+      [tr('Add Markdown'), () => newDocument('markdown', p), '', editLocked, 'text'],
+      [tr('Add mind map'), () => newDocument('mindmap', p), '', editLocked, 'tools'],
+      [tr('Add text'), () => (p ? beginText(world(p, view)) : chooseTool('text')), 'T', editLocked, 'text'],
+    ]
+    const ids: Pin[] = [
+      'import',
+      'link',
+      ...(browser ? ['link' as const] : []),
+      'palette',
+      'box',
+      'markdown',
+      'mindmap',
+      'text',
+    ]
+    return rows.filter((_, i) => filter(ids[i]))
+  }
+  const snapAction = () => updatePrefs({ snapObjects: !options.snapObjects })
+  const buttons: Record<Pin, () => void> = {
+    pen: () => chooseTool('pen'),
+    text: () => chooseTool('text'),
+    erase: () => chooseTool('erase'),
+    rectangle: () => chooseTool('rectangle'),
+    line: () => chooseTool('line'),
+    arrow: () => chooseTool('arrow'),
+    box: () => requestBox(),
+    import: () => void importFiles(),
+    link: () => link(),
+    palette: () => addPalette(),
+    markdown: () => newDocument('markdown'),
+    mindmap: () => newDocument('mindmap'),
+    snap: snapAction,
+  }
+  const tooltip = {
+    ...toolNames(),
+    ...Object.fromEntries(tools.map(([k, , title]) => [k, title])),
+    box: tr('Add Box  B'),
+    import: tr('Import images, videos, audio, or 3D models'),
+    link: tr('Add URL  Ctrl K'),
+    palette: tr('Add palette'),
+    markdown: tr('Add Markdown'),
+    mindmap: tr('Add mind map'),
+  }
+  const coarse = browser && matchMedia('(any-pointer: coarse)').matches
+  const rowHeight = coarse ? clamp((innerHeight - 120) / 13, 28, 40) : innerHeight <= 470 ? 26 : 31
+  const room = Math.max(1, Math.floor((ah - 48) / (rowHeight + 1)) - 2)
+  const visible = options.toolbar.slice(0, options.toolbar.length > room ? room - 1 : room)
+  const overflow = options.toolbar.slice(visible.length)
+  const railRef = useRef<HTMLElement>(null)
+  const railHold = useRef(0)
+  const didHold = useRef(false)
+  function configureRail() {
+    modalOpen('tools')
+  }
+  function moreTools() {
+    const r = railRef.current!.getBoundingClientRect()
+    menus.popup(
+      overflow.map((k) => [
+        tooltip[k],
+        buttons[k],
+        '',
+        k !== 'snap' && editLocked,
+        undefined,
+        k === 'snap' ? options.snapObjects : tool === k,
+      ]),
+      { x: r.right + 4, y: r.bottom - 32 },
+    )
+  }
   const undo: Command = [tr('Undo'), () => history(), 'Ctrl+Z', editLocked || !past.current.length, 'undo']
   const redo: Command = [
     tr('Redo'),
@@ -2808,6 +2947,7 @@ function App() {
   ]
   const viewRows: Command[] = [
     ...fitRows,
+    [tr('Snap to objects'), snapAction, '', false, undefined, options.snapObjects],
     null,
     libraryRow,
     namesRow,
@@ -2950,6 +3090,14 @@ function App() {
       rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
     if (editLocked) return [...rows, null, copyRow, lockRow]
     if (browser && single && canvasEdit) rows.push(...browser.extras(one, modalOpen, canvasEdit.start))
+    if (single && one.kind === 'pdf' && !one.asset?.missing) {
+      const go = (page: number) => change(merge(level, [{ ...one, page }]))
+      rows.push(
+        [tr('Previous page'), () => go(one.page! - 1), '', one.locked || one.page === 1],
+        [tr('Next page'), () => go(one.page! + 1), '', one.locked || one.page === one.pages],
+        [tr('Capture page as image'), () => bakeStill(one), 'Ctrl+Shift+B', false, 'picture'],
+      )
+    }
     if (single && (one.kind === 'video' || one.kind === 'model'))
       rows.push([
         one.kind === 'model' ? tr('Bake to image') : tr('Bake current frame to an image'),
@@ -2962,7 +3110,7 @@ function App() {
       rows.push([tr('Extract palette'), () => act('extract'), '', !!one.asset?.missing, 'colors'])
     if (allLocked)
       return [...rows, null, [tr('Unlock'), () => act('lock'), '', false, 'unlock'], null, copyRow, duplicate]
-    if (single && ['text', 'ink', 'shape'].includes(one.kind))
+    if (single && ['text', 'ink', 'shape', 'markdown', 'mindmap'].includes(one.kind))
       rows.push([tr('Edit content'), () => inspect(one.id), 'Enter', false, 'edit'])
     if (selected.some((a) => a.kind === 'audio' && a.trim))
       rows.push([
@@ -3103,6 +3251,17 @@ function App() {
       [tr('Save'), () => void write(), 'Ctrl+S', false, 'save'],
       [tr('Save as…'), () => void write(true), 'Ctrl+Shift+S', false, 'saveAs'],
       [tr('Export project for sharing…'), () => void write(false, 'copy', true), '', false, 'share'],
+      ...(board.items.some(isDocument)
+        ? [
+            [
+              tr('Export copy for older versions (documents as images)…'),
+              () => void write(false, 'copy', true, true),
+              '',
+              false,
+              'share',
+            ] as Command,
+          ]
+        : []),
       [tr('Rename project…'), rename, '', editLocked, 'edit'],
       null,
       prefRow,
@@ -3112,6 +3271,9 @@ function App() {
         : []),
     ]
     const kindIcons = {
+      pdf: 'picture',
+      markdown: 'text',
+      mindmap: 'tools',
       box: 'folder',
       shape: 'shape',
       model: 'model',
@@ -3170,17 +3332,20 @@ function App() {
       ...arrangementRows(!!one),
     ]
     if (one && !editLocked) arrange.push(null, layerMenu(idSet), group)
-    const insert: Command[] = [
-      ...imports(),
-      null,
-      [tr('Add text'), () => chooseTool('text'), 'T', editLocked, 'text'],
-      ...tools
-        .filter(([id]) => ['pen', 'rectangle', 'line', 'arrow'].includes(id))
-        .map(
-          ([id, , label]) =>
-            [label.split('  ')[0], () => chooseTool(id), label.split('  ')[1], editLocked, id] as Command,
-        ),
-    ]
+    const drawing = (show: boolean): Command[] =>
+      tools
+        .filter(([id]) => !['select', 'pan', 'text'].includes(id) && pinned(id) === show)
+        .map(([id, , label]) => [
+          label.split('  ')[0],
+          () => chooseTool(id),
+          label.split('  ')[1],
+          editLocked,
+          id === 'box' ? 'newBox' : id,
+        ])
+    const more: Command[] = [...imports(undefined, (k) => k !== 'import' && !pinned(k)), ...drawing(false)]
+    const insert: Command[] = [...imports(undefined, (k) => k === 'import' || pinned(k)), ...drawing(true)]
+    if (more.length) insert.push(null, [tr('Other tools'), more, '', false, 'tools'])
+    insert.push([tr('Favorite tools'), configureRail, '', false, 'settings'])
     const bar = [fileRows, insert, editRows, selection, arrange, viewRows]
     menus.popup(bar[i], p, bar, i, keyboard)
   }
@@ -3199,14 +3364,16 @@ function App() {
       x: clamp(p.x, 0, aw) + (area.current?.getBoundingClientRect().left || 0),
       y: clamp(p.y, 0, ah) + (area.current?.getBoundingClientRect().top || 0),
     }
-    const toolRows: Command[] = tools.map(([id, , label]) => [
-      label.split('  ')[0],
-      () => chooseTool(id),
-      label.split('  ')[1],
-      false,
-      id === 'box' ? 'newBox' : id,
-      id === tool,
-    ])
+    const toolRows: Command[] = tools
+      .filter(([id]) => id === 'select' || id === 'pan' || pinned(id))
+      .map(([id, , label]) => [
+        label.split('  ')[0],
+        () => chooseTool(id),
+        label.split('  ')[1],
+        false,
+        id === 'box' ? 'newBox' : id,
+        id === tool,
+      ])
     if ((!onItem || !one) && editLocked) {
       menus.popup([selectAll, ...fitRows.slice(1), null, libraryRow, namesRow, prefRow], at)
       return
@@ -3215,8 +3382,7 @@ function App() {
       menus.popup(
         [
           pasteRow(p),
-          ...imports(p),
-          [tr('Add text'), () => beginText(world(p, view)), 'T', false, 'text'],
+          ...imports(p, pinned),
           null,
           undo,
           redo,
@@ -3295,6 +3461,7 @@ function App() {
       ready: () =>
         !(busy || modal || picker || gesture.current || importer.active.current || sampling || tabAnswer),
       finish: () => {
+        if (docs.active) docs.finish()
         if (draft) finishText()
         if (renaming) (document.activeElement as HTMLElement)?.blur()
         dismiss()
@@ -3436,6 +3603,7 @@ function App() {
   // Include a note that is still being typed in the local copy only. Escape
   // will put the original board back without adding an undo step.
   const recoveryBoard = useMemo(() => {
+    if (browser && docs.changed) return { ...board, items: merge(board.items, [docs.changed]) }
     if (!browser || !draft) return board
     const a = textItem()
     if (!a) return board
@@ -3443,8 +3611,16 @@ function App() {
       ? merge(board.items, [a])
       : [...board.items, { ...a, parent: folder?.id }]
     return { ...board, items: next }
-  }, [board, draft, folder?.id])
+  }, [board, draft, folder?.id, docs.changed?.text, docs.changed?.id])
   const projects = browser?.useProjects(tabs, recoveryBoard, viewer, modalOpen, notify)
+  useEffect(() => {
+    if (!pendingGuide.current || tabs.booting || projects?.loading || viewer || busy || modal) return
+    pendingGuide.current = false
+    try {
+      localStorage.setItem('goref-tool-guide', 'done')
+    } catch {}
+    if (!path && !tabs.active.recovered && !location.hash.startsWith('#board=')) D('guide')
+  })
   const touch = browser?.useTouch({
     project,
     viewer,
@@ -3630,6 +3806,10 @@ function App() {
                 .catch(error)
           }}
           onContextMenu={(e) => e.preventDefault()}
+          onPointerDownCapture={(e) => {
+            if (docs.active && !(e.target as Element).closest('.docEditor,.quickWrap'))
+              flushSync(() => docs.finish())
+          }}
           onPointerDown={(e) => {
             if (!viewer && draft && !(e.target as HTMLElement).closest('.board,.format,.quickWrap'))
               finishText()
@@ -3645,7 +3825,7 @@ function App() {
             type="file"
             multiple
             hidden
-            accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.flac,.weba,.glb,.gltf,.obj,.stl,image/jpeg,image/webp,image/png,image/gif,image/bmp,image/avif,video/mp4,video/webm,video/quicktime,video/ogg"
+            accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.flac,.weba,.glb,.gltf,.obj,.stl,image/jpeg,image/webp,image/png,image/gif,image/bmp,image/avif,video/mp4,video/webm,video/quicktime,video/ogg,.md,.markdown,.pdf"
             ref={upload}
             onChange={(e) => {
               void importFiles(Array.from(e.target.files || []), uploadAt.current, replace.current)
@@ -3957,6 +4137,7 @@ function App() {
                 <LightBall prefs={canvas} a={canvasEdit.lighting} frame={frame} w={aw} h={ah} />
               )}
               {canvasEdit?.overlay}
+              {docs.overlay}
               {drawn && !canvasEdit?.mode && selected.length === 1 && one.kind === 'shape' && !one.crop
                 ? !editLocked &&
                   !one.locked &&
@@ -4038,51 +4219,71 @@ function App() {
                     )}
                   </div>
                 )}
-                <nav className="panel rail">
-                  {tools.map(([k, Icon, title], i) => (
-                    <div key={k}>
-                      {(i === 2 || i === 5) && <hr />}
-                      <Button
-                        title={title}
-                        disabled={editLocked && k !== 'pan' && k !== 'select'}
-                        active={space ? k === 'pan' : tool === k}
-                        onClick={() => chooseTool(k)}
-                      >
-                        <Icon fill={k === 'select' ? 'currentColor' : 'none'} />
-                      </Button>
-                    </div>
+                <nav
+                  className="panel rail"
+                  ref={railRef}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    configureRail()
+                  }}
+                  onPointerDown={(e) => {
+                    didHold.current = false
+                    if (e.pointerType === 'touch')
+                      railHold.current = window.setTimeout(() => {
+                        didHold.current = true
+                        configureRail()
+                      }, 550)
+                  }}
+                  onPointerCancel={() => clearTimeout(railHold.current)}
+                  onPointerUp={() => clearTimeout(railHold.current)}
+                  onPointerLeave={() => clearTimeout(railHold.current)}
+                  onClickCapture={(e) => {
+                    if (didHold.current) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                    }
+                  }}
+                >
+                  {tools.slice(0, 2).map(([k, Icon, title]) => (
+                    <Button
+                      key={k}
+                      title={title}
+                      active={space ? k === 'pan' : tool === k}
+                      onClick={() => chooseTool(k)}
+                    >
+                      <Icon fill={k === 'select' ? 'currentColor' : 'none'} />
+                    </Button>
                   ))}
-                  <hr />
-                  <Button
-                    active={tool === 'box' && !space}
-                    disabled={editLocked}
-                    title={tr('Add Box  B')}
-                    onClick={() => requestBox()}
-                  >
-                    <FolderPlus />
-                  </Button>
-                  <Button
-                    disabled={editLocked}
-                    title={tr('Import images, videos, audio, or 3D models')}
-                    onClick={() => void importFiles()}
-                  >
-                    <ImagePlus />
-                  </Button>
-                  <Button disabled={editLocked} title={tr('Add URL  Ctrl K')} onClick={() => link()}>
-                    <Link2 />
-                  </Button>
-                  <Button disabled={editLocked} title={tr('Add palette')} onClick={() => addPalette()}>
-                    <Palette />
-                  </Button>
-                  <hr />
-                  <Button
-                    cls="snapToggle"
-                    title={tr('Snap to objects')}
-                    active={options.snapObjects}
-                    onClick={() => updatePrefs({ snapObjects: !options.snapObjects })}
-                  >
-                    <Magnet />
-                  </Button>
+                  {toolGroups.map((group, i) => {
+                    const keys = group.filter((k) => visible.includes(k))
+                    return (
+                      keys.length > 0 && (
+                        <div key={i}>
+                          <hr />
+                          {keys.map((k) => {
+                            const Icon = toolIcons[k]
+                            return (
+                              <Button
+                                key={k}
+                                cls={k === 'snap' ? 'snapToggle' : ''}
+                                title={tooltip[k]}
+                                disabled={editLocked && k !== 'snap'}
+                                active={k === 'snap' ? options.snapObjects : !space && tool === k}
+                                onClick={buttons[k]}
+                              >
+                                <Icon />
+                              </Button>
+                            )
+                          })}
+                        </div>
+                      )
+                    )
+                  })}
+                  {!!overflow.length && (
+                    <Button title={tr('Other tools')} onClick={moreTools}>
+                      <Ellipsis />
+                    </Button>
+                  )}
                 </nav>
                 {!draft && !active && (toolsStyle || tool === 'text') && (
                   <div
@@ -4176,16 +4377,18 @@ function App() {
                 )}
                 {!editLocked &&
                   canvasEdit?.mode !== 'crop' &&
-                  (draft || (drawn && (options.quick || menu === 'align' || menu === 'stroke'))) &&
+                  (draft ||
+                    docs.active ||
+                    (drawn && (options.quick || menu === 'align' || menu === 'stroke'))) &&
                   !renaming &&
                   !active &&
                   !modal && (
                     <QuickBar
                       drawer={drawer}
                       modelMode={canvasEdit?.modelMode}
-                      format={format}
+                      format={docs.controls ?? format}
                       wheel={formatWheel}
-                      editing={!!draft}
+                      editing={!!draft || docs.active}
                       items={draft ? [draft] : selected}
                       act={act}
                       arrange={arrangeNow}
@@ -4213,6 +4416,20 @@ function App() {
           </div>
 
           {picker && <ColorPicker session={picker} />}
+          {!viewer && modal === 'guide' && (
+            <Modal title={tr('Welcome to GoRef')} close={() => D('')}>
+              <ToolSetup
+                value={options.toolbar}
+                change={(toolbar) => updatePrefs({ toolbar })}
+                close={() => D('')}
+              />
+            </Modal>
+          )}
+          {!viewer && modal === 'tools' && (
+            <Modal title={tr('Favorite tools')} close={() => D('')}>
+              <FavoriteSettings value={options.toolbar} change={(toolbar) => updatePrefs({ toolbar })} />
+            </Modal>
+          )}
           {modal === 'help' && (
             <Modal title={tr('Keyboard shortcuts')} close={() => D('')}>
               <Help tabs={tabs.enabled && !detached} />

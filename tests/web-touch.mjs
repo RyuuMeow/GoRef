@@ -159,7 +159,7 @@ try {
   close(dialog.x + dialog.width / 2, 512)
   close(dialog.y + dialog.height / 2, 384)
   assert.equal(await page.locator('dialog>.title button').count(), 1)
-  assert.equal(await page.locator('.settingsPage nav button').count(), 7)
+  assert.equal(await page.locator('.settingsPage nav button').count(), 8)
   for (const tab of await page.locator('.settingsPage nav button').all()) {
     await tab.tap()
     await wait(50)
@@ -184,7 +184,7 @@ try {
   assert.equal(await menu.count(), 1)
   await page.keyboard.press('Escape')
   await wait(100)
-  console.log('Pinch+pan, drawing, long-press timing and all seven settings categories passed')
+  console.log('Pinch+pan, drawing, long-press timing and all eight settings categories passed')
   for (const [width, height] of [
     [390, 844],
     [844, 390],

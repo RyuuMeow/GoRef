@@ -1,3 +1,6 @@
+import { DocumentTile } from './DocumentTile'
+import { isDocument } from './documents'
+import { FileText, FilePenLine, Network } from 'lucide-react'
 import { Picture } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
@@ -174,6 +177,9 @@ function ShapePath({ a }: { a: Item }) {
 const thumbnailIcons = {
   audio: AudioLines,
   box: Folder,
+  markdown: FilePenLine,
+  mindmap: Network,
+  pdf: FileText,
   text: Type,
   ink: PencilLine,
   link: Link2,
@@ -345,6 +351,7 @@ export function Content({
       </div>
     )
   }
+  if (isDocument(a)) return <DocumentTile a={a} url={src} zoom={zoom} relink={relink} />
   if (a.kind === 'audio')
     return (
       <AudioTile

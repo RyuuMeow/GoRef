@@ -1,3 +1,4 @@
+import { originalPins, readPins, type Pin } from './toolbar.ts'
 import { tr, localized, setLanguage, parseLanguage, type LanguagePreference } from './i18n.ts'
 import { clamp, type CanvasPrefs, type Item, type Mode } from './model.ts'
 import { studioDefault } from './orbit.ts'
@@ -9,6 +10,7 @@ export const accents = localized(() => ({
   mono: ['#ffffff', '#000000', tr('Black and white')],
 }))
 export type AppPrefs = {
+  toolbar: Pin[]
   tabs: boolean
   hideSingleTab: boolean
   restoreTabs: boolean
@@ -37,6 +39,7 @@ export type Settings = AppPrefs &
   CanvasPrefs & { mode: Mode; name: string; project: string; count: number; tabsBlocked?: boolean }
 export type Update = Partial<CanvasPrefs & AppPrefs & { mode: Mode }>
 export const appDefault: AppPrefs = {
+  toolbar: originalPins,
   tabs: true,
   hideSingleTab: false,
   restoreTabs: true,
@@ -101,6 +104,7 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
 }
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
   return {
+    toolbar: readPins(v.toolbar),
     tabs: typeof v.tabs === 'boolean' ? v.tabs : appDefault.tabs,
     hideSingleTab: v.hideSingleTab === true,
     restoreTabs: v.restoreTabs !== false,
@@ -135,7 +139,7 @@ export function sizeOnImport(
   a: Item,
   { importAxis, importSize }: Pick<AppPrefs, 'importAxis' | 'importSize'>,
 ) {
-  if (importAxis === 'auto' || !['image', 'video', 'model', 'audio'].includes(a.kind)) return a
+  if (importAxis === 'auto' || !['image', 'video', 'model', 'audio', 'pdf'].includes(a.kind)) return a
   const axis = importAxis === 'width' ? a.w : importAxis === 'height' ? a.h : Math.max(a.w, a.h)
   if (!(axis > 0)) return a
   const scale = importSize / axis

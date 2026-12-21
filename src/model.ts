@@ -4,7 +4,19 @@ export type Rect = Point & { w: number; h: number }
 export type View = Point & { z: number }
 export type Shape = 'rectangle' | 'line' | 'arrow'
 export type Kind =
-  'box' | 'shape' | 'model' | 'image' | 'video' | 'audio' | 'link' | 'text' | 'ink' | 'palette'
+  | 'box'
+  | 'shape'
+  | 'model'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'link'
+  | 'text'
+  | 'ink'
+  | 'palette'
+  | 'markdown'
+  | 'mindmap'
+  | 'pdf'
 export type Tool = Shape | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase'
 export type Clip = { start: number; end: number; name: string }
 export type Asset = { id: string; name: string; size: number; missing: boolean }
@@ -32,6 +44,9 @@ export type Item = Rect & {
   shape?: Shape
   reverseX?: boolean
   reverseY?: boolean
+  topics?: import('./documents.ts').Topic[]
+  page?: number
+  pages?: number
   text?: string
   crop?: Rect
   light?: import('./orbit.ts').Light
@@ -138,6 +153,9 @@ export function fitAround(items: Item[], w: number, h: number, limit: number, pa
   return best ?? fit(items, w, h, limit)
 }
 export const types = localized(() => ({
+  markdown: 'Markdown',
+  mindmap: tr('Mind map'),
+  pdf: 'PDF',
   box: 'Box',
   shape: tr('Shape'),
   model: tr('3D model'),
@@ -229,7 +247,21 @@ export function shiftLayer(items: Item[], selected: Set<string>, raise: boolean)
   return list
 }
 export const resizable = (a: Item) =>
-  ['box', 'image', 'video', 'audio', 'model', 'link', 'palette', 'shape', 'text', 'ink'].includes(a.kind)
+  [
+    'box',
+    'image',
+    'video',
+    'audio',
+    'model',
+    'link',
+    'palette',
+    'shape',
+    'text',
+    'ink',
+    'pdf',
+    'markdown',
+    'mindmap',
+  ].includes(a.kind)
 export const inkScale = (a: Item) => (a.kind === 'ink' ? (a.inkScale ?? 1) : 1)
 export const textScale = (a: Item) => (a.kind === 'text' ? (a.textScale ?? 1) : 1)
 export function scaleSize(a: Item, scale: number) {
@@ -400,7 +432,11 @@ export function youtube(src?: string) {
         : null
   if (id && /^[\w-]{11}$/.test(id)) return id
 }
-export function kindOf(s: string): 'image' | 'video' | 'audio' | 'link' | 'model' {
+export function kindOf(s: string): 'image' | 'video' | 'audio' | 'link' | 'model' | 'markdown' | 'pdf' {
+  if (!/^https?:/i.test(s)) {
+    if (/\.pdf$/i.test(s)) return 'pdf'
+    if (/\.(md|markdown)$/i.test(s)) return 'markdown'
+  }
   if (!/^https?:/i.test(s) && /\.(glb|gltf|obj|stl)$/i.test(s)) return 'model'
   if (/\.(mp3|wav|flac|m4a|ogg|oga|opus|aac|weba)(?:[?#]|$)/i.test(s)) return 'audio'
   if (youtube(s) || /\.(mp4|m4v|mov|webm|ogv)(?:[?#]|$)/i.test(s)) return 'video'

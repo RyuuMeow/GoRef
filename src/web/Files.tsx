@@ -1,3 +1,4 @@
+import { isDocument } from '../documents'
 import { Choice } from '../Choice'
 import { useState } from 'react'
 import { Download, FileImage, PackageOpen, FileUp, FileWarning } from 'lucide-react'
@@ -100,11 +101,11 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
       setTimeout(() => URL.revokeObjectURL(link.href), 30000)
     })
   }
-  function share() {
+  function share(legacy = false) {
     run(async (encode) => {
       if (board.items.some((a) => !a.asset && a.src && (a.crop || a.trim)))
         throw Error('請先將有裁切的線上素材匯入本機，才能匯出分享副本。')
-      const result = await materialize(board.items, canvas, encode)
+      const result = await materialize(board.items, canvas, encode, legacy)
       try {
         await save({ ...board, items: result.items }, 'copy', '', true, () => {})
       } finally {
@@ -154,10 +155,16 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
         </label>
       </div>
       <p>PNG 只包含目前這一層的畫面。Box 和未載入的素材會顯示名稱。影片請先停在要保留的畫面。</p>
-      <button onClick={share} disabled={!!missing.length}>
+      <button onClick={() => share()} disabled={!!missing.length}>
         <PackageOpen />
         匯出分享副本 .goref
       </button>
+      {board.items.some(isDocument) && (
+        <button disabled={!!missing.length} onClick={() => share(true)}>
+          <PackageOpen />
+          匯出舊版相容副本（文件轉為圖片）
+        </button>
+      )}
       <p>
         分享副本會套用裁切與音訊剪輯，包含所有 Box、連結及其他未裁切的原檔。裁切影片與 GIF
         會在這台裝置轉檔，請保持頁面開啟。一般下載會保留完整原檔。

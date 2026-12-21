@@ -1,0 +1,162 @@
+.mdScale {
+  transform-origin: top left;
+}
+.mdPage,
+.mdInput,
+.mapTree,
+.pdfTile,
+.pdfPage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.mdPage,
+.mdInput {
+  background: var(--panel);
+  color: var(--text);
+  padding: 20px 24px;
+  font-size: 16px;
+  line-height: 1.55;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  white-space: normal;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.mdPage > * {
+  margin: 0 0 0.65em;
+}
+.mdPage :is(h1, h2, h3, h4) {
+  line-height: 1.25;
+  margin-block: 1em 0.4em;
+}
+.mdPage h1 {
+  font-size: 1.65em;
+}
+.mdPage h2 {
+  font-size: 1.33em;
+}
+.mdPage :first-child {
+  margin-top: 0;
+}
+.mdPage ul,
+.mdPage ol {
+  padding-left: 1.5em;
+}
+.mdPage blockquote {
+  border-left: 3px solid var(--mint);
+  padding-left: 12px;
+  color: var(--sub);
+}
+.mdPage code,
+.mdPage pre {
+  background: var(--field);
+  padding: 0.1em 0.25em;
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+.mdPage pre {
+  padding: 0.7em;
+}
+.mdPage input {
+  accent-color: var(--mint);
+  width: auto;
+  height: auto;
+}
+.mdPage table {
+  border-collapse: collapse;
+}
+.mdPage th,
+.mdPage td {
+  padding: 4px;
+  border: 1px solid var(--edge);
+}
+.mdInput {
+  font-family: Consolas, monospace;
+  resize: none;
+  user-select: text;
+  touch-action: auto;
+  white-space: pre-wrap;
+}
+.docEditor {
+  position: absolute;
+  z-index: 16;
+  outline: 2px solid var(--mint);
+  background: var(--bg);
+  touch-action: auto;
+}
+.docEditor .mapTree g {
+  cursor: pointer;
+}
+.mapTree foreignObject div {
+  white-space: normal;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  position: relative;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.mapTree input {
+  width: 100%;
+  margin-top: 3px;
+  height: 36px;
+  font-size: 16px;
+  padding: 4px;
+  user-select: text;
+}
+.pdfTile {
+  position: relative;
+  background: var(--surface);
+}
+.pdfPage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pdfTile > .missingMedia {
+  position: absolute;
+  inset: 0;
+}
+.quick .pageNo {
+  width: 46px;
+  height: 26px;
+  padding: 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.quick .pageCount {
+  color: var(--sub);
+  padding: 0 4px;
+}
+.phonePages {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: auto;
+  gap: 6px;
+}
+.phonePages button {
+  height: 42px;
+  width: 42px;
+}
+.phonePages svg {
+  width: 18px;
+}
+.viewer .node.pdf .pdfTile {
+  pointer-events: auto;
+}

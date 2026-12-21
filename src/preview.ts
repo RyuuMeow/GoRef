@@ -1,3 +1,4 @@
+import { isDocument } from './documents'
 import { bounds, type Board, type Item } from './model.ts'
 import { topLayers } from './layers.ts'
 import { raster } from './clipboard.ts'
@@ -175,13 +176,17 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
         continue
       }
       const image =
-        a.kind === 'text'
-          ? words(a, Math.min(scale * 2, 2))
-          : ['shape', 'ink', 'palette'].includes(a.kind)
-            ? raster([a])
-            : edge > EDGE
-              ? await exportMedia(a, images.get(a.id), scale, board)
-              : images.get(a.id)
+        isDocument(a) && edge > EDGE && !a.asset?.missing
+          ? await (
+              await import('./documentExport')
+            ).documentCanvas(a, Math.max(128, Math.ceil(Math.max(a.w, a.h) * scale)))
+          : a.kind === 'text'
+            ? words(a, Math.min(scale * 2, 2))
+            : ['shape', 'ink', 'palette'].includes(a.kind)
+              ? raster([a])
+              : edge > EDGE
+                ? await exportMedia(a, images.get(a.id), scale, board)
+                : images.get(a.id)
       if (!image) {
         fallback(a, ctx)
         continue

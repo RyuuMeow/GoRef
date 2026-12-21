@@ -1,3 +1,4 @@
+import { isDocument } from './documents'
 import { tr } from './i18n.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { type Item, type Asset, type CanvasPrefs, textScale } from './model.ts'
@@ -117,6 +118,10 @@ async function movie(a: Item) {
 }
 type MovieEncoder = (a: Item) => Promise<Asset>
 async function render(a: Item, canvas: CanvasPrefs, encode: MovieEncoder = movie): Promise<Asset> {
+  if (isDocument(a)) {
+    const { documentCanvas } = await import('./documentExport')
+    return fromFile(await png(await documentCanvas(a), stem(a)))
+  }
   if (a.trim) return shortAudio(a)
   if (a.kind === 'model') return fromFile(await bake(a, null, new AbortController().signal, canvas))
   if (a.kind === 'video' || gif(a)) return encode(a)
@@ -128,12 +133,12 @@ async function render(a: Item, canvas: CanvasPrefs, encode: MovieEncoder = movie
 export const hasCut = (a: Item) => !!(a.trim || a.crop)
 // A public copy has a new source. Never spread the old item here, since URLs,
 // hidden runs, spare swatches and original asset IDs must all stay private.
-export async function materialize(list: Item[], canvas: CanvasPrefs, encode?: MovieEncoder) {
+export async function materialize(list: Item[], canvas: CanvasPrefs, encode?: MovieEncoder, legacy = false) {
   const generated: Asset[] = [],
     items: Item[] = []
   try {
     for (const a of list) {
-      if (!hasCut(a)) {
+      if (!hasCut(a) && !(legacy && isDocument(a))) {
         items.push(a)
         continue
       }
@@ -172,9 +177,12 @@ export async function materialize(list: Item[], canvas: CanvasPrefs, encode?: Mo
 export async function exportOne(a: Item, canvas: CanvasPrefs, encode?: MovieEncoder) {
   let asset: Asset | undefined
   try {
-    asset = hasCut(a)
-      ? await render(a, canvas, encode)
-      : (a.asset ?? (source(a) ? await localSource(a) : await render(a, canvas)))
+    asset =
+      a.kind === 'markdown'
+        ? await fromFile(new File([a.text ?? ''], stem(a) + '.md', { type: 'text/markdown' }))
+        : hasCut(a)
+          ? await render(a, canvas, encode)
+          : (a.asset ?? (source(a) ? await localSource(a) : await render(a, canvas)))
     if (desktop) return await invoke<boolean>('export_media', { id: asset.id })
     const el = document.createElement('a')
     el.href = source({ ...a, asset })!

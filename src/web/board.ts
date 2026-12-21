@@ -106,7 +106,7 @@ export async function openBoard(file: File) {
     board.items.some(
       (a) =>
         (a.kind === 'link' && !a.src) ||
-        (['image', 'video', 'audio', 'model'].includes(a.kind) && !a.asset && !a.src) ||
+        (['image', 'video', 'audio', 'model', 'pdf'].includes(a.kind) && !a.asset && !a.src) ||
         (a.kind === 'ink' && !a.points?.length) ||
         (a.kind === 'palette' && !a.palette?.length),
     )
@@ -124,12 +124,12 @@ export async function media(files: File[], signal?: AbortSignal, progress?: (i: 
     for (const file of files) {
       signal?.throwIfAborted()
       const kind = kindOf(file.name)
-      if (kind === 'link') throw Error('請選擇圖片、影片、音訊或 3D 模型')
+      if (kind === 'link') throw Error('請選擇圖片、影片、音訊、3D 模型、PDF 或 Markdown')
       const asset = await fromFile(file)
       assets.push(asset)
       const a = await probe(item(kind, file.name, rect(0, 0, 1, 1), { asset }), signal)
       signal?.throwIfAborted()
-      if (kind === 'audio' ? !a.duration : kind !== 'model' && !a.naturalW)
+      if (kind === 'audio' ? !a.duration : !['model', 'markdown', 'pdf'].includes(kind) && !a.naturalW)
         throw Error('瀏覽器無法解碼「' + file.name + '」')
       elements.push(a)
       progress?.(elements.length)

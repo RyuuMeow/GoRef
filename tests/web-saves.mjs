@@ -60,6 +60,7 @@ try {
   assert.equal(await page.locator('main').getAttribute('data-draft'), 'clean')
   assert.equal(await star(), 0)
   assert.equal(new URL(page.url()).hash, '')
+  await page.getByRole('button', { name: '略過' }).click()
   await page.locator('.plusTab').click()
   await page.locator('.empty').waitFor()
   await page.reload()

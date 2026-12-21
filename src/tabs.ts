@@ -261,6 +261,7 @@ export class Tabs {
       localStorage.setItem('goref-tabs-used', '1')
     }
     this.booting = false
+    this.editor.refresh()
     this.persist()
   }
   private async last() {
