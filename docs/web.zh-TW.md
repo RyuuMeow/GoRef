@@ -90,3 +90,11 @@
 ## 後續驗證
 
 實機檢查 iPadOS Safari、Apple Pencil、Android 相簿及軟鍵盤。另以 Windows 原生版與大量素材測試跨平台開檔、裁切、影片時間軸、記憶體與繪圖延遲。Windows 特有的置頂視窗、檔案總管整合與跨視窗停駐功能不在瀏覽器驗證範圍內。
+
+## GitHub Pages 部署
+
+1. 在 GitHub 專案的 **Settings → Pages → Build and deployment** 將 **Source** 選為 **GitHub Actions**。第一次啟用需要專案管理權限。
+2. 在 **Actions → Deploy GoRef Web → Run workflow** 選擇 `main`，或等下一次合併到 `main`。流程會執行測試，依網站路徑建置並發布 `web/dist`。未啟用 Pages 時只會建置。桌面版維持原本的版本標籤發行流程。
+3. 以 Actions 的部署網址開啟網站。不同網站不共用瀏覽器草稿，搬移前先在舊站下載 `.goref`，再到新站開啟。
+
+在本機模擬專案網址可用 `npm run build:web -- --base=/GoRef/`，再用 `npx vite preview web --base=/GoRef/ --port 4173`，開啟 `http://localhost:4173/GoRef/`。
