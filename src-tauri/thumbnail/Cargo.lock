@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "goref_thumbnail"
-version = "1.9.4"
+version = "1.10.0"
 dependencies = [
  "png",
  "windows",

@@ -1,5 +1,25 @@
 # GoRef changelog
 
+## 1.10.0
+
+GoRef now runs in [your browser](https://ryuumeow.github.io/GoRef/). This release also reduces memory use when browsing large boards on Windows and the web.
+
+### Large boards and media
+
+- Zoom out to see smaller previews of large photos and 3D models. Zoom back in for detail. Saving a project preserves the original media.
+- Pan across large boards with less work per frame. Paused local videos can release memory off screen and resume at the same position when you return.
+- Undo keeps up to 60 steps. Very large boards retain fewer steps to limit memory use, about 24 steps for a board with 10,000 objects.
+
+### GoRef Web
+
+- Edit on a computer or tablet, or open a project on a phone to browse it in read-only mode. Start with the 3D example or choose Basic from the File menu.
+- Pan with one finger, pinch to zoom, and long-press for the context menu. In 3D mode, drag with one finger to rotate a model or three fingers to move the light.
+- Drafts and recovery copies stay in the current browser. Download a `.goref` file to save your changes or move a project between devices or websites. You can enable offline use in Settings.
+
+### Windows downloads
+
+Choose `GoRef_1.10.0_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.10.0_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.9.4
 
 GoRef now lets you compare projects in tabs and separate windows. This release includes the changes since 1.8.4.
