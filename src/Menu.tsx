@@ -45,17 +45,26 @@ function SymbolIcon({ row }: { row: NonNullable<Command> }) {
   const Icon = row[5] ? Check : row[4] ? glyphs[row[4]] : null
   return Icon ? <Icon /> : null
 }
-function FloatingMenu({ rows, at, close }: { rows: Command[]; at: Point; close: () => void }) {
+function FloatingMenu({
+  rows,
+  at,
+  close,
+  belowTrigger,
+}: MenuState & { close: () => void; belowTrigger?: boolean }) {
   const [sub, show] = useState<MenuState | null>(null)
   const timer = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
   const rowHeight = webBuild && matchMedia('(any-pointer: coarse)').matches ? 40 : 28
   const wide = rows.some((c) => c?.[4] === 'closeOthers' || c?.[2] === 'Ctrl+Shift+M')
   const width = Math.min(innerWidth - 8, wide ? 288 : 232)
-  const left = clamp(at.x, 4, innerWidth - width - 4),
-    top = clamp(at.y, 4, innerHeight - rows.reduce((n, c) => n + (c ? rowHeight : 7), 12))
+  const left = clamp(at.x, 4, innerWidth - width - 4)
+  // On a short tablet a long menu should scroll, leaving its trigger tappable.
+  const top = belowTrigger
+    ? at.y
+    : clamp(at.y, 4, innerHeight - rows.reduce((n, c) => n + (c ? rowHeight : 7), 12))
+  const maxHeight = belowTrigger ? innerHeight - top - 4 : undefined
   return (
-    <div role="menu" className="menu panel commands" style={{ left, top, width }}>
+    <div role="menu" className="menu panel commands" style={{ left, top, width, maxHeight }}>
       {rows.map((r, i) =>
         r ? (
           <button
@@ -208,6 +217,8 @@ export function useMenu() {
     popup,
     active,
     clear,
-    body: fallback && <FloatingMenu key={active} {...fallback} close={clear} />,
+    body: fallback && (
+      <FloatingMenu key={active} {...fallback} close={clear} belowTrigger={webBuild && active >= 0} />
+    ),
   }
 }

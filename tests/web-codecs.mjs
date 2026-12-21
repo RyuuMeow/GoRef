@@ -23,8 +23,7 @@ try {
     if (r.url().endsWith('.bin')) core++
   })
   if (process.env.WEB_LOCAL) await localBuild(page)
-  await page.goto(process.env.WEB_URL || 'http://localhost:4173/')
-  await returningVisit(page)
+  await returningVisit(page, process.env.WEB_URL || 'http://localhost:4173/')
   await page.waitForSelector('.stage:not([inert]) .empty')
   assert.equal(core, 0)
   for (const ext of ['gif', 'mp4']) {

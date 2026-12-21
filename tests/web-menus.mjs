@@ -1,4 +1,4 @@
-import { localBuild, openExample } from './webFixture.mjs'
+import { returningVisit, localBuild, openExample } from './webFixture.mjs'
 // Check the production editor directly from the local build, like tests/ui.mjs.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -30,7 +30,7 @@ try {
         return [s.backgroundColor, s.border, s.borderRadius, s.boxShadow, s.padding, s.fontSize]
       })
     await localBuild(page)
-    await page.goto('http://localhost/')
+    await returningVisit(page, 'http://localhost/')
     await openExample(page)
     await page.locator('.node.image').first().waitFor()
     const bottom = page.locator('.bottom')

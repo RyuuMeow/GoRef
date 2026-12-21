@@ -6,16 +6,19 @@ export async function localBuild(page) {
   })
 }
 
-// Start scenarios that need an empty board as a returning visitor.
-export async function returningVisit(page) {
+// These scenarios start from an existing profile. Use the app's normal
+// preference migration and reserve a clean first launch for web-saves.
+export async function returningVisit(page, url) {
+  await page.addInitScript(() => {
+    if (window === window.top && !localStorage.getItem('goref-preferences')) {
+      localStorage.setItem('goref-web-settings', '{}')
+    }
+  })
+  await page.goto(url)
   await page.waitForSelector('.stage:not([inert])')
-  if (await page.locator('.node.model').count()) {
-    await page.reload()
-    await page.waitForSelector('.stage:not([inert])')
-  }
 }
+
 export async function openExample(page) {
-  await returningVisit(page)
   await page.waitForSelector('.empty')
   await page.locator('#menu0').click()
   await page.getByRole('menuitem', { name: '範例', exact: true }).click()

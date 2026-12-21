@@ -1,4 +1,4 @@
-import { localBuild, openExample } from './webFixture.mjs'
+import { returningVisit, localBuild, openExample } from './webFixture.mjs'
 // Production web workflows, including a linked desktop file and a privacy-sensitive crop.
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
@@ -89,7 +89,7 @@ async function open(items) {
 try {
   ctx.setDefaultTimeout(8000)
   if (process.env.WEB_LOCAL) await localBuild(p)
-  await p.goto(url)
+  await returningVisit(p, url)
   await openExample(p)
   await p.waitForSelector('.image')
   await wait()

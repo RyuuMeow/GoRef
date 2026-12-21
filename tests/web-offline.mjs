@@ -1,4 +1,4 @@
-import { openExample } from './webFixture.mjs'
+import { returningVisit, openExample } from './webFixture.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 const b = await chromium.launch(
@@ -12,7 +12,7 @@ const issues = []
 context.on('page', (page) => page.on('pageerror', (err) => issues.push(err.message)))
 p.on('pageerror', (err) => issues.push(err.message))
 try {
-  await p.goto(process.env.WEB_URL || 'http://localhost:4173/')
+  await returningVisit(p, process.env.WEB_URL || 'http://localhost:4173/')
   await p.locator('.openBoard').waitFor()
   await p.setViewportSize({ width: 1024, height: 768 })
   await openExample(p)

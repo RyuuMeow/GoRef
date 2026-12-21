@@ -13,8 +13,7 @@ async function board(width, height, touch = true) {
   page.setDefaultTimeout(5000)
   page.on('pageerror', (e) => errors.push(e.message))
   if (process.env.WEB_LOCAL) await localBuild(page)
-  await page.goto(process.env.WEB_URL || 'http://localhost:5173/')
-  await returningVisit(page)
+  await returningVisit(page, process.env.WEB_URL || 'http://localhost:5173/')
   if (width < 600 || height < 520) {
     await page.waitForSelector('.stage:not([inert])')
     await page.locator('.openBoard').waitFor()

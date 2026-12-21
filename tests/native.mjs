@@ -155,8 +155,9 @@ const app = spawn(
 let browser, page
 try {
   let port
-  for (let i = 0; i < 60 && !port; i++) {
+  for (let i = 0; i < 120 && !port; i++) {
     await delay(250)
+    if (app.exitCode !== null) throw Error('GoRef exited before WebView2 started: ' + app.exitCode)
     try {
       port = Number(
         (await readFile(path.join(dir, 'EBWebView', 'DevToolsActivePort'), 'utf8')).split('\n')[0],

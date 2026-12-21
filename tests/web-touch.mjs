@@ -1,4 +1,4 @@
-import { localBuild, openExample } from './webFixture.mjs'
+import { returningVisit, localBuild, openExample } from './webFixture.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const b = await chromium.launch(
@@ -46,7 +46,7 @@ const shot = async (s) => {
 const btn = (name) => page.getByRole('button', { name })
 try {
   if (process.env.WEB_LOCAL) await localBuild(page)
-  await page.goto(process.env.WEB_URL || 'http://localhost:5173/')
+  await returningVisit(page, process.env.WEB_URL || 'http://localhost:5173/')
   await openExample(page)
   await photo.waitFor()
   await wait(200)

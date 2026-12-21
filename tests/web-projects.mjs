@@ -1,4 +1,4 @@
-import { localBuild, openExample } from './webFixture.mjs'
+import { returningVisit, localBuild, openExample } from './webFixture.mjs'
 // Browser counterpart to the desktop fixture checks. No production data is used.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -39,7 +39,7 @@ const project = async () => {
 const first = page.locator('.image').first()
 try {
   if (process.env.WEB_LOCAL) await localBuild(page)
-  await page.goto(process.env.WEB_URL || 'http://localhost:5173/')
+  await returningVisit(page, process.env.WEB_URL || 'http://localhost:5173/')
   await openExample(page)
   await first.waitFor()
   await page.waitForFunction(() => {
@@ -218,6 +218,7 @@ try {
   await page.mouse.move(cx + 55, cy + 20, { steps: 4 })
   await page.mouse.up({ button: 'right' })
   await page.locator('[data-item=hero] canvas').waitFor({ timeout: 15000 })
+  await stored()
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/goref-3d.png' })
   await toggle.tap()
   await control.waitFor({ state: 'detached' })
