@@ -113,7 +113,7 @@ export const MindMap = memo(function MindMap({
               />
             ) : (
               <div title={nodes[i].label} style={{ color: i ? 'var(--text)' : 'var(--ink)' }}>
-                {nodes[i].label}
+                <span>{nodes[i].label}</span>
               </div>
             )}
           </foreignObject>

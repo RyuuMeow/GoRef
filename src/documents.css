@@ -121,7 +121,16 @@
   pointer-events: none;
   box-shadow: 0 3px 9px #0003;
 }
+/* WebKit paints transformed HTML in an SVG foreignObject at the SVG
+   origin. Keep these labels in normal flow so zoom and hit testing agree. */
 .mapTree foreignObject div {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.mapTree foreignObject span {
+  max-width: 100%;
   white-space: normal;
   font-size: 15px;
   font-weight: 600;
@@ -132,9 +141,6 @@
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  position: relative;
-  top: 50%;
-  transform: translateY(-50%);
 }
 .mapTree input {
   width: 100%;
