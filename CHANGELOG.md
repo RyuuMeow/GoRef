@@ -1,5 +1,17 @@
 # GoRef changelog
 
+## 1.10.1
+
+GoRef 1.10.1 improves zooming and navigation on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+- Large photos stay visible while GoRef switches between a preview and the original image.
+- Panning, wheel zoom and two-finger zoom move the visible objects together on crowded boards. The point under the cursor or between your fingers stays in place as image detail updates.
+- Dragging an object on a large board is smoother with snapping enabled. Alignment guides and equal spacing still work across the board.
+
+### Windows downloads
+
+Choose `GoRef_1.10.1_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.10.1_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.10.0
 
 GoRef now runs in [your browser](https://ryuumeow.github.io/GoRef/). This release also reduces memory use when browsing large boards on Windows and the web.
