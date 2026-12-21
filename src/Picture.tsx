@@ -108,7 +108,14 @@ function request(a: Item, src: string, edge: number, signal: AbortSignal) {
   return task
 }
 
-type Props = { a: Item; src: string; zoom: number; thumbnail?: boolean; fail?: () => void }
+type Props = {
+  a: Item
+  src: string
+  zoom: number
+  thumbnail?: boolean
+  thumbnailPixels?: number
+  fail?: () => void
+}
 
 export function Picture(props: Props) {
   const { a, src, fail } = props
@@ -128,11 +135,14 @@ function Scaled({
   src,
   zoom,
   thumbnail,
+  thumbnailPixels = 200,
   fail,
   image,
 }: Props & { image: React.ImgHTMLAttributes<HTMLImageElement> }) {
   const liveZoom = useContext(PreviewZoom) ?? zoom
-  const edge = useSettledSize(imageEdge(a, thumbnail ? 200 : previewPixels(a, liveZoom, devicePixelRatio)))
+  const edge = useSettledSize(
+    imageEdge(a, thumbnail ? thumbnailPixels : previewPixels(a, liveZoom, devicePixelRatio)),
+  )
   const element = useRef<HTMLImageElement>(null)
   const visible = useRef<ReturnType<typeof retain> | undefined>(undefined)
   useLayoutEffect(() => () => visible.current?.release(), [])

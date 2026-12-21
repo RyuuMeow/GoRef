@@ -7,6 +7,14 @@ export function previewPixels(item: Item, zoom: number, density: number) {
   return Math.ceil(Math.max(w, h) * zoom * density)
 }
 
+// The Box front uses a 200 x 132 layout. Its 178 x 53 strip has 5-unit
+// gutters. object-fit: cover scales the short axis too, including hidden pixels.
+export function coverPixels(item: Item, count: number, scale: number, density: number) {
+  const slot = (178 - 5 * (count - 1)) / count
+  const ratio = item.naturalW && item.naturalH ? item.naturalW / item.naturalH : 1
+  return Math.ceil(Math.max(slot, 53 * ratio, slot / ratio, 53) * scale * density)
+}
+
 export function modelEdge(pixels: number, limit: number, adaptive: boolean) {
   // Keep the desktop quality preset at normal sizes. Throttle small overview tiles.
   if (!adaptive) return limit

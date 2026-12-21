@@ -54,8 +54,8 @@ export const CanvasNode = memo(function CanvasNode({
   nearby,
   actions,
 }: Props) {
-  const scaled = ['text', 'ink', 'shape', 'box'].includes(a.kind)
-  const scale = a.kind === 'box' ? a.w / 200 : textScale(a)
+  const scaled = ['text', 'ink', 'shape'].includes(a.kind)
+  const scale = textScale(a)
   return (
     <div
       data-item={background ? undefined : a.id}
@@ -83,8 +83,8 @@ export const CanvasNode = memo(function CanvasNode({
       style={{
         left: a.x * zoom,
         top: a.y * zoom,
-        width: scaled ? (a.kind === 'box' ? 200 : a.w / scale) : a.w * zoom,
-        height: scaled ? (a.kind === 'box' ? 132 : a.h / scale) : a.h * zoom,
+        width: scaled ? a.w / scale : a.w * zoom,
+        height: scaled ? a.h / scale : a.h * zoom,
         transform: scaled ? 'scale(' + zoom * scale + ')' : undefined,
         transformOrigin: scaled ? '0 0' : undefined,
       }}
@@ -95,7 +95,7 @@ export const CanvasNode = memo(function CanvasNode({
     >
       <CropView crop={a.kind === 'video' ? undefined : a.crop}>
         {a.kind === 'box' ? (
-          <BoxFace a={a} contents={contents ?? []} target={target}>
+          <BoxFace a={a} zoom={zoom} contents={contents ?? []} target={target}>
             {renaming ? (
               <InlineName
                 label={tr('Asset name')}

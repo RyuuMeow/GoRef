@@ -1,7 +1,8 @@
 import { DocumentTile } from './DocumentTile'
 import { isDocument } from './documents'
 import { FileText, FilePenLine, Network } from 'lucide-react'
-import { Picture } from './Picture.tsx'
+import { coverPixels } from './performance.ts'
+import { Picture, PreviewZoom } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
 import { ModelSurface } from './ModelSurface.tsx'
@@ -92,14 +93,20 @@ export const boxColors = localized(
 export function BoxFace({
   a,
   contents,
+  zoom = 1,
   target,
   children,
 }: {
   a: Item
   contents: Item[]
+  zoom?: number
   target: boolean
   children?: ReactNode
 }) {
+  // Paint the vector shape and labels at the layout size. Only the common
+  // canvas plane may be temporarily scaled during a continuous gesture.
+  const scale = (a.w * zoom) / 200
+  const liveScale = (a.w * (useContext(PreviewZoom) ?? zoom)) / 200
   const color = a.color ?? boxColors[0][1]
   const [r, g, b] = rgbOf(color)
   const ink = r * 299 + g * 587 + b * 114 > 145000 ? '#14212e' : '#fff'
@@ -107,7 +114,7 @@ export function BoxFace({
   return (
     <div
       className={'boxFace' + (target ? ' target' : '')}
-      style={{ color: ink, '--folder': color } as React.CSSProperties}
+      style={{ color: ink, '--folder': color, '--box-scale': scale } as React.CSSProperties}
     >
       <svg viewBox="0 0 200 132" preserveAspectRatio="none" className="folderBody" aria-hidden="true">
         <path
@@ -127,13 +134,14 @@ export function BoxFace({
       </svg>
       {!!covers.length && (
         <div className="covers">
-          {covers.map((i) =>
-            gif(i) ? (
-              <Gif key={i.id} a={i} thumbnail />
+          {covers.map((i) => {
+            const pixels = coverPixels(i, covers.length, liveScale, devicePixelRatio)
+            return gif(i) ? (
+              <Gif key={i.id} a={i} thumbnail thumbnailPixels={pixels} />
             ) : (
-              <Picture key={i.id} a={i} src={source(i)!} thumbnail zoom={1} />
-            ),
-          )}
+              <Picture key={i.id} a={i} src={source(i)!} thumbnail thumbnailPixels={pixels} zoom={zoom} />
+            )
+          })}
         </div>
       )}
       <div className="folderFront">

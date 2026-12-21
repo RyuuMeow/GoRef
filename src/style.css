@@ -1080,13 +1080,13 @@ input.inlineName[type='text'] {
   inset: 0;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 2px 3px #0002);
+  filter: drop-shadow(0 calc(2px * var(--box-scale)) calc(3px * var(--box-scale)) #0002);
 }
 .covers {
   position: absolute;
-  inset: 32px 11px 47px;
+  inset: calc(32px * var(--box-scale)) calc(11px * var(--box-scale)) calc(47px * var(--box-scale));
   display: flex;
-  gap: 5px;
+  gap: calc(5px * var(--box-scale));
 }
 .gifSurface,
 .gifSurface canvas {
@@ -1109,17 +1109,17 @@ input.inlineName[type='text'] {
   min-width: 0;
   height: 100%;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--box-scale));
 }
 .folderFront {
   position: absolute;
-  inset: auto 14px 11px;
+  inset: auto calc(14px * var(--box-scale)) calc(11px * var(--box-scale));
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: calc(8px * var(--box-scale));
 }
 .folderFront b {
-  font-size: 19px;
+  font-size: calc(19px * var(--box-scale));
   font-weight: 600;
   flex: 1;
   white-space: nowrap;
@@ -1127,13 +1127,16 @@ input.inlineName[type='text'] {
   text-overflow: ellipsis;
 }
 .folderFront span {
-  font-size: 12px;
+  font-size: calc(12px * var(--box-scale));
   opacity: 0.8;
   white-space: nowrap;
 }
 .folderFront .inlineName[type='text'] {
-  font-size: 18px;
-  height: 28px;
+  font-size: calc(18px * var(--box-scale));
+  height: calc(28px * var(--box-scale));
+  min-width: 0;
+  line-height: calc(20px * var(--box-scale));
+  padding: calc(1px * var(--box-scale)) calc(6px * var(--box-scale));
 }
 .boxFace.target .folderBody {
   filter: brightness(1.12);

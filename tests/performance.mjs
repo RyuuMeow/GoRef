@@ -1,3 +1,4 @@
+import { boxClarity } from './box-clarity.mjs'
 // Production builds, synthetic local files, no live sites. Set GOREF_BUILD_ROOT
 // to measure a previous checkout without enforcing the new preview budgets.
 // Add MOTION=1 for comparisons against v1.10.0, which supports scaled previews.
@@ -374,6 +375,8 @@ try {
   if (!prior) {
     await zoomClarity(false, 1)
     await zoomClarity(true, 1.25)
+    await boxClarity(await open(false, 1250, 810), 1)
+    await boxClarity(await open(true, 1250, 810, 2), 2)
   }
   assert.deepEqual(errors, [])
 } finally {

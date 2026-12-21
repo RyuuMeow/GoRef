@@ -1,3 +1,4 @@
+import { useSettledSize } from './Picture.tsx'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Item } from './model.ts'
 import { source } from './storage.ts'
@@ -22,7 +23,20 @@ export const gif = (a: Item) =>
 
 // Unmount the animated image outside the viewport. A canvas holds the GIF's
 // first frame without running an animation for every library thumbnail.
-export function Gif({ a, thumbnail, fail }: { a: Item; thumbnail?: boolean; fail?: () => void }) {
+export function Gif({
+  a,
+  thumbnail,
+  thumbnailPixels,
+  fail,
+}: {
+  a: Item
+  thumbnail?: boolean
+  thumbnailPixels?: number
+  fail?: () => void
+}) {
+  const edge = useSettledSize(
+    thumbnail ? Math.max(180, Math.min(2048, Math.ceil((thumbnailPixels ?? 0) / 128) * 128)) : 2048,
+  )
   const { gifHover } = useContext(PlaybackContext)
   const wrap = useRef<HTMLSpanElement>(null)
   const poster = useRef<HTMLCanvasElement>(null)
@@ -53,7 +67,7 @@ export function Gif({ a, thumbnail, fail }: { a: Item; thumbnail?: boolean; fail
     const canvas = poster.current!
     const img = new Image()
     img.onload = () => {
-      const scale = Math.min(1, (thumbnail ? 180 : 2048) / Math.max(img.naturalWidth, img.naturalHeight))
+      const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight))
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
       canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
@@ -65,7 +79,7 @@ export function Gif({ a, thumbnail, fail }: { a: Item; thumbnail?: boolean; fail
       img.onerror = null
       img.removeAttribute('src')
     }
-  }, [playing, visible, thumbnail, src])
+  }, [playing, visible, thumbnail, src, edge])
   return (
     <span ref={wrap} className="gifSurface" style={{ filter: a.grayscale ? 'grayscale(1)' : '' }}>
       {playing ? (

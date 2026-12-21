@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appendHistory, imageEdge, modelEdge, previewPixels, viewportIndex } from '../src/performance.ts'
+import {
+  appendHistory,
+  coverPixels,
+  imageEdge,
+  modelEdge,
+  previewPixels,
+  viewportIndex,
+} from '../src/performance.ts'
 import { snapGroup, snapMove } from '../src/snap.ts'
 import { display, intersects } from '../src/model.ts'
 
@@ -90,4 +97,15 @@ test('dense board snaps preserve long guides, equal gaps and box hit order', () 
     snapGroup(boxes, ['moving']).boxes.map((b) => b.id),
     ['upper', 'lower'],
   )
+})
+
+test('Box thumbnails use the live size, cover crop, number of neighbors and display density', () => {
+  const wide = { naturalW: 4096, naturalH: 1024, asset: { name: 'wide.png' } }
+  const tall = { naturalW: 1024, naturalH: 4096, asset: { name: 'tall.png' } }
+  assert.equal(coverPixels(wide, 3, 1, 1), 212)
+  assert.equal(coverPixels(tall, 1, 1, 1), 712)
+  assert.equal(coverPixels(tall, 3, 1, 2), 448)
+  assert.equal(imageEdge(wide, coverPixels(wide, 3, 0.5, 1)), 256)
+  assert.equal(imageEdge(wide, coverPixels(wide, 3, 4, 1)), 1024)
+  assert.equal(imageEdge(wide, coverPixels(wide, 3, 4, 2)), 0)
 })
