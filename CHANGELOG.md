@@ -1,5 +1,16 @@
 # GoRef changelog
 
+## 1.10.2
+
+GoRef 1.10.2 fixes blurry images when you zoom out on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+- Photos stay sharper after you pan or zoom. GoRef aligns the canvas with the pixels on your screen without changing object positions in your project.
+- Previews of large images preserve more detail in small text, line art and textures. GoRef uses the original image dimensions to choose a preview size.
+
+### Windows downloads
+
+Choose `GoRef_1.10.2_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.10.2_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.10.1
 
 GoRef 1.10.1 improves zooming and navigation on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
