@@ -479,6 +479,8 @@ header .icon svg {
   top: 0;
   width: 0;
   height: 0;
+  transform-origin: 0 0;
+  will-change: transform;
 }
 .projectEdit {
   position: absolute;
@@ -498,6 +500,8 @@ input.inlineName[type='text'] {
 }
 .nameTag {
   position: absolute;
+  left: 0;
+  top: 0;
   height: 20px;
   display: flex;
   align-items: stretch;
@@ -530,7 +534,9 @@ input.inlineName[type='text'] {
   width: 188px;
   z-index: 3;
 }
-.node.named {
+.node.named,
+.node.named.image > img,
+.node.named.image > .cropWindow {
   border-top-left-radius: 0 !important;
 }
 .node {
@@ -539,7 +545,10 @@ input.inlineName[type='text'] {
   cursor: default;
   touch-action: none;
 }
+/* Explicit radii avoid recalculating inherited image styles for the entire board. */
 .node.image,
+.node.image > img,
+.node.image > .cropWindow,
 .node.video,
 .node.palette,
 .node.link,
@@ -564,6 +573,9 @@ input.inlineName[type='text'] {
 }
 .node.image img {
   object-fit: fill;
+}
+.node.image .cropSource img {
+  border-radius: 0;
 }
 .node.flip img {
   transform: scaleX(-1);

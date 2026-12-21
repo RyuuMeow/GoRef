@@ -1,7 +1,11 @@
-import { useEffect, useState, useLayoutEffect, useRef } from 'react'
+import { createContext, useContext, useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { type Item } from './model.ts'
 import { imageEdge, previewPixels } from './performance.ts'
 import { browserFile } from './storage.ts'
+
+// Newly visible media must request its on-screen resolution even if the
+// canvas is temporarily transforming a layout from an earlier zoom level.
+export const PreviewZoom = createContext<number | undefined>(undefined)
 
 // Zoom can cross several resolution thresholds in one gesture. Keep the
 // previous frame until the user settles on a size.
@@ -127,7 +131,8 @@ function Scaled({
   fail,
   image,
 }: Props & { image: React.ImgHTMLAttributes<HTMLImageElement> }) {
-  const edge = useSettledSize(imageEdge(a, thumbnail ? 200 : previewPixels(a, zoom, devicePixelRatio)))
+  const liveZoom = useContext(PreviewZoom) ?? zoom
+  const edge = useSettledSize(imageEdge(a, thumbnail ? 200 : previewPixels(a, liveZoom, devicePixelRatio)))
   const element = useRef<HTMLImageElement>(null)
   const visible = useRef<ReturnType<typeof retain> | undefined>(undefined)
   useLayoutEffect(() => () => visible.current?.release(), [])

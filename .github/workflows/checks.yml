@@ -30,6 +30,9 @@ jobs:
         run: node tests/windows-launch.mjs
       - name: Check the desktop build's language and preferences in Edge
         run: node tests/ui.mjs --defaults
+      - run: npm run build:web
+      - name: Check zoom continuity and large boards in both builds in Edge
+        run: node tests/performance.mjs
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15

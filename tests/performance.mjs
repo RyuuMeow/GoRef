@@ -75,6 +75,60 @@ async function zoomContinuity(page) {
   if (!prior) assert.equal(blanks, 0)
 }
 
+// Feed one wheel event per animation frame. Check what the user sees, including
+// the handoff from the transformed layer back to the final pixel layout.
+async function continuousZoom(page) {
+  const result = await page.locator('.node[data-item=tile500]').evaluate(async (tile) => {
+    const start = tile.getBoundingClientRect()
+    const clientX = Math.round(start.x + start.width / 2)
+    const clientY = Math.round(start.y + start.height / 2)
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const gaps = []
+    let writes = 0,
+      updates = 0,
+      last = start.width,
+      drift = 0
+    const observer = new MutationObserver((changes) => {
+      for (const change of changes) if (change.target === tile) writes++
+    })
+    observer.observe(tile, { attributes: true, attributeFilter: ['style'] })
+    let previous = await frame()
+    function sample() {
+      const r = tile.getBoundingClientRect()
+      if (r.width !== last) updates++
+      last = r.width
+      drift = Math.max(drift, Math.abs(r.x + r.width / 2 - clientX), Math.abs(r.y + r.height / 2 - clientY))
+    }
+    for (let i = 0; i < 24; i++) {
+      tile.dispatchEvent(
+        new WheelEvent('wheel', {
+          clientX,
+          clientY,
+          bubbles: true,
+          cancelable: true,
+          deltaY: -10,
+        }),
+      )
+      const now = await frame()
+      gaps.push(now - previous)
+      previous = now
+      sample()
+    }
+    observer.disconnect()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    sample()
+    return { updates, writes, drift, scale: last / start.width, gaps }
+  })
+  const { updates, writes, drift, scale, gaps } = result
+  gaps.sort((a, b) => a - b)
+  console.log('Wheel zoom', updates, 'updates,', writes, 'tile writes, p95', Math.round(gaps[22]), 'ms')
+  // Do not tie correctness to the refresh rate or CPU of the test runner.
+  assert.ok(updates > 1 && scale > 1.45 && scale < 1.55 && drift < 1.5)
+  assert.ok(writes < updates)
+  await page.keyboard.press('0')
+  await page.waitForFunction(() => document.querySelectorAll('.node.image').length === 1000)
+}
+
 async function motion(page, button) {
   const tile = page.locator('.node[data-item=tile500]')
   const start = await tile.boundingBox()
@@ -247,6 +301,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.node.image').length === 1000)
     await motion(page, 'right')
     await motion(page, 'left')
+    if (!prior) await continuousZoom(page)
     await page.locator('.node[data-item=tile500]').click()
     await page.keyboard.press('f')
     await page.waitForFunction(() => document.querySelectorAll('.node.image').length < 40)

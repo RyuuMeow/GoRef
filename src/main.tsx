@@ -7,6 +7,7 @@ import { captureTree, pasteTree, rebindMedia } from './paste.ts'
 import { LightBall } from './LightBall.tsx'
 import { bake } from './bake.ts'
 import { CanvasNode, type NodeActions } from './CanvasNode.tsx'
+import { PreviewZoom } from './Picture.tsx'
 import { CropEdges, cropCursor } from './CropView.tsx'
 import { fitModel } from './framing.ts'
 import { uncrop, cropped, trimEdge, edgeAt } from './crop.ts'
@@ -407,6 +408,18 @@ function App() {
     isFit = useRef(true),
     layoutRef = useRef(board.items)
   const [view, V] = useState<View>(() => fit(initial.items, size.w, size.h, 1.28))
+  // While scrolling or pinching, scale one layer instead of laying out every
+  // item. Keep hit testing, culling, labels and handles at the live zoom.
+  const [scaleFrom, setScaleFrom] = useState<number>()
+  const zoomTimer = useRef(0)
+  useEffect(() => () => clearTimeout(zoomTimer.current), [])
+  function holdLayout() {
+    // Keep small boards pixel-perfect and bound rounding during very long pinches.
+    if (layers.length < 64) return
+    if (!scaleFrom || view.z / scaleFrom > 2 || view.z / scaleFrom < 0.5) setScaleFrom(view.z)
+    clearTimeout(zoomTimer.current)
+    zoomTimer.current = window.setTimeout(() => setScaleFrom(undefined), 140)
+  }
   const [menu, M] = useState(''),
     [modal, D] = useState('')
   const menus = useMenu()
@@ -2568,6 +2581,7 @@ function App() {
         }
         return
       }
+      holdLayout()
       zoomBy(factor, local(e))
     },
     paste: async (e) => {
@@ -3447,6 +3461,7 @@ function App() {
     history,
     setView: (v) => {
       isFit.current = false
+      if (v.z !== view.z) holdLayout()
       V(v)
     },
     movable: (id) => idSet.has(id) && selected.every((a) => !a.locked),
@@ -3575,6 +3590,8 @@ function App() {
   })
   const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
   const plane = { x: 0, y: 0, z: view.z }
+  const pan = 'translate3d(' + view.x + 'px,' + view.y + 'px,0)'
+  const layoutZoom = scaleFrom ?? view.z
   const planeClip = { ...screenRect, x: screenRect.x - view.x, y: screenRect.y - view.y }
   const indexLevel = useMemo(() => (temp ? undefined : viewportIndex(layers)), [layers, temp])
   const pinSelection = active && gesture.current?.type !== 'pan' && idSet.size > 0
@@ -3696,9 +3713,11 @@ function App() {
                     ? ' moving panning'
                     : gesture.current?.type === 'orbit'
                       ? ' moving orbiting orbit' + gesture.current.button
-                      : gesture.current?.type === 'move' && selected.some((a) => !a.locked)
-                        ? ' moving moveItem'
-                        : ' moving'
+                      : gesture.current?.type === 'crop'
+                        ? ' moving cropping'
+                        : gesture.current?.type === 'move' && selected.some((a) => !a.locked)
+                          ? ' moving moveItem'
+                          : ' moving'
                   : '')
               }
               ref={area}
@@ -3804,67 +3823,74 @@ function App() {
                   </div>
                 </div>
               )}
-              {/* Pan one plane. Keep item positions independent of the viewport origin. */}
+              {/* Labels and controls stay at their normal screen size. */}
               <div
                 className="canvasPlane"
-                style={{ transform: 'translate3d(' + view.x + 'px,' + view.y + 'px,0)' }}
+                style={{
+                  transform: pan + ' scale(' + view.z / layoutZoom + ')',
+                }}
               >
-                {renderSheets.map((s) => (
-                  <PlaybackContext.Provider
-                    key={s?.project ?? project}
-                    value={s ? { ...playback, playheads: s.playheads } : playback}
-                  >
-                    {(s
-                      ? s.board.items.filter(
-                          (a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
+                <PreviewZoom.Provider value={scaleFrom ? view.z : undefined}>
+                  {renderSheets.map((s) => (
+                    <PlaybackContext.Provider
+                      key={s?.project ?? project}
+                      value={s ? { ...playback, playheads: s.playheads } : playback}
+                    >
+                      {(s
+                        ? s.board.items.filter(
+                            (a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
+                          )
+                        : onScreen
+                      ).map((original) => {
+                        const a =
+                          !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
+                        if (!viewer && !s && draft?.id === a.id) return null
+                        const r = display(a, plane)
+                        if (
+                          a.kind !== 'video' &&
+                          a.kind !== 'audio' &&
+                          renaming?.id !== a.id &&
+                          !intersects(r, planeClip) &&
+                          !(pinSelection && idSet.has(a.id))
                         )
-                      : onScreen
-                    ).map((original) => {
-                      const a = !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
-                      if (!viewer && !s && draft?.id === a.id) return null
-                      const r = display(a, plane)
-                      if (
-                        a.kind !== 'video' &&
-                        a.kind !== 'audio' &&
-                        renaming?.id !== a.id &&
-                        !intersects(r, planeClip) &&
-                        !(pinSelection && idSet.has(a.id))
-                      )
-                        return null
-                      return (
-                        <CanvasNode
-                          key={(s?.project ?? project) + ':' + a.id}
-                          a={a}
-                          zoom={view.z}
-                          named={hasTag(a) && r.w >= 48}
-                          selected={drawn && idSet.has(a.id)}
-                          background={!!s}
-                          editing={!s && !!canvasEdit?.mode && one?.id === a.id}
-                          target={a.id === destination}
-                          contents={contents.get(a.id)}
-                          renaming={renaming?.where === 'canvas' && renaming.id === a.id}
-                          editable={!editLocked && !a.locked}
-                          selectTool={!viewer && tool === 'select'}
-                          alt={a.kind === 'audio' && alt}
-                          nearby={
-                            a.kind !== 'video' ||
-                            !!s ||
-                            !options.pauseTabs ||
-                            idSet.has(a.id) ||
-                            intersects(r, planeClip)
-                          }
-                          live={
-                            (active && gesture.current?.type === 'orbit' && idSet.has(a.id)) ||
-                            wheelModel?.id === a.id ||
-                            (canvasEdit?.mode === 'model' && !s && a.id === one.id)
-                          }
-                          language={options.language === 'system' ? systemLanguage : options.language}
-                          actions={actions}
-                        />
-                      )
-                    })}
-                  </PlaybackContext.Provider>
-                ))}
+                          return null
+                        return (
+                          <CanvasNode
+                            key={(s?.project ?? project) + ':' + a.id}
+                            a={a}
+                            zoom={layoutZoom}
+                            named={hasTag(a) && r.w >= 48}
+                            selected={drawn && idSet.has(a.id)}
+                            background={!!s}
+                            editing={!s && !!canvasEdit?.mode && one?.id === a.id}
+                            target={a.id === destination}
+                            contents={contents.get(a.id)}
+                            renaming={renaming?.where === 'canvas' && renaming.id === a.id}
+                            editable={!editLocked && !a.locked}
+                            selectTool={!viewer && tool === 'select'}
+                            alt={a.kind === 'audio' && alt}
+                            nearby={
+                              a.kind !== 'video' ||
+                              !!s ||
+                              !options.pauseTabs ||
+                              idSet.has(a.id) ||
+                              intersects(r, planeClip)
+                            }
+                            live={
+                              (active && gesture.current?.type === 'orbit' && idSet.has(a.id)) ||
+                              wheelModel?.id === a.id ||
+                              (canvasEdit?.mode === 'model' && !s && a.id === one.id)
+                            }
+                            language={options.language === 'system' ? systemLanguage : options.language}
+                            actions={actions}
+                          />
+                        )
+                      })}
+                    </PlaybackContext.Provider>
+                  ))}
+                </PreviewZoom.Provider>
+              </div>
+              <div className="canvasPlane" style={{ transform: pan }}>
                 {nameLayers.map((a) => {
                   if (a.kind === 'box') return null
                   const editing = renaming?.where === 'canvas' && renaming.id === a.id
@@ -3878,7 +3904,10 @@ function App() {
                       key={a.id}
                       data-item={a.id}
                       className={'nameTag' + (editing ? ' editing' : '') + (idSet.has(a.id) ? ' chosen' : '')}
-                      style={{ left: x, top: y, maxWidth: editing ? 188 : Math.min(225, r.w) }}
+                      style={{
+                        transform: 'translate(' + x + 'px,' + y + 'px)',
+                        maxWidth: editing ? 188 : Math.min(225, r.w),
+                      }}
                     >
                       {editing ? (
                         <InlineName label={tr('Asset name')} name={a.name} done={finishName} />
