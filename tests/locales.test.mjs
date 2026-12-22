@@ -38,6 +38,13 @@ test('Language files contain the English keys with matching placeholders', () =>
 test('clean profile and reset use tabs, full stabilization and the system UI language', () => {
   assert.deepEqual(appPrefs({}), appDefault)
   assert.equal(appDefault.tabs, true)
+  assert.equal(appDefault.theme, 'light')
+  assert.equal(appDefault.accent, 'blue')
+  assert.equal(appDefault.boxOpen, 'expand')
+  assert.equal(appDefault.editLocked, false)
+  assert.equal(appDefault.panWhenLocked, true)
+  const custom = { theme: 'dark', accent: 'mint', boxOpen: 'page', panWhenLocked: false }
+  assert.deepEqual(appPrefs(custom), { ...appDefault, ...custom })
   assert.equal(appDefault.stabilization, 100)
   assert.equal(appDefault.language, 'system')
   const pref = { tabs: false, stabilization: 0, language: 'zh-TW' }

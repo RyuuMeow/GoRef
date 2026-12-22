@@ -1,0 +1,29 @@
+.inlineBox {
+  position: absolute;
+  border: 1.5px solid color-mix(in srgb, var(--folder) 85%, var(--text));
+  border-radius: 9px;
+  background-color: color-mix(in srgb, var(--folder) 8%, var(--bg));
+  box-shadow: 0 3px 9px #0001;
+  display: grid;
+  place-items: center;
+}
+.inlineBox::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  bottom: 100%;
+  height: var(--box-gap);
+  border-left: 2px solid var(--folder);
+}
+.inlineBox.dropping {
+  outline: 2px solid var(--mint);
+  background: color-mix(in srgb, var(--mint) 14%, var(--bg));
+}
+.inlineBox span {
+  font-size: 13px;
+  color: var(--sub);
+  pointer-events: none;
+}
+.boxFace.open .folderFront {
+  inset-inline: calc(20px * var(--box-scale));
+}

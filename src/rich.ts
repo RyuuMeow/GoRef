@@ -1,12 +1,46 @@
-import { textScale, type Run, type Item } from './model.ts'
+import { effects, textScale, type TextEffects, type Run, type Item } from './model.ts'
 export type Format = Partial<Omit<Run, 'text'>>
 export type Span = { start: number; end: number }
 export const fontName = (a: { family?: string; script?: boolean }) =>
   a.family || (a.script ? 'Caveat' : 'Segoe UI')
 export const fontFamily = (a: { family?: string; script?: boolean }) =>
   JSON.stringify(fontName(a)) + ', "Microsoft JhengHei", sans-serif'
+export function validEffects(a: TextEffects) {
+  return effects.every((k) => a[k] === undefined || typeof a[k] === 'boolean')
+}
+export function readEffects(a?: TextEffects) {
+  const flags: TextEffects = {}
+  for (const k of effects) if (a?.[k] === true) flags[k] = true
+  return flags
+}
+function weight(r: TextEffects & { script?: boolean }) {
+  return r.bold ? 700 : r.script ? 600 : 500
+}
+export function runFont(r: Run) {
+  return (r.italic ? 'italic ' : '') + weight(r) + ' ' + r.weight + 'px ' + fontFamily(r)
+}
+// Lay out glyphs at the display resolution, including resized text. At
+// tiny sizes keep enough precision for spacing and scale down the result.
+// A dense board may temporarily be painting a different layout zoom.
+export function textZoom(scale: number, live = scale) {
+  const zoom = Math.max(0.5, live)
+  return {
+    zoom,
+    transformOrigin: '0 0',
+    transform: scale === zoom ? undefined : 'scale(' + scale / zoom + ')',
+  }
+}
+export function typeStyle(r: TextEffects & { script?: boolean }) {
+  return {
+    fontWeight: weight(r),
+    fontStyle: r.italic ? 'italic' : 'normal',
+    textDecoration: r.underline ? 'underline' : 'none',
+    textShadow: r.shadow ? '0 1px 4px #0008' : 'none',
+  }
+}
 export function base(a: Item): Run {
   return {
+    ...readEffects(a),
     text: a.text ?? '',
     color: a.color ?? '#94efd1',
     weight: a.weight ?? 24,
@@ -41,6 +75,7 @@ function combine(a: Item, runs: Run[]): Item {
     const prev = merged[merged.length - 1]
     if (
       prev &&
+      effects.every((k) => !!prev[k] === !!r[k]) &&
       prev.color === r.color &&
       prev.script === r.script &&
       fontName(prev) === fontName(r) &&
@@ -53,6 +88,7 @@ function combine(a: Item, runs: Run[]): Item {
   return {
     ...a,
     ...style,
+    ...Object.fromEntries(effects.map((k) => [k, style[k] || undefined])),
     text: merged.map((r) => r.text).join(''),
     runs: merged.length > 1 ? merged : undefined,
   }
@@ -89,13 +125,17 @@ export function retext(a: Item, text: string) {
   ])
 }
 export function measure(a: Item) {
-  const c = document.createElement('canvas').getContext('2d')!
+  // Detached canvases don't inherit the page language. Give measurement
+  // and the text editor the same fallback font when a family is missing.
+  const canvas = document.createElement('canvas')
+  canvas.lang = document.documentElement.lang
+  const c = canvas.getContext('2d')!
   let w = 0,
     h = 0,
     x = 0,
     height = 0
   for (const r of runsOf(a)) {
-    c.font = (r.script ? '600 ' : '500 ') + r.weight + 'px ' + fontFamily(r)
+    c.font = runFont(r)
     for (const [i, line] of r.text.split('\n').entries()) {
       if (i) {
         h += height

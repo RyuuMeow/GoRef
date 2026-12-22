@@ -41,7 +41,7 @@ export function paletteOf(data: Uint8ClampedArray, count = 6) {
     .sort(([r, g, b], [x, y, z]) => (r - x) * 0.213 + (g - y) * 0.715 + (b - z) * 0.072)
     .map((pixel) => '#' + pixel.map((v) => v.toString(16).padStart(2, '0')).join(''))
 }
-export async function extract(src: string, crop?: import('./model.ts').Rect, flip = false) {
+export async function extract(src: string, crop?: import('./model.ts').Rect, flip = false, count = 6) {
   const img = new Image()
   img.crossOrigin = 'anonymous'
   img.src = src
@@ -56,7 +56,7 @@ export async function extract(src: string, crop?: import('./model.ts').Rect, fli
       ih = img.naturalHeight
     c.drawImage(img, (flip ? 1 - x - w : x) * iw, y * ih, w * iw, h * ih, 0, 0, 80, 80)
   } else c.drawImage(img, 0, 0, 80, 80)
-  const result = paletteOf(c.getImageData(0, 0, 80, 80).data)
+  const result = paletteOf(c.getImageData(0, 0, 80, 80).data, count)
   if (!result.length) throw Error(tr('Transparent image has no visible colors'))
   return result
 }

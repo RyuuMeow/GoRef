@@ -70,7 +70,7 @@ async function run() {
       if (window === window.top && !localStorage.getItem('goref-preferences'))
         localStorage.setItem(
           'goref-preferences',
-          JSON.stringify({ tabs: false, language: 'zh-TW', stabilization: 0 }),
+          JSON.stringify({ tabs: false, language: 'zh-TW', stabilization: 0, boxOpen: 'page' }),
         )
     })
   }
@@ -1183,6 +1183,7 @@ async function run() {
     await key('0')
     await page.mouse.click(390, 700)
     await label('新增色票').click()
+    await page.mouse.click(480, 350)
     await label('顏色數量').hover()
     await page.mouse.wheel(0, 90)
     await page.waitForTimeout(120)

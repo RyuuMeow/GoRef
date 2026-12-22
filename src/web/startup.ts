@@ -5,12 +5,12 @@ try {
   if (!localStorage.getItem('goref-preferences')) {
     const legacy = localStorage.getItem('goref-web-settings')
     firstVisit = !legacy
+    if (firstVisit && !localStorage.getItem('goref-tool-guide') && !location.hash.startsWith('#board='))
+      localStorage.setItem('goref-tool-guide', 'pending')
     const previous = JSON.parse(legacy || '{}') || {}
     localStorage.setItem(
       'goref-preferences',
       JSON.stringify({
-        theme: 'dark',
-        accent: 'mint',
         ...previous,
         language: 'zh-TW',
         snapObjects: localStorage.getItem('goref-snap') === 'true',

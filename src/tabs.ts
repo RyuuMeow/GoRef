@@ -1,3 +1,12 @@
+import {
+  changed,
+  snapshot,
+  encodeChange,
+  decodeChange,
+  type Revision,
+  type Shared,
+  type Change,
+} from './linkedSheet.ts'
 import { webBuild } from './platform.ts'
 import { rebindMedia } from './paste.ts'
 import { Channel, invoke } from '@tauri-apps/api/core'
@@ -16,7 +25,15 @@ export const detached = !!win?.label.startsWith('sheet-')
 const label = win?.label ?? 'main'
 const main = 'main'
 type Back = { parent?: string; view: View; fit: boolean; w: number; h: number }
+// Box tabs keep only navigation state. Saving and undo use the owning Sheet.
+export type BoxPosition = Pick<Sheet, 'scope' | 'view' | 'w' | 'h' | 'fit' | 'back' | 'ids'>
+function position(s: Sheet): BoxPosition {
+  const { scope, view, w, h, fit, back, ids } = s
+  return { scope, view, w, h, fit, back, ids }
+}
+export type BoxViews = { active: string; positions: Map<string, BoxPosition | undefined> }
 export type Sheet = {
+  boxViews?: BoxViews
   project: string
   board: Board
   saved: Board
@@ -41,6 +58,26 @@ export type Sheet = {
   dirty: boolean
 }
 export type Tab = { sheet: Sheet; pinned: boolean; recovered?: boolean }
+// A tab in the strip can show a whole project or a linked Box. Only the
+// owner holds a Sheet, so all views share save, undo, resources and recovery.
+export type TabView = { owner: Tab; key: string; title: string }
+const boxTitles = new WeakMap<Board, Map<string, string>>()
+function viewsOf(owner: Tab): TabView[] {
+  const { board, boxViews, title } = owner.sheet
+  const entries = [{ owner, key: '', title }]
+  if (!boxViews) return entries
+  let names = boxTitles.get(board)
+  if (!names) {
+    names = new Map(board.items.filter((a) => a.kind === 'box').map((a) => [a.id, a.name]))
+    boxTitles.set(board, names)
+  }
+  for (const key of boxViews.positions.keys()) {
+    const label = names.get(key)
+    if (key && label !== undefined) entries.push({ owner, key, title: label })
+  }
+  return entries
+}
+const viewId = (v: TabView) => JSON.stringify([v.owner.sheet.project, v.key])
 type WireTab = {
   sheet: Omit<Sheet, 'playheads'> & { positions: ReturnType<Playheads['snapshot']> }
   pinned: boolean
@@ -48,6 +85,9 @@ type WireTab = {
 type Entry = { doc: string; path: string; pinned: boolean }
 type Session = { files: [string, boolean][]; active: number }
 type Editor = {
+  showBox: (key: string, position?: BoxPosition) => void
+  syncDocument: (data: Shared) => void
+  closeBox: (key: string) => void
   refresh: () => void
   apply: (s: Sheet) => void
   create: (data?: NonNullable<Awaited<ReturnType<typeof load>>>) => Sheet
@@ -76,6 +116,11 @@ type Message = {
   point?: Point
   paths?: string[]
   token?: string
+  box?: string
+  position?: BoxPosition
+  revision?: Revision
+  change?: Change
+  as?: boolean
 }
 export function pack(t: Tab): WireTab {
   const { playheads, ...s } = t.sheet
@@ -101,6 +146,7 @@ export function dragPreview(
   grip: Grip,
   width: number,
   report?: (end: boolean, x: number | null) => void,
+  title = tab.sheet.title,
 ) {
   const id = uid()
   const updates = new Channel<[boolean, number | null]>()
@@ -112,7 +158,7 @@ export function dragPreview(
   }
   const badge = {
     ...menuColors(),
-    title: tab.sheet.title,
+    title,
     dirty: tab.sheet.dirty,
     pinned: tab.pinned,
     grip,
@@ -165,11 +211,36 @@ export class Tabs {
   private polling = false
   private queue: string[] = []
   private count = 1
-  private handshake?: { to: string; tab: Tab; timer: number }
+  private handshake?: { to: string; tab: Tab; timer: number; box?: string }
+  private linked = new Map<string, { tab: Tab; key: string }>()
+  private revisions = new WeakMap<Tab, Revision>()
+  linkedKey?: string
+  private pendingEdit?: string
+  private saveRequest?: (saved: boolean) => void
   private confirmations = new Map<string, (ok: boolean) => void>()
   private frozen = false
   private shuttingDown = false
+  // Tab-strip order is independent of document ownership and storage.
+  private order: string[] = []
+  get views() {
+    const views = this.list.flatMap(viewsOf)
+    if (!this.order.length && views.length === this.list.length) return views
+    const remaining = new Map(views.map((v) => [viewId(v), v]))
+    const ordered: TabView[] = []
+    for (const id of this.order) {
+      const v = remaining.get(id)
+      if (v) ordered.push(v)
+      remaining.delete(id)
+    }
+    for (const v of remaining.values()) ordered.push(v)
+    const pinned = (v: TabView) => !v.key && v.owner.pinned
+    return [...ordered.filter(pinned), ...ordered.filter((v) => !pinned(v))]
+  }
+  get activeKey() {
+    return this.active.sheet.boxViews?.active ?? ''
+  }
   get bar() {
+    if (this.list.some((t) => t.sheet.boxViews)) return true
     return (
       this.enabled &&
       !detached &&
@@ -195,6 +266,7 @@ export class Tabs {
   persist() {
     if (!desktop || !this.enabled || this.booting || this.handshake || this.pending || this.shuttingDown)
       return
+    if (this.linkedKey) return
     if (detached) {
       const entry = tabEntry(this.active)
       const str = JSON.stringify(entry)
@@ -261,6 +333,7 @@ export class Tabs {
       localStorage.setItem('goref-tabs-used', '1')
     }
     this.booting = false
+    this.editor.refresh()
     this.persist()
   }
   private async last() {
@@ -272,6 +345,7 @@ export class Tabs {
     let gone = false
     if (desktop && !detached)
       void listen<string>('sheet-closed', (e) => {
+        this.forgetLink(e.payload)
         if (!this.children.delete(e.payload)) return
         this.dockAt = undefined
         for (const done of this.confirmations.values()) done(false)
@@ -332,6 +406,27 @@ export class Tabs {
   select(tab: Tab) {
     if (tab !== this.active && this.prepare()) this.show(tab)
   }
+  selectView(tab: Tab, key: string) {
+    if ((tab === this.active && key === this.activeKey) || !this.list.includes(tab) || !this.prepare()) return
+    if (tab !== this.active) this.show(tab)
+    // show() binds the destination editor synchronously.
+    if (key !== this.activeKey) this.editor.showBox(key)
+  }
+  closeView(tab: Tab, key: string) {
+    if (!key) return void this.close([tab])
+    if (this.busy) return
+    if (tab === this.active) return this.editor.closeBox(key)
+    const sheet = tab.sheet
+    const views = sheet.boxViews
+    if (!views?.positions.has(key)) return
+    const positions = new Map(views.positions)
+    positions.delete(key)
+    const active = views.active === key ? '' : views.active
+    const saved = positions.get(active)
+    if (saved) positions.set(active, undefined)
+    tab.sheet = { ...sheet, ...saved, boxViews: positions.size > 1 ? { active, positions } : undefined }
+    this.editor.refresh()
+  }
   private add(tab: Tab, at = this.list.length, replace = false) {
     const s = this.active.sheet
     if (
@@ -370,7 +465,7 @@ export class Tabs {
     this.closed = this.closed.filter((t) => t.sheet.project !== project)
     const sheet = this.editor.create({ board, doc: '', path: fileName, mode: 'copy' })
     sheet.project = project
-    sheet.playheads = new Playheads(project)
+    sheet.playheads = new Playheads(fileName || project)
     if (!this.enabled) this.list = []
     this.add({ sheet, pinned, recovered }, this.list.length, true)
   }
@@ -421,15 +516,20 @@ export class Tabs {
       this.persist()
     }
   }
-  reorder(tab: Tab, at: number) {
+  reorder(tab: Tab, at: number, key = '') {
     if (this.busy) return
-    moveTab(this.list, tab, at)
+    const views = this.views.map((v) => ({ ...v, pinned: !v.key && v.owner.pinned }))
+    const target = views.find((v) => v.owner === tab && v.key === key)
+    if (!target) return
+    moveTab(views, target, at)
+    this.order = views.length === this.list.length ? [] : views.map(viewId)
+    this.list = views.filter((v) => !v.key).map((v) => v.owner)
     this.editor.refresh()
   }
   pin(tab: Tab) {
     if (!this.list.includes(tab) || this.busy) return
     tab.pinned = !tab.pinned
-    this.reorder(tab, tab.pinned ? this.list.length : 0)
+    this.reorder(tab, tab.pinned ? this.views.length : 0)
   }
   reopen() {
     if (detached) {
@@ -477,14 +577,30 @@ export class Tabs {
     this.editor.refresh()
     this.release()
   }
+  private confirmChild(name: string) {
+    const token = uid()
+    return new Promise<boolean>((resolve) => {
+      this.confirmations.set(token, resolve)
+      this.post(name, 'confirm', { token })
+    })
+  }
   // Validate one document at a time. Only commit a batch after every prompt
   // has succeeded. A cancelled Save As or failed write also aborts the batch.
   async close(targets: Tab[], exit = false, after?: () => void) {
     if (!targets.length || !this.prepare()) return
+    if (this.linkedKey) {
+      this.sync()
+      this.locked = true
+      this.post(main, 'close-link')
+      return
+    }
     const start = this.active
+    const links = [...this.linked].filter(([, link]) => targets.includes(link.tab))
     this.locked = true
     this.editor.refresh()
     try {
+      // Flush pending text in every linked editor before asking about its owner.
+      for (const [name] of links) if (!(await this.confirmChild(name))) return
       for (const tab of targets) {
         if (!tab.sheet.dirty) continue
         if (tab !== this.active) this.show(tab)
@@ -493,15 +609,11 @@ export class Tabs {
       }
       if (exit || detached || after) {
         for (const name of this.children.keys()) {
-          const token = uid()
-          const ok = await new Promise<boolean>((resolve) => {
-            this.confirmations.set(token, resolve)
-            this.post(name, 'confirm', { token })
-          })
-          if (!ok) return
+          if (!this.linked.has(name) && !(await this.confirmChild(name))) return
         }
         this.persist()
         if (after) {
+          for (const [name] of links) await this.closeLink(name)
           after()
           return
         }
@@ -512,6 +624,7 @@ export class Tabs {
         }
         await win?.destroy()
       } else {
+        for (const [name] of links) await this.closeLink(name)
         if (!targets.includes(start)) this.show(start)
         this.remove(targets, true)
       }
@@ -528,7 +641,31 @@ export class Tabs {
     this.select(tab)
     if (!this.busy && this.active === tab) fn()
   }
-  context(tab: Tab): Command[] {
+  context(tab: Tab, key = ''): Command[] {
+    if (key)
+      return [
+        [tr('Save'), () => this.run(tab, () => void this.editor.save(false)), 'Ctrl+S', false, 'save'],
+        [
+          tr('Save as…'),
+          () => this.run(tab, () => void this.editor.save(true)),
+          'Ctrl+Shift+S',
+          false,
+          'saveAs',
+        ],
+        ...(desktop && !detached
+          ? [
+              [
+                tr('Move to separate window'),
+                () => void this.detach(tab, undefined, false, key),
+                'Ctrl+Shift+M',
+                false,
+                'newWindow',
+              ] as Command,
+            ]
+          : []),
+        null,
+        [tr('Close tab'), () => this.closeView(tab, key), 'Ctrl+W', false, 'close'],
+      ]
     const s = tab.sheet
     const at = this.list.indexOf(tab)
     const close = (
@@ -565,7 +702,7 @@ export class Tabs {
               tr('Move to separate window'),
               () => void this.detach(tab),
               'Ctrl+Shift+M',
-              false,
+              this.hasLinks(tab),
               'newWindow',
             ] as Command,
             [
@@ -594,15 +731,22 @@ export class Tabs {
     ]
   }
   shortcut(key: string, shift: boolean) {
-    if (!this.enabled) return false
-    if (key === 'm' && shift && desktop) detached ? this.merge() : void this.detach(this.active)
-    else if (key === 't') shift ? this.reopen() : this.create()
-    else if (key === 'w') void this.close([this.active])
-    else if (!detached && ['tab', 'pageup', 'pagedown'].includes(key)) {
+    if (!this.enabled && !this.bar) return false
+    if (key === 'm' && shift && desktop && (this.enabled || this.activeKey))
+      detached ? this.merge() : void this.detach(this.active, undefined, false, this.activeKey)
+    else if (key === 't' && this.enabled) shift ? this.reopen() : this.create()
+    else if (key === 'w' && (this.enabled || this.activeKey)) this.closeView(this.active, this.activeKey)
+    else if (
+      (!detached || this.bar) &&
+      (['tab', 'pageup', 'pagedown'].includes(key) || /^[1-9]$/.test(key))
+    ) {
+      const views = this.views
+      const i = views.findIndex((v) => v.owner === this.active && v.key === this.activeKey)
       const previous = key === 'pageup' || (key === 'tab' && shift)
-      this.select(this.list[(this.index + (previous ? -1 : 1) + this.list.length) % this.list.length])
-    } else if (!detached && /^[1-9]$/.test(key)) this.select(this.list[Number(key) - 1] ?? this.active)
-    else return false
+      const dest =
+        views[/^[1-9]$/.test(key) ? Number(key) - 1 : (i + (previous ? -1 : 1) + views.length) % views.length]
+      if (dest) this.selectView(dest.owner, dest.key)
+    } else return false
     return true
   }
   private abortTransfer() {
@@ -615,15 +759,18 @@ export class Tabs {
     this.editor.refresh()
     this.editor.error(tr('Window transfer failed. The original is still open.'))
   }
-  private beginTransfer(to: string, tab: Tab) {
+  private beginTransfer(to: string, tab: Tab, box?: string) {
     this.locked = true
-    this.handshake = { to, tab, timer: window.setTimeout(() => this.abortTransfer(), 15000) }
+    this.handshake = { to, tab, box, timer: window.setTimeout(() => this.abortTransfer(), 15000) }
     this.editor.refresh()
   }
-  async detach(tab: Tab, dropAt?: [number, number, ...Grip], blank = false) {
+  async detach(tab: Tab, dropAt?: [number, number, ...Grip], blank = false, box = '') {
     if (!desktop || detached || !this.prepare() || (!blank && !this.list.includes(tab))) return
+    if (box) {
+      if (!tab.sheet.boxViews?.positions.has(box) || this.focusBox(tab, box)) return
+    } else if (this.hasLinks(tab)) return
     const to = 'sheet-' + uid()
-    this.beginTransfer(to, tab)
+    this.beginTransfer(to, tab, box)
     try {
       await invoke('tab_window', { label: to, dropAt: dropAt ?? null })
     } catch {
@@ -633,7 +780,8 @@ export class Tabs {
   merge(at?: number) {
     if (!detached || !this.prepare()) return
     this.beginTransfer(main, this.active)
-    this.post(main, 'merge', { tab: pack(this.active), at })
+    if (this.linkedKey) this.post(main, 'merge', { position: position(this.active.sheet), at })
+    else this.post(main, 'merge', { tab: pack(this.active), at })
   }
   startWindowDrag(grip: Grip) {
     if (!detached || !win || this.busy) return
@@ -675,11 +823,157 @@ export class Tabs {
       })
       .catch(this.editor.error)
   }
+  hasLinks(tab: Tab) {
+    for (const link of this.linked.values()) if (link.tab === tab) return true
+    return false
+  }
+  focusBox(tab: Tab, key: string) {
+    for (const [name, link] of this.linked) {
+      if (link.tab !== tab || link.key !== key) continue
+      void focusWindow(name).catch(this.editor.error)
+      return true
+    }
+    return false
+  }
+  private revision(tab: Tab) {
+    const current = this.revisions.get(tab)
+    if (current && (this.hasLinks(tab) || this.linkedKey)) return current
+    const first = { version: uid(), data: snapshot(tab.sheet) }
+    this.revisions.set(tab, first)
+    return first
+  }
+  // One owner orders edits and handles writes. A second view never registers
+  // a duplicate recent file, session entry or close prompt.
+  sync() {
+    const tab = this.active
+    if (!this.linkedKey && !this.hasLinks(tab)) return
+    const previous = this.revision(tab)
+    if (!changed(previous.data, tab.sheet)) return
+    const data = snapshot(tab.sheet)
+    const change = encodeChange(previous, data)
+    const revision = { version: change.version, data }
+    this.revisions.set(tab, revision)
+    if (this.linkedKey) {
+      this.pendingEdit = change.version
+      this.post(main, 'edit', { change })
+    } else this.broadcast(tab, revision, change)
+  }
+  private broadcast(tab: Tab, revision: Revision, change?: Change, sender?: string, token?: string) {
+    for (const [name, link] of this.linked) {
+      if (link.tab !== tab) continue
+      if (!revision.data.board.items.some((a) => a.id === link.key && a.kind === 'box')) {
+        void this.closeLink(name).catch(this.editor.error)
+        continue
+      }
+      if (name === sender && change) this.post(name, 'document', { token })
+      else
+        this.post(name, 'document', {
+          change,
+          revision: change ? undefined : revision,
+          token: name === sender ? token : undefined,
+        })
+    }
+  }
+  private accept(tab: Tab, revision: Revision) {
+    this.revisions.set(tab, revision)
+    const data = snapshot(revision.data)
+    tab.sheet = { ...tab.sheet, ...data }
+    if (tab === this.active) flushSync(() => this.editor.syncDocument(data))
+    else this.editor.refresh()
+  }
+  private forgetLink(name: string) {
+    const link = this.linked.get(name)
+    if (!link) return
+    this.linked.delete(name)
+    if (!this.hasLinks(link.tab)) this.revisions.delete(link.tab)
+  }
+  private async closeLink(name: string) {
+    await focusWindow(name, true)
+    this.forgetLink(name)
+    this.children.delete(name)
+    this.editor.refresh()
+  }
+  saveOwner(as: boolean) {
+    if (this.saveRequest) return Promise.resolve(false)
+    this.sync()
+    this.pending = true
+    this.editor.refresh()
+    return new Promise<boolean>((resolve) => {
+      this.saveRequest = resolve
+      this.post(main, 'save-owner', { as })
+    })
+  }
+  private ownerMessage(msg: Message) {
+    const { type, token, change } = msg
+    if (type === 'document') {
+      // Do not overwrite local commits still in flight. The owner acknowledges
+      // them in channel order and returns a fresh snapshot after a rebase.
+      if (this.pendingEdit && token !== this.pendingEdit) return
+      this.pendingEdit = undefined
+      if (msg.revision) this.accept(this.active, msg.revision)
+      else if (change) this.accept(this.active, decodeChange(this.revision(this.active), change))
+    } else if (type === 'saved') {
+      this.pending = false
+      this.saveRequest?.(!!msg.ok)
+      this.saveRequest = undefined
+      this.editor.refresh()
+    }
+  }
+  private async linkedMessage(msg: Message, tab: Tab, key: string) {
+    const { from, type, change, at } = msg
+    if (type === 'edit' && change) {
+      const prev = this.revision(tab)
+      let revision: Revision
+      try {
+        revision = decodeChange(prev, change)
+      } catch (e) {
+        this.post(from, 'document', { revision: prev, token: change.version })
+        this.editor.error(e)
+        return
+      }
+      this.accept(tab, revision)
+      this.broadcast(
+        tab,
+        revision,
+        revision.version === change.version ? change : undefined,
+        from,
+        change.version,
+      )
+    } else if (type === 'save-owner') {
+      let ok = false
+      const start = this.active
+      try {
+        if (!this.prepare()) return
+        if (start !== tab) this.show(tab)
+        ok = await this.editor.save(!!msg.as)
+        this.sync()
+      } finally {
+        if (start !== tab && this.active === tab) this.show(start)
+        this.post(from, 'saved', { ok })
+      }
+    } else if (type === 'merge') {
+      this.dockAt = undefined
+      if (!this.prepare()) {
+        this.post(from, 'retry')
+        return
+      }
+      const index = at === undefined ? this.views.length : insertion(at)
+      if (tab !== this.active) this.show(tab)
+      flushSync(() => this.editor.showBox(key, msg.position))
+      this.reorder(tab, index, key)
+      await this.closeLink(from)
+      await focusWindow(main)
+    } else if (type === 'close-link') await this.closeLink(from)
+  }
   private async receive(msg: Message) {
     const { from, type, tab, entry, at } = msg
     if (from === main && detached) {
       if (type === 'adopt' && tab && this.booting) {
         this.list = [unpack(tab)]
+        if (msg.box && msg.token) {
+          this.linkedKey = msg.box
+          this.revisions.set(this.list[0], { version: msg.token, data: snapshot(this.list[0].sheet) })
+        }
         this.show(this.list[0])
         this.post(main, 'adopted')
       }
@@ -688,6 +982,7 @@ export class Tabs {
         this.editor.refresh()
         await focusWindow(label)
       }
+      if (this.linkedKey) this.ownerMessage(msg)
       if (type === 'retry') this.abortTransfer()
       if (type === 'confirm') {
         if (!this.prepare()) {
@@ -697,7 +992,7 @@ export class Tabs {
         this.frozen = true
         this.editor.refresh()
         try {
-          const ok = !this.active.sheet.dirty || (await this.editor.ask())
+          const ok = !!this.linkedKey || !this.active.sheet.dirty || (await this.editor.ask())
           this.post(main, 'confirmed', { token: msg.token, ok })
         } catch {
           this.post(main, 'confirmed', { token: msg.token, ok: false })
@@ -712,19 +1007,39 @@ export class Tabs {
     if (detached || !from.startsWith('sheet-')) return
     const task = this.handshake
     if (task?.to === from) {
-      if (type === 'ready') this.post(from, 'adopt', { tab: pack(task.tab) })
+      if (type === 'ready') {
+        const wire = pack(task.tab)
+        if (task.box) {
+          const s = task.tab.sheet
+          const view = s.boxViews?.positions.get(task.box) ?? position(s)
+          wire.sheet = { ...wire.sheet, ...view, boxViews: undefined }
+          wire.pinned = false
+          const revision = this.revision(task.tab)
+          this.post(from, 'adopt', { tab: wire, box: task.box, token: revision.version })
+        } else this.post(from, 'adopt', { tab: wire })
+      }
       if (type === 'adopted') {
         clearTimeout(task.timer)
-        this.children.set(from, tabEntry(task.tab))
         this.handshake = undefined
         this.locked = false
-        if (this.list.includes(task.tab)) this.remove([task.tab], false)
-        else this.editor.refresh()
+        if (task.box) {
+          this.linked.set(from, { tab: task.tab, key: task.box })
+          this.children.set(from, { doc: '', path: '', pinned: false })
+          this.closeView(task.tab, task.box)
+          this.editor.refresh()
+        } else {
+          this.children.set(from, tabEntry(task.tab))
+          if (this.list.includes(task.tab)) this.remove([task.tab], false)
+          else this.editor.refresh()
+        }
         this.post(from, 'show')
       }
     }
     if (!this.children.has(from)) return
-    if (type === 'entry' && entry) {
+    const link = this.linked.get(from)
+    if (link && ['edit', 'merge', 'save-owner', 'close-link'].includes(type))
+      return this.linkedMessage(msg, link.tab, link.key)
+    if (type === 'entry' && entry && !link) {
       this.children.set(from, entry)
       this.persist()
     }
@@ -750,14 +1065,16 @@ export class Tabs {
       }
     }
     if (type === 'merge' && tab) {
-      const target = at === undefined ? this.list.length : insertion(at)
+      const target = at === undefined ? this.views.length : insertion(at)
       this.dockAt = undefined
       if (!this.prepare()) {
         this.post(from, 'retry')
         return
       }
       this.children.delete(from)
-      this.add(unpack(tab), target, true)
+      const incoming = unpack(tab)
+      this.add(incoming, this.list.length, true)
+      this.reorder(incoming, target)
       await focusWindow(from, true)
       await focusWindow(main)
       return

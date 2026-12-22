@@ -1,0 +1,176 @@
+.dialog:has(.toolSetup),
+.dialog:has(.toolConfig) {
+  width: min(590px, 96vw);
+  padding: 10px 18px 16px;
+}
+.toolSetup h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 6px;
+  font-size: 18px;
+}
+.toolSetup h2 small {
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 500;
+}
+.toolSetup p,
+.roleChoices small {
+  color: var(--sub);
+  margin: 4px 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.roleChoices,
+.pinColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.roleChoices {
+  margin: 18px 0 24px;
+}
+.roleChoices button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: normal;
+  text-align: left;
+  padding: 14px 12px;
+  min-height: 88px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  border-radius: 7px;
+}
+.roleChoices b {
+  font-size: 14px;
+}
+.roleChoices small {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.roleChoices button[aria-pressed='true'] {
+  background: var(--selected);
+  border-color: var(--mint);
+}
+.roleChoices svg {
+  color: var(--mint);
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.roleChoices span {
+  flex: 1;
+}
+.toolConfig {
+  position: relative;
+  padding-left: 52px;
+}
+.pinColumns {
+  gap: 20px;
+}
+/* Keep the switches stationary when the preview gains or loses tools. */
+.pinPreview {
+  position: absolute;
+  inset: 0 auto 0 0;
+  margin-block: auto;
+  width: 36px;
+  height: fit-content;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 0;
+  box-shadow: none;
+}
+.pinPreview > div {
+  display: contents;
+}
+.pinPreview hr {
+  width: 24px;
+  margin: 2px 0;
+  flex: none;
+}
+.pinPreview svg {
+  width: 16px;
+  min-height: 16px;
+  flex: 0 1 24px;
+}
+.pinGroup svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.pinPreview svg:first-child {
+  color: var(--mint);
+}
+.pinActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 14px 0 4px;
+}
+.pinActions button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+  border: 1px solid var(--edge);
+  padding: 5px 10px;
+}
+.pinGroup h4,
+.preferencesBody .pinGroup h4 {
+  margin: 10px 0 3px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.pinGroup button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 4px;
+  text-align: left;
+  white-space: normal;
+}
+.pinCheck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--fieldEdge);
+  border-radius: 4px;
+  flex: none;
+}
+.pinCheck svg {
+  width: 14px;
+  height: 14px;
+}
+[aria-checked='true'] > .pinCheck {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .pinGroup button,
+  .pinActions button {
+    min-height: 40px;
+  }
+}
+@media (max-width: 740px) {
+  .preferencesBody .toolConfig {
+    padding-left: 0;
+  }
+  .preferencesBody .pinPreview {
+    display: none;
+  }
+  .pinColumns {
+    gap: 8px;
+  }
+}

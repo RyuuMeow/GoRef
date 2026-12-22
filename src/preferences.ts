@@ -1,3 +1,4 @@
+import { originalPins, readPins, type Pin } from './toolbar.ts'
 import { tr, localized, setLanguage, parseLanguage, type LanguagePreference } from './i18n.ts'
 import { clamp, type CanvasPrefs, type Item, type Mode } from './model.ts'
 import { studioDefault } from './orbit.ts'
@@ -8,7 +9,10 @@ export const accents = localized(() => ({
   orange: ['#ffb380', '#aa4800', tr('Warm orange')],
   mono: ['#ffffff', '#000000', tr('Black and white')],
 }))
+export type BoxOpenMode = 'page' | 'tab' | 'expand'
 export type AppPrefs = {
+  boxOpen: BoxOpenMode
+  toolbar: Pin[]
   tabs: boolean
   hideSingleTab: boolean
   restoreTabs: boolean
@@ -20,10 +24,12 @@ export type AppPrefs = {
   accent: keyof typeof accents
   blank: boolean
   wheel: number
+  paletteSize: number
   stabilization: number
   snapObjects: boolean
   snapGrid: boolean
   editLocked: boolean
+  panWhenLocked: boolean
   locateOnClick: boolean
   importAxis: 'auto' | 'long' | 'width' | 'height'
   importSize: number
@@ -37,6 +43,7 @@ export type Settings = AppPrefs &
   CanvasPrefs & { mode: Mode; name: string; project: string; count: number; tabsBlocked?: boolean }
 export type Update = Partial<CanvasPrefs & AppPrefs & { mode: Mode }>
 export const appDefault: AppPrefs = {
+  toolbar: originalPins,
   tabs: true,
   hideSingleTab: false,
   restoreTabs: true,
@@ -48,10 +55,13 @@ export const appDefault: AppPrefs = {
   accent: 'blue',
   blank: false,
   wheel: 100,
+  paletteSize: 6,
   stabilization: 100,
   snapObjects: false,
   snapGrid: false,
   editLocked: false,
+  panWhenLocked: true,
+  boxOpen: 'expand',
   locateOnClick: true,
   importAxis: 'auto',
   importSize: 420,
@@ -101,6 +111,7 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
 }
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
   return {
+    toolbar: readPins(v.toolbar),
     tabs: typeof v.tabs === 'boolean' ? v.tabs : appDefault.tabs,
     hideSingleTab: v.hideSingleTab === true,
     restoreTabs: v.restoreTabs !== false,
@@ -112,10 +123,14 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     accent: v.accent && Object.hasOwn(accents, v.accent) ? v.accent : appDefault.accent,
     blank: v.blank === true,
     wheel: number(v.wheel, 100, 50, 200),
+    paletteSize: number(v.paletteSize, appDefault.paletteSize, 1, 64),
     stabilization: number(v.stabilization, appDefault.stabilization, 0, 100),
     snapObjects: v.snapObjects === true,
     snapGrid: v.snapGrid === true,
     editLocked: v.editLocked === true,
+    panWhenLocked: typeof v.panWhenLocked === 'boolean' ? v.panWhenLocked : appDefault.panWhenLocked,
+    boxOpen:
+      v.boxOpen === 'page' || v.boxOpen === 'tab' || v.boxOpen === 'expand' ? v.boxOpen : appDefault.boxOpen,
     locateOnClick: v.locateOnClick !== false,
     importAxis:
       v.importAxis === 'width' || v.importAxis === 'height' || v.importAxis === 'long'
@@ -135,7 +150,7 @@ export function sizeOnImport(
   a: Item,
   { importAxis, importSize }: Pick<AppPrefs, 'importAxis' | 'importSize'>,
 ) {
-  if (importAxis === 'auto' || !['image', 'video', 'model', 'audio'].includes(a.kind)) return a
+  if (importAxis === 'auto' || !['image', 'video', 'model', 'audio', 'pdf'].includes(a.kind)) return a
   const axis = importAxis === 'width' ? a.w : importAxis === 'height' ? a.h : Math.max(a.w, a.h)
   if (!(axis > 0)) return a
   const scale = importSize / axis
@@ -155,6 +170,8 @@ export function theme(v: AppPrefs) {
   const isLight = v.theme === 'system' ? light().matches : v.theme === 'light'
   const root = document.documentElement
   root.dataset.theme = isLight ? 'light' : 'dark'
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (bar) bar.content = isLight ? '#f4f5f7' : '#1e1f22'
   if (v.accent === 'mono') root.style.setProperty('--ink', isLight ? '#fff' : '#000')
   else root.style.removeProperty('--ink')
   root.style.setProperty('--mint', accents[v.accent][isLight ? 1 : 0])

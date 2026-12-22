@@ -1,9 +1,10 @@
 import { memo, type RefObject } from 'react'
 import { tr } from './i18n.ts'
-import { textScale, type Item } from './model.ts'
+import type { Item } from './model.ts'
 import { uncrop } from './crop.ts'
 import { CropView } from './CropView.tsx'
 import { InlineName } from './InlineName.tsx'
+import { MindMap, type MapProps } from './DocumentTile'
 import { BoxFace, Content } from './Media.tsx'
 
 export type NodeActions = {
@@ -18,12 +19,15 @@ export type NodeActions = {
 
 type Props = {
   a: Item
+  topicEditor?: Omit<MapProps, 'nodes'>
   zoom: number
   named: boolean
   selected: boolean
   background: boolean
   editing: boolean
   target: boolean
+  expanded: boolean
+  layer?: number
   contents?: Item[]
   renaming: boolean
   editable: boolean
@@ -39,12 +43,15 @@ type Props = {
 // content while the pointer handlers read the current board and selection.
 export const CanvasNode = memo(function CanvasNode({
   a,
+  topicEditor,
   zoom,
   named,
   selected,
   background,
   editing,
   target,
+  expanded,
+  layer,
   contents,
   renaming,
   editable,
@@ -54,11 +61,12 @@ export const CanvasNode = memo(function CanvasNode({
   nearby,
   actions,
 }: Props) {
-  const scaled = ['text', 'ink', 'shape', 'box'].includes(a.kind)
-  const scale = a.kind === 'box' ? a.w / 200 : textScale(a)
+  const scaled = a.kind === 'ink' || a.kind === 'shape'
   return (
     <div
       data-item={background ? undefined : a.id}
+      data-parent={a.parent}
+      aria-expanded={a.kind === 'box' ? expanded : undefined}
       aria-label={background ? undefined : a.name}
       aria-hidden={background || undefined}
       onPointerDownCapture={
@@ -81,11 +89,12 @@ export const CanvasNode = memo(function CanvasNode({
         (a.locked ? ' locked' : '')
       }
       style={{
+        zIndex: layer,
         left: a.x * zoom,
         top: a.y * zoom,
-        width: scaled ? (a.kind === 'box' ? 200 : a.w / scale) : a.w * zoom,
-        height: scaled ? (a.kind === 'box' ? 132 : a.h / scale) : a.h * zoom,
-        transform: scaled ? 'scale(' + zoom * scale + ')' : undefined,
+        width: scaled ? a.w : a.w * zoom,
+        height: scaled ? a.h : a.h * zoom,
+        transform: scaled ? 'scale(' + zoom + ')' : undefined,
         transformOrigin: scaled ? '0 0' : undefined,
       }}
       onDoubleClick={(e) => {
@@ -95,7 +104,7 @@ export const CanvasNode = memo(function CanvasNode({
     >
       <CropView crop={a.kind === 'video' ? undefined : a.crop}>
         {a.kind === 'box' ? (
-          <BoxFace a={a} contents={contents ?? []} target={target}>
+          <BoxFace a={a} expanded={expanded} zoom={zoom} contents={contents ?? []} target={target}>
             {renaming ? (
               <InlineName
                 label={tr('Asset name')}
@@ -104,6 +113,8 @@ export const CanvasNode = memo(function CanvasNode({
               />
             ) : undefined}
           </BoxFace>
+        ) : a.kind === 'mindmap' ? (
+          <MindMap nodes={a.topics!} {...topicEditor} />
         ) : (
           <Content
             zoom={zoom}

@@ -293,6 +293,20 @@ test('mixed formatting survives insertion, Unicode and apply-to-all', () => {
   assert.equal(restyle(edited, { weight: 18 }).runs, undefined)
   assert.equal(restyle(edited, { weight: 18 }).text, '稿件二\nABC')
 })
+test('text effects survive edits and turning them back off joins adjacent runs', () => {
+  const a = item('text', '', rect(0, 0, 100, 20), { text: '海岸線與燈塔' })
+  const style = { bold: true, italic: true, underline: true, shadow: true }
+  const local = restyle(a, style, { start: 0, end: 3 })
+  for (const k of Object.keys(style)) {
+    assert.equal(runsOf(local)[0][k], true)
+    assert.equal(!!runsOf(local)[1][k], false)
+    assert.equal(runsOf(retext(local, '海岸線與燈塔。'))[0][k], true)
+  }
+  const plain = restyle(local, { bold: false, italic: false, underline: false, shadow: false })
+  assert.equal(plain.runs, undefined)
+  assert.equal(!!plain.shadow, false)
+  assert.equal(plain.text, a.text)
+})
 test('nested boxes, independent copies and cyclic move protection', () => {
   const r = rect(2, 8, 150, 120)
   const root = item('box', 'root', r)
@@ -466,8 +480,8 @@ test('editing actual handles retains direction and fixed endpoints after crossin
   const rectShape = makeShape('rectangle', { x: 0, y: 0 }, { x: 50, y: 30 }, 2, '#00ffaa', false)
   assert.deepEqual(shapeHandles(reshape(rectShape, 7, { x: 20, y: 30 }, false))[3], { x: 70, y: 30 })
 })
-test('justified layout preserves aspect and fills rows without overlap', () => {
-  const list = sample().items,
+test('justified photos preserve aspect and fill rows without overlap', () => {
+  const list = sample().items.filter((a) => a.kind === 'image' || a.kind === 'video'),
     packed = arrange(list, 'justify', 15)
   for (const [i, a] of packed.entries()) {
     assert.ok(Math.abs(a.w / a.h - list[i].w / list[i].h) < 0.0001)
@@ -485,6 +499,17 @@ test('numeric file sorting is stable and non-mutating', () => {
   assert.equal(list[0].name, 'a10')
   assert.equal(sorted(list, 'area', true)[0].name, 'a1')
 })
+test('image palette preferences bound the number of colors without padding simple images', () => {
+  assert.equal(appPrefs({}).paletteSize, 6)
+  assert.equal(appPrefs({ paletteSize: 0 }).paletteSize, 1)
+  assert.equal(appPrefs({ paletteSize: 900 }).paletteSize, 64)
+  const pixels = new Uint8ClampedArray(
+    Array.from({ length: 64 }, (_, i) => [(i % 8) * 32, (i >> 3) * 32, 0, 255]).flat(),
+  )
+  for (const size of [1, 3, 6, 12, 64]) assert.equal(paletteOf(pixels, size).length, size)
+  assert.deepEqual(paletteOf(pixels.slice(0, 4), 64), ['#000000'])
+})
+
 test('palette skips transparent pixels and orders swatches by luminance', () => {
   assert.deepEqual(
     paletteOf(new Uint8ClampedArray([255, 255, 255, 255, 240, 50, 50, 255, 0, 0, 0, 255, 0, 255, 0, 0])),
@@ -500,4 +525,58 @@ test('links are typed, unsafe URLs rejected, invalid ranges rejected', () => {
     assert.equal(validURL(s), undefined)
   assert.ok(validClip({ name: '有效', start: 0, end: 4 }, 4))
   assert.ok(!validClip({ name: '錯誤', start: 3, end: 5 }, 4))
+})
+
+test('automatic layouts never enlarge fixed objects or a lone photo in a mixed selection', () => {
+  const list = [
+    item('markdown', '', rect(-2400, -40, 720, 960)),
+    item('mindmap', '', rect(-800, 120, 740, 174)),
+    item('palette', '', rect(120, -180, 300, 48)),
+    item('image', '', rect(2100, -400, 80, 60)),
+    item('pdf', '', rect(3200, 120, 400, 560)),
+    item('audio', '', rect(1150, 240, 384, 104)),
+    item('box', '', rect(4400, 240, 200, 132)),
+    item('palette', '', rect(15000, 240, 680, 58)),
+  ]
+  for (const mode of ['justify', 'grid', 'masonry', 'row', 'column']) {
+    for (const cols of [0, 1, 3]) {
+      const result = arrange(list, mode, 16, cols)
+      for (const [i, a] of result.entries()) {
+        assert.deepEqual({ ...a, x: list[i].x, y: list[i].y }, list[i])
+        for (const b of result.slice(i + 1))
+          assert.ok(
+            a.x + a.w + 16 <= b.x || b.x + b.w + 16 <= a.x || a.y + a.h + 16 <= b.y || b.y + b.h + 16 <= a.y,
+          )
+      }
+      assert.deepEqual(arrange(result, mode, 16, cols), result)
+    }
+  }
+})
+test('empty space, a partial last row and extreme image sizes never cause runaway growth', () => {
+  for (const gap of [0, 16, 999]) {
+    for (const cols of [0, 1, 2, 4]) {
+      for (const list of [
+        [100, 100, 100, 100, 100],
+        [16, 4096, 64, 8192, 8],
+        [160, 160, 260, 260, 210],
+      ]) {
+        const original = list.map((h, i) => item('image', '', rect(80000 * i, 0, h * 1.5, h)))
+        const result = arrange(original, 'justify', gap, cols)
+        const again = arrange(result, 'justify', gap, cols)
+        for (const [i, a] of result.entries()) {
+          assert.ok(a.h >= list[i] * 0.5 && a.h <= list[i] * 1.5)
+          assert.ok(Math.abs(a.w / a.h - 1.5) < 1e-6)
+          for (const key of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(again[i][key] - a[key]) < 1e-6)
+        }
+      }
+    }
+  }
+})
+test('a wide poster only reserves space in its own masonry column', () => {
+  const list = [160, 120, 80, 1000, 60, 70].map((w) => item('image', '', rect(0, 0, w, 100)))
+  const result = arrange(list, 'masonry', 16, 3)
+  assert.deepEqual(
+    result.map((a) => a.x),
+    [0, 1016, 1152, 0, 1016, 1152],
+  )
 })

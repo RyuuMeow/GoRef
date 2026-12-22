@@ -128,12 +128,17 @@ export function subTree(list: Item[], roots: Set<string>) {
   for (const id of ids) for (const child of children.get(id) ?? []) ids.add(child.id)
   return list.filter((a) => ids.has(a.id))
 }
-export function copyTree(list: Item[], roots: Set<string>, offset: number) {
+export function copyTree(
+  list: Item[],
+  roots: Set<string>,
+  offset: number,
+  copied?: (from: Item, to: Item) => void,
+) {
   const tree = subTree(list, roots)
   const ids = new Map(tree.map((a) => [a.id, uid()]))
   return tree.map((a) => {
     const root = roots.has(a.id)
-    return {
+    const copy = {
       ...a,
       id: ids.get(a.id)!,
       added: Date.now(),
@@ -141,6 +146,8 @@ export function copyTree(list: Item[], roots: Set<string>, offset: number) {
         ? { x: a.x + offset, y: a.y + offset, locked: false, group: undefined, subgroups: undefined }
         : { parent: ids.get(a.parent!) }),
     }
+    copied?.(a, copy)
+    return copy
   })
 }
 export function transfer(list: Item[], ids: Set<string>, dest?: string) {

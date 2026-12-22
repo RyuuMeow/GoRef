@@ -7,7 +7,11 @@ import { desktop } from './storage.ts'
 
 export function plainText(tree: Item[]) {
   const parts = tree.flatMap((a) =>
-    a.kind === 'text' ? [a.text ?? ''] : a.src && /^https?:/i.test(a.src) ? [a.src] : [],
+    a.kind === 'text' || a.kind === 'markdown'
+      ? [a.text ?? '']
+      : a.src && /^https?:/i.test(a.src)
+        ? [a.src]
+        : [],
   )
   if (!parts.length && tree.every((a) => a.kind === 'box')) return tree.map((a) => a.name).join('\r\n')
   return parts.join('\r\n')

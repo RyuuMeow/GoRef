@@ -4,19 +4,24 @@ import { pt, zoom, type Point, type View } from '../model'
 import { FolderOpen } from 'lucide-react'
 import { Toggle } from '../SettingsToggle'
 
-export function useMatch(query: string) {
+export function useMatch(query: string, onEnter?: () => void) {
+  const enter = useRef(onEnter)
+  enter.current = onEnter
   const [value, set] = useState(() => matchMedia(query).matches)
   useEffect(() => {
     const media = matchMedia(query)
-    const refresh = () => set(media.matches)
-    refresh()
+    const refresh = () => {
+      if (media.matches) enter.current?.()
+      set(media.matches)
+    }
+    set(media.matches)
     media.addEventListener('change', refresh)
     return () => media.removeEventListener('change', refresh)
   }, [query])
   return value
 }
-export function useScreen() {
-  return useMatch('(max-width: 599px), (max-height: 519px)')
+export function useScreen(onEnter?: () => void) {
+  return useMatch('(max-width: 599px), (max-height: 519px)', onEnter)
 }
 export function OpenButton({ open }: { open: () => void }) {
   return (
@@ -76,7 +81,10 @@ type Input = {
   disabled: boolean
   viewer: boolean
   locked: boolean
+  panWhenLocked: boolean
   tool: string
+  place?: (p: Point) => void
+  dragTopic: (id: string, el: HTMLElement, start: Point) => boolean
   movable: (id: string) => boolean
 }
 type State = {
@@ -180,6 +188,9 @@ export function useTouch(input: Input) {
     if (pen.current !== undefined) return
     const el = e.target as HTMLElement
     if (!points.size && el.closest('button,input,textarea,.seek,.waveform,.draft,[contenteditable]')) return
+    // Avoid the compatibility mousedown blurring the new topic editor
+    // immediately after a tap on the inline add control.
+    if (el.closest('[data-topic]')) e.preventDefault()
     const p = input.local(e),
       now = performance.now()
     resetTimer()
@@ -214,6 +225,20 @@ export function useTouch(input: Input) {
       released: false,
     }
     state.current = g
+    // A long press is the touch equivalent of a right click, including
+    // while a placement is pending. Pan and pinch clear the same timer.
+    const placing = !!input.place && !options.pencil
+    if (!input.viewer && (placing || (input.tool === 'select' && !twice)))
+      timeout.current = window.setTimeout(() => {
+        if (state.current !== g || points.size !== 1 || g.mode !== 'pending') return
+        g.mode = 'consumed'
+        last.current = undefined
+        input.hold(id, p)
+      }, options.hold)
+    if (placing) {
+      e.preventDefault()
+      return
+    }
     const drawing = input.tool !== 'select' && input.tool !== 'pan'
     if (
       !input.viewer &&
@@ -228,13 +253,6 @@ export function useTouch(input: Input) {
       input.begin('pan', p)
       return
     }
-    if (!input.viewer && !twice)
-      timeout.current = window.setTimeout(() => {
-        if (state.current !== g || points.size !== 1 || g.mode !== 'pending') return
-        g.mode = 'consumed'
-        last.current = undefined
-        input.hold(id, p)
-      }, options.hold)
   }
   function move(e: PE) {
     if (!points.has(e.pointerId)) {
@@ -260,8 +278,21 @@ export function useTouch(input: Input) {
     if (g.mode === 'pending') {
       if (g.candidate) return
       g.mode = 'drag'
+      if (input.place) {
+        input.begin('pan', g.start)
+        input.move(e)
+        return
+      }
+      if (g.id && g.el.closest('[data-topic]') && input.dragTopic(g.id, g.el, g.start)) {
+        input.move(e)
+        return
+      }
       const type =
-        !input.viewer && g.twice ? 'box' : !input.locked && g.id && input.movable(g.id) ? 'move' : 'pan'
+        !input.viewer && !input.panWhenLocked && g.twice
+          ? 'box'
+          : !input.locked && g.id && input.movable(g.id)
+            ? 'move'
+            : 'pan'
       input.begin(type, g.start)
     }
     input.move(e)
@@ -290,7 +321,8 @@ export function useTouch(input: Input) {
           : undefined
     } else if (g.mode === 'pending' && !cancel) {
       last.current = g.twice ? undefined : { time: now, count: 1, p: g.start }
-      input.tap(g.id, g.twice, g.el)
+      if (input.place) input.place(g.start)
+      else input.tap(g.id, g.twice, g.el)
     } else if (g.mode === 'native' || g.mode === 'drag') {
       last.current = undefined
       input.end(cancel, input.local(e))
@@ -318,13 +350,6 @@ export function useTouch(input: Input) {
         on={options.pencil}
         change={(pencil) => configure({ pencil })}
       />
-      <p>
-        單點選取。拖動已選物件可移動它，從空白處或未選取物件拖動可平移。連點兩下，第二下按住拖曳可框選。雙指捏合縮放或平移。
-      </p>
-      <p>
-        選取模型後，點方塊切換 3D
-        模式。單指旋轉模型，雙指平移或縮放，三指拖曳旋轉光源。長按素材選「裁切」，拖曳邊框調整範圍。點外面就會套用並退出。
-      </p>
     </>
   )
   return {

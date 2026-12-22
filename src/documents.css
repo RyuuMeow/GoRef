@@ -1,0 +1,246 @@
+.mdScale {
+  transform-origin: top left;
+}
+.mdPage,
+.mdInput,
+.mapTree,
+.pdfTile,
+.pdfPage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.mdPage,
+.mdInput {
+  background: var(--panel);
+  color: var(--text);
+  padding: 20px 24px;
+  font-size: 16px;
+  line-height: 1.55;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  white-space: normal;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.node.markdown .mdPage {
+  /* Keep block offsets local to the reader for zoomArticle. */
+  position: relative;
+  overflow-anchor: none;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  padding: 21px 0 21px 25px;
+  --note-thumb: var(--dim);
+  scrollbar-color: var(--note-thumb) transparent;
+}
+/* Let the board own touch gestures on the preview, even when the article overflows. */
+main:not(.hide) .node.markdown .mdPage {
+  touch-action: none;
+}
+main:not(.hide) .node.markdown:not(.selected) .mdPage {
+  --note-thumb: color-mix(in srgb, var(--text) 12%, transparent);
+  /* Wheel and pointer events hit the containing node until it is selected. */
+  pointer-events: none;
+}
+@supports not (scrollbar-color: auto) {
+  .node.markdown .mdPage::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .node.markdown .mdPage::-webkit-scrollbar-thumb {
+    background-color: var(--note-thumb);
+    border-radius: 3px;
+  }
+}
+/* Use the same text width as measureNote. The native scrollbar sits in
+   the right padding, so it can't change the line breaks as zoom varies. */
+.mdScale .mdText {
+  display: flow-root;
+  width: calc(var(--note-width) - 50px);
+  margin: 0;
+}
+.mdPage > *,
+.mdText > * {
+  margin: 0 0 0.65em;
+}
+.mdPage :is(h1, h2, h3, h4) {
+  line-height: 1.25;
+  margin-block: 1em 0.4em;
+}
+.mdPage h1 {
+  font-size: 1.65em;
+}
+.mdPage h2 {
+  font-size: 1.33em;
+}
+.mdPage :first-child {
+  margin-top: 0;
+}
+.mdPage ul,
+.mdPage ol {
+  padding-left: 1.5em;
+}
+.mdPage blockquote {
+  border-left: 3px solid var(--mint);
+  padding-left: 12px;
+  color: var(--sub);
+}
+.mdPage code,
+.mdPage pre {
+  background: var(--field);
+  padding: 0.1em 0.25em;
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+.mdPage pre {
+  padding: 0.7em;
+}
+.mdPage input {
+  accent-color: var(--mint);
+  width: auto;
+  height: auto;
+}
+.mdPage table {
+  border-collapse: collapse;
+}
+.mdPage th,
+.mdPage td {
+  padding: 4px;
+  border: 1px solid var(--edge);
+}
+.mdInput {
+  font-family: Consolas, monospace;
+  resize: none;
+  user-select: text;
+  touch-action: auto;
+  white-space: pre-wrap;
+}
+.docEditor {
+  position: absolute;
+  z-index: 16;
+  outline: 2px solid var(--mint);
+  background: var(--bg);
+  touch-action: auto;
+}
+/* Fold and add buttons sit just outside the node, including the last column. */
+.node.mindmap .mapTree,
+.placePreview .mapTree {
+  overflow: visible;
+}
+.tool-select .node.mindmap:not(.locked) [data-topic] {
+  cursor: grab;
+}
+.tool-select .node.mindmap:not(.locked) :is([data-add], [data-fold]) {
+  cursor: pointer;
+}
+.mapTree .dropTopic > rect {
+  stroke: var(--mint);
+  stroke-width: 5px;
+  fill: var(--selected);
+}
+.mapTree .dropTopic foreignObject div {
+  color: var(--text) !important;
+}
+.mapTree .movingTopic {
+  opacity: 0.48;
+}
+.topicDrag {
+  position: absolute;
+  z-index: 20;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--mint);
+  border-radius: 6px;
+  pointer-events: none;
+  box-shadow: 0 3px 9px #0003;
+}
+/* WebKit paints transformed HTML in an SVG foreignObject at the SVG
+   origin. Keep these labels in normal flow so zoom and hit testing agree. */
+.mapTree foreignObject div {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.mapTree foreignObject span {
+  max-width: 100%;
+  white-space: normal;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.mapTree input {
+  width: 100%;
+  margin-top: 3px;
+  height: 36px;
+  font-size: 16px;
+  padding: 4px;
+  user-select: text;
+}
+.pdfTile {
+  position: relative;
+  background: var(--surface);
+}
+.pdfPage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pdfTile > .missingMedia {
+  position: absolute;
+  inset: 0;
+}
+.quick .pageNo {
+  width: 46px;
+  height: 26px;
+  padding: 2px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.quick .pageCount {
+  color: var(--sub);
+  padding: 0 4px;
+}
+.phonePages {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 5;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: auto;
+  gap: 6px;
+}
+.phonePages button {
+  height: 42px;
+  width: 42px;
+}
+.phonePages svg {
+  width: 18px;
+}
+
+.docEditor.mdInput {
+  -webkit-user-select: text;
+  touch-action: pan-y;
+}
+.mdPage {
+  overscroll-behavior: contain;
+}

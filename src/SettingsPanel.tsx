@@ -1,3 +1,5 @@
+import { FavoriteSettings } from './ToolSetup'
+import { PanelLeft } from 'lucide-react'
 import { webBuild } from './platform.ts'
 import { Choice } from './Choice.tsx'
 import { Toggle } from './SettingsToggle.tsx'
@@ -40,6 +42,7 @@ const sections = localized(
       [tr('Interaction'), MousePointer2],
       [tr('Media & performance'), Gauge],
       [tr('About'), Info],
+      [tr('Favorite tools'), PanelLeft],
     ] as const,
 )
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -310,9 +313,12 @@ export function SettingsPanel({
       restoreTabs: true,
       pauseTabs: true,
       wheel: appDefault.wheel,
+      paletteSize: appDefault.paletteSize,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
       quick: appDefault.quick,
+      panWhenLocked: appDefault.panWhenLocked,
+      boxOpen: appDefault.boxOpen,
       locateOnClick: appDefault.locateOnClick,
       videoClick: appDefault.videoClick,
     },
@@ -346,7 +352,7 @@ export function SettingsPanel({
         <div className="projectControls" inert={v.editLocked && page < 3}>
           <div className="prefsTitle">
             <h2>{sections[page][0]}</h2>
-            {page !== 6 && (
+            {page < 6 && (
               <Button
                 title={page === 0 ? tr('Reset layout defaults') : tr('Reset this page to defaults')}
                 onClick={() => {
@@ -509,6 +515,7 @@ export function SettingsPanel({
             </div>
           </>
         )}
+        {page === 7 && <FavoriteSettings value={v.toolbar} change={(toolbar) => update({ toolbar })} />}
         {extra?.(page)}
         {page === 6 && <About auto={v.autoUpdate} change={(autoUpdate) => update({ autoUpdate })} />}
         {page === 5 && (
@@ -652,11 +659,29 @@ export function SettingsPanel({
               change={(wheel) => update({ wheel })}
             />
             <Range
+              name={tr('Colors per image palette')}
+              value={v.paletteSize}
+              lo={1}
+              hi={64}
+              unit=""
+              change={(paletteSize) => update({ paletteSize })}
+            />
+            <Range
               name={tr('Stroke stabilization')}
               value={v.stabilization}
               lo={0}
               hi={100}
               change={(stabilization) => update({ stabilization })}
+            />
+            <Segment
+              name={tr('Double-click a Box')}
+              value={v.boxOpen}
+              options={[
+                ['page', tr('Switch page')],
+                ['tab', tr('Separate tab')],
+                ['expand', tr('Expand below')],
+              ]}
+              change={(boxOpen) => update({ boxOpen })}
             />
             <Segment
               name={tr('Show QuickBar after selecting')}
@@ -666,6 +691,11 @@ export function SettingsPanel({
                 [false, tr('Off')],
               ]}
               change={(quick) => update({ quick })}
+            />
+            <Toggle
+              name={tr('Pan with Select when editing is locked')}
+              on={v.panWhenLocked}
+              change={(panWhenLocked) => update({ panWhenLocked })}
             />
             <Segment
               name={tr('Click an asset in the library to locate it')}

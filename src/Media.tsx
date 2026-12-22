@@ -1,8 +1,12 @@
-import { Picture } from './Picture.tsx'
+import { DocumentTile } from './DocumentTile'
+import { isDocument } from './documents'
+import { FileText, FilePenLine, Network } from 'lucide-react'
+import { coverPixels } from './performance.ts'
+import { Picture, PreviewZoom } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
 import { ModelSurface } from './ModelSurface.tsx'
-import { fontFamily } from './rich.ts'
+import { fontFamily, typeStyle, textZoom } from './rich.ts'
 import { rgbOf } from './paint.ts'
 import { AudioTile, type AudioEdit } from './AudioTile.tsx'
 import { useAudio } from './audio.ts'
@@ -37,7 +41,7 @@ import {
 } from 'lucide-react'
 import { shapePaths, strokePattern } from './paths.ts'
 import { cropStyle } from './crop.ts'
-import { type Item, time, youtube, validURL, clamp, inkScale } from './model.ts'
+import { type Item, time, youtube, validURL, clamp, inkScale, textScale } from './model.ts'
 import { source, visit } from './storage.ts'
 export function Button({
   title,
@@ -86,51 +90,91 @@ export const boxColors = localized(
       [tr('Mist gray'), '#a6b2c1'],
     ] as const,
 )
+
+// Share the open silhouette with the selection outline. The front flares
+// out at the top and meets the back at (0,118) and (200,118).
+const openBack = 'M0 39V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q200 20 200 34V39'
+const openFront = 'Q208 39 207 49L200 118Q198.5 132 186 132H14Q1.5 132 0 118L-7 49Q-8 39 0 39'
+
 export function BoxFace({
   a,
   contents,
+  zoom = 1,
+  expanded = false,
   target,
   children,
 }: {
   a: Item
   contents: Item[]
+  zoom?: number
+  expanded?: boolean
   target: boolean
   children?: ReactNode
 }) {
+  // Paint the vector shape and labels at the layout size. Only the common
+  // canvas plane may be temporarily scaled during a continuous gesture.
+  const scale = (a.w * zoom) / 200
+  const liveScale = (a.w * (useContext(PreviewZoom) ?? zoom)) / 200
   const color = a.color ?? boxColors[0][1]
   const [r, g, b] = rgbOf(color)
   const ink = r * 299 + g * 587 + b * 114 > 145000 ? '#14212e' : '#fff'
   const covers = contents.filter((i) => i.kind === 'image' && !i.asset?.missing).slice(-3)
   return (
     <div
-      className={'boxFace' + (target ? ' target' : '')}
-      style={{ color: ink, '--folder': color } as React.CSSProperties}
+      className={'boxFace' + (target ? ' target' : '') + (expanded ? ' open' : '')}
+      style={{ color: ink, '--folder': color, '--box-scale': scale } as React.CSSProperties}
     >
       <svg viewBox="0 0 200 132" preserveAspectRatio="none" className="folderBody" aria-hidden="true">
-        <path
-          d="M0 34V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q199 20 199 34V50H0Z"
-          fill="color-mix(in srgb,var(--folder) 65%,white)"
-        />
-        <path
-          d="M0 34Q0 20 14 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
-          fill="var(--folder)"
-        />
-        <path
-          className="boxContour"
-          vectorEffect="non-scaling-stroke"
-          d="M0 118V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
-          fill="none"
-        />
+        {expanded ? (
+          <>
+            <path d={openBack + 'V118H0Z'} fill="color-mix(in srgb,var(--folder) 76%,black)" />
+            <rect x="12" y="22" width="175" height="80" rx="6" fill="#fff" opacity=".56" />
+            <rect x="8" y="29" width="184" height="80" rx="6" fill="#fff" opacity=".95" />
+            <path d={'M200 39' + openFront + 'Z'} fill="var(--folder)" />
+            <path
+              className="boxContour"
+              vectorEffect="non-scaling-stroke"
+              d={openBack + openFront + 'Z'}
+              fill="none"
+            />
+            <path
+              d="M87 73L100 60L113 73"
+              stroke="currentColor"
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </>
+        ) : (
+          <>
+            <path
+              d="M0 34V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q199 20 199 34V50H0Z"
+              fill="color-mix(in srgb,var(--folder) 65%,white)"
+            />
+            <path
+              d="M0 34Q0 20 14 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
+              fill="var(--folder)"
+            />
+            <path
+              className="boxContour"
+              vectorEffect="non-scaling-stroke"
+              d="M0 118V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
+              fill="none"
+            />
+          </>
+        )}
       </svg>
-      {!!covers.length && (
+      {!expanded && !!covers.length && (
         <div className="covers">
-          {covers.map((i) =>
-            gif(i) ? (
-              <Gif key={i.id} a={i} thumbnail />
+          {covers.map((i) => {
+            const pixels = coverPixels(i, covers.length, liveScale, devicePixelRatio)
+            return gif(i) ? (
+              <Gif key={i.id} a={i} thumbnail thumbnailPixels={pixels} />
             ) : (
-              <Picture key={i.id} a={i} src={source(i)!} thumbnail zoom={1} />
-            ),
-          )}
+              <Picture key={i.id} a={i} src={source(i)!} thumbnail thumbnailPixels={pixels} zoom={zoom} />
+            )
+          })}
         </div>
       )}
       <div className="folderFront">
@@ -174,6 +218,9 @@ function ShapePath({ a }: { a: Item }) {
 const thumbnailIcons = {
   audio: AudioLines,
   box: Folder,
+  markdown: FilePenLine,
+  mindmap: Network,
+  pdf: FileText,
   text: Type,
   ink: PencilLine,
   link: Link2,
@@ -194,6 +241,33 @@ export function Thumbnail({ a }: { a: Item }) {
     <span className="thumb typeThumb" data-type={key}>
       <Icon aria-hidden />
     </span>
+  )
+}
+function TextContent({ a, zoom }: { a: Item; zoom: number }) {
+  const live = useContext(PreviewZoom) ?? zoom
+  const scale = textScale(a)
+  return (
+    <div
+      className={'words ' + (!a.runs && a.script ? 'script' : '')}
+      style={{
+        ...textZoom(zoom * scale, live * scale),
+        width: 'max-content',
+        fontSize: a.weight,
+        color: a.color,
+        fontFamily: fontFamily(a),
+        ...(!a.runs && typeStyle(a)),
+      }}
+    >
+      {a.runs?.map((r, i) => (
+        <span
+          key={i}
+          className={r.script ? 'script' : ''}
+          style={{ fontSize: r.weight, color: r.color, fontFamily: fontFamily(r), ...typeStyle(r) }}
+        >
+          {r.text}
+        </span>
+      )) ?? a.text}
+    </div>
   )
 }
 type MediaProps = {
@@ -221,23 +295,7 @@ export function Content({
   const src = source(a)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
-  if (a.kind === 'text')
-    return (
-      <div
-        className={'words ' + (!a.runs && a.script ? 'script' : '')}
-        style={{ fontSize: a.weight, color: a.color, fontFamily: fontFamily(a) }}
-      >
-        {a.runs?.map((r, i) => (
-          <span
-            key={i}
-            className={r.script ? 'script' : ''}
-            style={{ fontSize: r.weight, color: r.color, fontFamily: fontFamily(r) }}
-          >
-            {r.text}
-          </span>
-        )) ?? a.text}
-      </div>
-    )
+  if (a.kind === 'text') return <TextContent a={a} zoom={zoom} />
   if (a.kind === 'shape') return <ShapePath a={a} />
   if (a.kind === 'ink')
     return (
@@ -345,6 +403,7 @@ export function Content({
       </div>
     )
   }
+  if (isDocument(a)) return <DocumentTile a={a} url={src} zoom={zoom} relink={relink} />
   if (a.kind === 'audio')
     return (
       <AudioTile

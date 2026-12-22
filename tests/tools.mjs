@@ -42,6 +42,7 @@ export async function verifyTools(page) {
   await key('Enter')
   await label('Box 薄荷').click()
   await label('新增色票').click()
+  await page.mouse.click(480, 350)
   await input('顏色數量', 8)
   await page.locator('.node.selected [data-swatch]').nth(3).dblclick()
   await label('HEX 色碼').fill('884477')
@@ -78,6 +79,7 @@ export async function verifyTools(page) {
   await key('Enter')
   await pressed('Box 薄荷')
   await label('新增色票').click()
+  await page.mouse.click(480, 350)
   assert.equal(await label('顏色數量').inputValue(), '8')
   assert.equal(
     await page

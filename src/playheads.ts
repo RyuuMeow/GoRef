@@ -1,7 +1,7 @@
 import type { Item } from './model.ts'
 
-// Playback is local viewing state. Keep it out of the project, undo history
-// and shared exports. Avoid storing readable project paths or signed URLs.
+// Playback and reading stay local, outside undo history and project files.
+// Avoid storing readable project paths or signed URLs.
 const prefix = 'goref-playhead:'
 function cacheId(value: string) {
   let a = 0x811c9dc5,
@@ -55,10 +55,10 @@ class Playhead {
     } catch {}
   }
   // Animation frames update RAM only. Seeks, pauses, and unmounts flush immediately.
-  update(seconds: number, flush = false) {
-    if (!Number.isFinite(seconds) || seconds < 0) return
-    this.position = seconds
-    if (this.key && this.written !== seconds && (flush || Date.now() - this.lastWrite >= 5000)) this.flush()
+  update(position: number, flush = false) {
+    if (!Number.isFinite(position) || position < 0) return
+    this.position = position
+    if (this.key && this.written !== position && (flush || Date.now() - this.lastWrite >= 5000)) this.flush()
   }
   flush() {
     if (!this.key || this.written === this.position) return
@@ -102,14 +102,23 @@ export class Playheads {
     }
     return value
   }
+  // Overlay the local page only for rendering, controls and explicit captures.
+  // Editing the original object must never copy that page back to the board.
+  pdfView(a: Item) {
+    if (a.kind !== 'pdf') return a
+    const n = this.forItem(a).position
+    return Number.isSafeInteger(n) && n >= 1 && n <= a.pages! && n !== a.page ? { ...a, page: n } : a
+  }
   flush() {
     for (const entry of this.positions.values()) entry.flush()
   }
-  // First save and Save As also carry over paused media in closed Boxes.
+  // First save and Save As also carry over media and reading positions in closed Boxes.
   savedAs(path: string, items: Item[]) {
     const project = projectKey(path)
     if (!project || this.project === project) return this.flush()
-    for (const a of items) if (a.kind === 'audio' || a.kind === 'video') this.forItem(a)
+    for (const a of items)
+      if (a.kind === 'audio' || a.kind === 'video' || a.kind === 'pdf' || a.kind === 'markdown')
+        this.forItem(a)
     for (const [id, entry] of this.positions) entry.attach(project + id)
     this.project = project
   }

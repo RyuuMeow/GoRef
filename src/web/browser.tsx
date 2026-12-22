@@ -15,7 +15,7 @@ export { useCanvasEdit } from './CanvasEdit'
 import { Properties } from './Format'
 import { Online, localCopy, AddLink, bookmark } from './Online'
 export { useTransfer } from './transfer'
-export { useScreen, useTouch, OpenButton } from './touch'
+export { useScreen, useMatch, useTouch, OpenButton } from './touch'
 import './browser.css'
 
 export function fitReading(items: Item[], w: number, h: number, limit: number) {
@@ -267,7 +267,11 @@ export function extras(
       if (a.kind === 'audio' && a.duration)
         rows.push(['剪輯音訊', () => open('剪輯音訊'), '', false, 'audio'])
     }
-    if (!a.src && !a.asset?.missing && !['audio', 'box', 'link'].includes(a.kind))
+    if (
+      !a.src &&
+      !a.asset?.missing &&
+      !['audio', 'box', 'link', 'markdown', 'pdf', 'mindmap'].includes(a.kind)
+    )
       rows.push(['裁切', () => edit('crop'), '', false, 'edit'])
     rows.push(['素材屬性', () => open('素材屬性'), '', false, 'rename'])
   }
@@ -377,6 +381,9 @@ export function WebPanel({
                   ? {
                       ...a,
                       asset: next.asset,
+                      ...(a.kind === 'pdf'
+                        ? { pages: next.pages, page: Math.min(a.page!, next.pages!) }
+                        : {}),
                       naturalW: next.naturalW,
                       naturalH: next.naturalH,
                       duration: next.duration,

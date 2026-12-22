@@ -2,7 +2,7 @@ import { tr } from './i18n.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { Item, View } from './model.ts'
 import { screen, textScale } from './model.ts'
-import { fontFamily, runsOf, type Span } from './rich.ts'
+import { fontFamily, typeStyle, textZoom, runsOf, type Span } from './rich.ts'
 function selection(el: HTMLElement) {
   const sel = window.getSelection()
   if (!sel?.rangeCount) return
@@ -51,6 +51,7 @@ export function TextEditor({
   const ref = useRef<HTMLDivElement>(null)
   const pos = screen(a, view)
   const scale = view.z * textScale(a)
+  const layout = textZoom(scale)
   useLayoutEffect(() => {
     const el = ref.current!
     const listen = () => {
@@ -66,6 +67,7 @@ export function TextEditor({
       ...runsOf(a).map((r) => {
         const node = document.createElement('span')
         node.style.fontSize = r.weight + 'px'
+        Object.assign(node.style, typeStyle(r))
         node.style.color = r.color
         node.style.fontFamily = fontFamily(r)
         if (r.script) node.className = 'script'
@@ -96,14 +98,14 @@ export function TextEditor({
         else finish()
       }}
       style={{
-        left: pos.x,
-        top: pos.y,
-        transform: 'scale(' + scale + ')',
-        transformOrigin: '0 0',
+        ...layout,
+        left: pos.x / layout.zoom,
+        top: pos.y / layout.zoom,
         minWidth: Math.max(90, 128 / scale),
         color: a.color,
         fontSize: a.weight,
         fontFamily: fontFamily(a),
+        ...(!a.runs && typeStyle(a)),
       }}
     />
   )

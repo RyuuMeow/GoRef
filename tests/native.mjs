@@ -181,7 +181,7 @@ try {
   await page.locator('.node').first().waitFor()
   const defaults = process.argv.includes('--defaults')
   // The other scenarios exercise an existing, single-board Traditional Chinese profile.
-  const singleBoard = { language: 'zh-TW', tabs: false }
+  const singleBoard = { language: 'zh-TW', tabs: false, boxOpen: 'page' }
   if (!defaults && !crossPaste) {
     await page.evaluate((pref) => {
       const key = 'goref-preferences'

@@ -1,3 +1,5 @@
+import { ControlsGuide } from './ControlsGuide'
+import { FileText, FilePenLine, Network } from 'lucide-react'
 import { tr, localized } from './i18n.ts'
 import { InlineName, type Rename } from './InlineName.tsx'
 import { layerTree, orderedItems, type Branch, type Slot } from './layers.ts'
@@ -85,6 +87,9 @@ export const icons = {
   video: Film,
   audio: AudioLines,
   ink: PencilLine,
+  markdown: FilePenLine,
+  mindmap: Network,
+  pdf: FileText,
   text: Type,
   link: Link2,
   palette: Palette,
@@ -510,6 +515,7 @@ export function QuickBar({
   o,
   set,
   at,
+  revision,
   width,
   height,
   menu,
@@ -521,6 +527,7 @@ export function QuickBar({
   modelMode,
 }: Commands & {
   modelMode?: { active: boolean; button: ReactNode }
+  revision: number
   at: Point
   width: number
   height: number
@@ -567,17 +574,32 @@ export function QuickBar({
     observer.observe(lib, { attributes: true, attributeFilter: ['style'] })
     return () => observer.disconnect()
   }, [drawer])
+  // Formatting and layout can change the selection bounds or reorder IDs.
+  // Pin the first screen position until the selection or navigation changes.
+  // Still apply the live viewport and library constraints below.
+  const snapshot = () => ({ at, revision, width, height, ids: new Set(items.map((item) => item.id)) })
+  const [anchor, setAnchor] = useState(snapshot)
+  if (
+    anchor.revision !== revision ||
+    anchor.width !== width ||
+    anchor.height !== height ||
+    anchor.ids.size !== n ||
+    items.some((item) => !anchor.ids.has(item.id))
+  )
+    setAnchor(snapshot())
   const half = barWidth / 2,
     edge = half + 8
-  let x = clamp(at.x, edge, width - edge),
-    y = clamp(at.y, 6, height - 44)
+  // Leave the tool rail accessible, even for the longer text toolbar.
+  const left = width >= barWidth + 80 ? edge + 62 : edge
+  let x = clamp(anchor.at.x, left, width - edge),
+    y = clamp(anchor.at.y, 6, height - 44)
   if (panel && x + edge > panel.l && x - edge < panel.r && y + 44 > panel.t && y - 8 < panel.b) {
     const options = [
       { x: panel.l - edge, y },
       { x: panel.r + edge, y },
       { x, y: panel.t - 44 },
       { x, y: panel.b + 8 },
-    ].filter((p) => p.x >= edge && p.x <= width - edge && p.y >= 6 && p.y <= height - 44)
+    ].filter((p) => p.x >= left && p.x <= width - edge && p.y >= 6 && p.y <= height - 44)
     const distance = (p: Point) => Math.hypot(p.x - x, p.y - y)
     const nearest = options.sort((a, b) => distance(a) - distance(b))[0]
     if (nearest) {
@@ -700,7 +722,7 @@ export function QuickBar({
                   <Button title={tr('Open web page')} onClick={() => visit(a.src)}>
                     <ArrowUpRight />
                   </Button>
-                ) : ['palette', 'ink', 'shape'].includes(a.kind) ? null : (
+                ) : ['palette', 'ink', 'shape', 'mindmap', 'markdown', 'pdf'].includes(a.kind) ? null : (
                   <Button title={tr('Edit content')} onClick={make('edit')}>
                     <PencilLine />
                   </Button>
@@ -823,7 +845,7 @@ export function QuickBar({
 }
 export function Help({ tabs }: { tabs: boolean }) {
   return (
-    <>
+    <ControlsGuide>
       <div className="keys">
         {[
           [tr('Pan canvas'), tr('Right drag / Middle mouse / Space + drag')],
@@ -867,11 +889,6 @@ export function Help({ tabs }: { tabs: boolean }) {
           </div>
         ))}
       </div>
-      <p>
-        {tr(
-          'Drop files or paste images, text, or URLs. Select items and arrange them with QuickBar. Double-click an image or video to focus it on the canvas. Right-click to open the menu.',
-        )}{' '}
-      </p>
-    </>
+    </ControlsGuide>
   )
 }

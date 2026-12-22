@@ -77,6 +77,25 @@ test('pause positions follow first save, save as and copy/reference, with indepe
   assert.equal(new Playheads('other.goref').forItem({ ...remote, src: 'https://example.org/b' }).position, 0)
   assert.doesNotMatch(JSON.stringify([...data]), /private|test.goref|film.mp4/)
 })
+test('document reading positions are local, independent and never change the saved page', () => {
+  mockStorage()
+  const pdf = Object.freeze({ id: 'book', added: 20, kind: 'pdf', page: 2, pages: 5 })
+  const note = { id: 'note', added: 21, kind: 'markdown' }
+  const heads = new Playheads()
+  heads.forItem(pdf).update(4)
+  heads.forItem(note).update(37.5)
+  heads.savedAs('books.goref', [pdf, note])
+  const reopened = new Playheads('books.goref')
+  assert.equal(reopened.pdfView(pdf).page, 4)
+  assert.equal(reopened.forItem(note).position, 37.5)
+  assert.equal(reopened.pdfView({ ...pdf, id: 'second' }).page, 2)
+  assert.equal(new Playheads('other.goref').pdfView(pdf), pdf)
+  for (const n of [0, 1.5, 6]) {
+    reopened.forItem(pdf).update(n)
+    assert.equal(reopened.pdfView(pdf), pdf)
+  }
+  assert.equal(pdf.page, 2)
+})
 test('playhead trims, final frames, damaged records and bounded local history', () => {
   const data = mockStorage()
   for (const value of [0, 1.7, 5.99, 6, 100, NaN]) assert.equal(resumeAt(value, 10, 2, 6), 2)

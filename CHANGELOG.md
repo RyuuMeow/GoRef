@@ -1,5 +1,35 @@
 # GoRef changelog
 
+## 1.11.0
+
+GoRef 1.11.0 brings PDFs, editable Markdown notes and mind maps to Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+### Work with documents on the canvas
+
+- Select a PDF and scroll over it to turn pages. Enter a page number or capture the current page as an image from QuickBar.
+- Drop a Markdown file onto the canvas or create a note. Double-click to edit, select text to format it and click outside to return to the rendered note. Hold Alt while dragging an edge to change the note's width or height.
+- Add, rename, move and fold mind map branches directly on the canvas. The frame grows with the map, keeping the root in place.
+
+### Organize your board
+
+- Double-click a Box to expand it below its folder. Edit items in place or drag them in and out. Right-click or long-press to switch pages or open a linked tab. Choose the default action in **Settings → Interaction**.
+- On Windows, drag a Box tab into a separate window. Saving from a linked view saves the entire project.
+- Expanded Boxes and folded mind map branches travel with the project. PDF reading pages, Markdown scroll positions and media playback progress stay on the current device or browser.
+
+### Customize your tools
+
+- Choose a toolbar on first launch or change it later in **Settings → Favorite tools**. Press F1 for shortcuts and illustrated web gestures.
+- Set an image palette limit from 1 to 64 colors in **Settings → Interaction**. The default is 6.
+- Text and Box covers stay sharper as you zoom. QuickBar stays in place during formatting, and mixed layouts account for expanded Boxes.
+
+### Sharing with older versions
+
+Projects containing PDFs, Markdown notes or mind maps require GoRef 1.11.0 or later. To share with someone using 1.10.2, choose **File → Export copy for older versions**. The copy turns documents into images. Keep the original project for editing.
+
+### Windows downloads
+
+Choose `GoRef_1.11.0_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.11.0_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.10.2
 
 GoRef 1.10.2 fixes blurry images when you zoom out on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).

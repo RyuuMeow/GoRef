@@ -51,7 +51,7 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 1. **Collect references.** Drop files onto the canvas. Paste an image, a note, or a URL with <kbd>Ctrl</kbd> + <kbd>V</kbd>.
 2. **Arrange a selection.** Drag from empty space around several items. Use the **QuickBar** above them to try equal-height rows, a grid, or masonry. Adjust spacing without moving the rest of the board.
 3. **Pick a frame.** Hover over the clip to reveal the timeline. Pause on a frame and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> with the video selected. A still appears beside the clip.
-4. **Study the colors.** Select the still and click the palette icon. Double-click a swatch to edit it or hold <kbd>Shift</kbd> while double-clicking to copy its hex code.
+4. **Study the colors.** Select the still and click the palette icon. Under **Settings → Interaction**, set the image palette limit from 1 to 64 colors. The default is 6. Simple images may yield fewer colors. Double-click a swatch to edit it or hold <kbd>Shift</kbd> while double-clicking to copy its hex code.
 5. **Save** with <kbd>Ctrl</kbd> + <kbd>S</kbd>. Right-drag to pan and scroll to zoom around the pointer.
 
 <picture>
@@ -61,12 +61,31 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 ## Working on a board
 
-- **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to enter its own canvas. <kbd>Alt</kbd> + <kbd>←</kbd> returns to your previous view.
+- **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to expand its contents below the folder. Press <kbd>Enter</kbd> on a selected Box to switch to its canvas and <kbd>Alt</kbd> + <kbd>←</kbd> to return. Under **Settings → Interaction**, choose whether double-clicking a Box switches pages, opens a tab or expands the Box below its folder. Right-click or long-press for all three. Expanded Boxes stay open until you double-click the folder again. Edit items in place, drag them in or out, or drag the open folder to move its whole canvas. Box tabs sit beside the project in the top tab bar. All these views share one undo history. Saving from any of them saves the entire project.
 - **Compare projects.** Drag a tab out to a second display. Drag its title bar back to dock it. Copy a selection between these windows and paste at the pointer with its layout, editable text, and 3D views intact.
 - **Mark up a shot.** Draw with the pen, add arrows and text, or align edges, centers, and equal gaps with snapping guides. Annotations scale with the artwork.
 - **Review motion and sound.** Play clips on the canvas. Drag a playing waveform to seek or <kbd>Alt</kbd>-drag either end to trim. Paste a supported video link to embed its player.
 
 GoRef shows smaller previews of large photos and models when zoomed out. Zoom in for detail. Saved projects keep the original files. Undo keeps up to 60 steps and fewer on very large boards (about 24 steps with 10,000 objects).
+
+### Favorite tools and documents
+
+On first launch, choose **Art and design**, **Writing and planning**, or both and preview the toolbar. Both choices show Pen, Text, Erase strokes, Box, and Snap to objects by default. To change it later, open **Settings → Favorite tools**, right-click the toolbar, or press and hold it. Select and Pan stay visible. Hiding a tool also removes its quick-add entry from the canvas menu. Shortcuts, drag and drop, and object snapping keep working.
+
+The desktop and web apps start with the light theme and Lake blue accent. **Pan with Select when editing is locked** is on by default under **Settings → Interaction**. While locked, click to select or drag an object or empty space to pan. Unlock to move objects again.
+
+Choose a palette, Markdown note, mind map or Box, then click or tap to place it. Right-click, long-press the canvas or press Esc before placement to cancel and return to Select. The canvas context menu places it at the click or long-press location.
+
+- **Text** — Shadows are off by default. Use QuickBar to toggle bold, italic, underline or shadow on a text object or a highlighted range. Ctrl + B, Ctrl + I and Ctrl + U work while editing.
+- **Markdown** — Create a note or drop a UTF-8 `.md` or `.markdown` file. Double-click to edit, select text and use QuickBar to format it. Click outside or press Ctrl + Enter to apply. Esc cancels. Save a separate `.md` copy from QuickBar.
+- **PDF** — Drop a PDF, then select it to turn pages, enter a page number or capture the current page as an image. Copies share the source and keep independent page numbers. Tap a PDF on a phone to browse without changing the project. Password-protected PDFs require an unlocked copy.
+- **Mind map** — Select a topic directly, use its + button to add a child or double-click to rename. Drag a topic onto another to move its whole branch. The frame follows the outermost visible nodes as branches change, keeping node and text sizes fixed. Place and move the whole map by its root. Adding or folding branches keeps that root in place. Tab adds a child, Enter adds a sibling and F2 renames the selected topic.
+
+Projects save expanded Box bounds and folded mind map branches. PDF reading pages, Markdown scroll positions and media playback positions stay on the current device or browser. Clearing local data resets them. Reading and playback leave the project’s saved status unchanged.
+
+Press F1 or choose **File → Controls guide** for keyboard shortcuts and illustrated web gestures. Find the version and third-party licenses under **Settings → About**.
+
+To share with GoRef v1.10.2, use **File → Export copy for older versions**. The copy shows the current PDF page, rendered notes and visible mind map branches as static images. Keep the editable project for future changes.
 
 ## Save and share
 

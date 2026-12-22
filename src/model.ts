@@ -4,13 +4,28 @@ export type Rect = Point & { w: number; h: number }
 export type View = Point & { z: number }
 export type Shape = 'rectangle' | 'line' | 'arrow'
 export type Kind =
-  'box' | 'shape' | 'model' | 'image' | 'video' | 'audio' | 'link' | 'text' | 'ink' | 'palette'
-export type Tool = Shape | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase'
+  | 'box'
+  | 'shape'
+  | 'model'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'link'
+  | 'text'
+  | 'ink'
+  | 'palette'
+  | 'markdown'
+  | 'mindmap'
+  | 'pdf'
+export type PlaceTool = 'palette' | 'markdown' | 'mindmap'
+export type Tool = Shape | PlaceTool | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase'
 export type Clip = { start: number; end: number; name: string }
 export type Asset = { id: string; name: string; size: number; missing: boolean }
 export type Pattern = 'solid' | 'dashed' | 'dotted'
-export type Run = { text: string; color: string; weight: number; script: boolean; family?: string }
-export type Item = Rect & {
+export const effects = ['bold', 'italic', 'underline', 'shadow'] as const
+export type TextEffects = Partial<Record<(typeof effects)[number], boolean>>
+export type Run = TextEffects & { text: string; color: string; weight: number; script: boolean; family?: string }
+export type Item = Rect & TextEffects & {
   id: string
   kind: Kind
   name: string
@@ -32,6 +47,11 @@ export type Item = Rect & {
   shape?: Shape
   reverseX?: boolean
   reverseY?: boolean
+  topics?: import('./documents.ts').Topic[]
+  noteWidth?: number
+  expandedBounds?: Rect
+  page?: number
+  pages?: number
   text?: string
   crop?: Rect
   light?: import('./orbit.ts').Light
@@ -95,7 +115,7 @@ export function intersects(a: Rect, b: Rect) {
   return a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
 }
 // All measurements are in board pixels at 100%. Apply the view only at render time.
-export function display(a: Item, v: View) {
+export function display(a: Rect, v: View) {
   return { ...screen(a, v), w: a.w * v.z, h: a.h * v.z }
 }
 export function fit(items: Rect[], width: number, height: number, limit = 16) {
@@ -138,6 +158,9 @@ export function fitAround(items: Item[], w: number, h: number, limit: number, pa
   return best ?? fit(items, w, h, limit)
 }
 export const types = localized(() => ({
+  markdown: 'Markdown',
+  mindmap: tr('Mind map'),
+  pdf: 'PDF',
   box: 'Box',
   shape: tr('Shape'),
   model: tr('3D model'),
@@ -229,7 +252,21 @@ export function shiftLayer(items: Item[], selected: Set<string>, raise: boolean)
   return list
 }
 export const resizable = (a: Item) =>
-  ['box', 'image', 'video', 'audio', 'model', 'link', 'palette', 'shape', 'text', 'ink'].includes(a.kind)
+  [
+    'box',
+    'image',
+    'video',
+    'audio',
+    'model',
+    'link',
+    'palette',
+    'shape',
+    'text',
+    'ink',
+    'pdf',
+    'markdown',
+    'mindmap',
+  ].includes(a.kind)
 export const inkScale = (a: Item) => (a.kind === 'ink' ? (a.inkScale ?? 1) : 1)
 export const textScale = (a: Item) => (a.kind === 'text' ? (a.textScale ?? 1) : 1)
 export function scaleSize(a: Item, scale: number) {
@@ -240,96 +277,116 @@ export function scaleSize(a: Item, scale: number) {
     ...(a.kind === 'ink' ? { inkScale: inkScale(a) * scale } : {}),
   }
 }
+// Keep order and dimensions. Auto grids wrap by content width; explicit
+// column counts also implement a single horizontal or vertical strip.
+function gridRows(items: Item[], left: number, y: number, gap: number, cols: number) {
+  const target =
+    (items.reduce((sum, a) => sum + a.w + gap, 0) * Math.ceil(Math.sqrt(items.length))) / items.length
+  let x = 0,
+    height = 0,
+    count = 0
+  for (const a of items) {
+    if (count && (cols ? count === cols : Math.abs(x - target) < Math.abs(x + a.w + gap - target))) {
+      y += height + gap
+      x = height = count = 0
+    }
+    a.x = left + x
+    a.y = y
+    x += a.w + gap
+    height = Math.max(a.h, height)
+    count++
+  }
+  return y + height + gap
+}
+
+function justifiedRows(items: Item[], origin: Point, gap: number, cols: number) {
+  // A lone photo between notes has no row to match. Pack it at its own
+  // size with the other fixed-size objects instead of stretching it across
+  // the entire selection. Never let a distant object determine photo sizes.
+  const media = (a?: Item) => a?.kind === 'image' || a?.kind === 'video' || a?.kind === 'model'
+  const flexible = (i: number) => media(items[i]) && (media(items[i - 1]) || media(items[i + 1]))
+  let y = origin.y
+  for (let start = 0, end = 0; start < items.length; start = end) {
+    const photos = flexible(start)
+    while (end < items.length && flexible(end) === photos) end++
+    const run = items.slice(start, end)
+    if (!photos) {
+      y = gridRows(run, origin.x, y, gap, cols)
+      continue
+    }
+
+    const columns = cols || Math.ceil(Math.sqrt(run.length))
+    const count = Math.ceil(run.length / columns)
+    // Use a compact width based on the content, not the whitespace between
+    // items. Balance incomplete auto rows so the last photo isn't blown up.
+    const compact = (run.reduce((s, a) => s + a.w, 0) + (run.length - count) * gap) / count
+    const rows = []
+    let min = 0,
+      max = Infinity
+    for (let i = 0; i < run.length; ) {
+      const size = cols || Math.ceil((run.length - i) / (count - rows.length))
+      const row = run.slice(i, i + size)
+      const ratios = row.reduce((s, a) => s + a.w / a.h, 0)
+      const gutters = (row.length - 1) * gap
+      // A shared width must fit every photo between half size and 1.5x.
+      // Incompatible extremes (e.g. an icon and a poster) keep their sizes.
+      for (const a of row) {
+        min = Math.max(min, gutters + ratios * a.h * 0.5)
+        max = Math.min(max, gutters + ratios * a.h * 1.5)
+      }
+      rows.push({ row, ratios, gutters })
+      i += row.length
+    }
+    if (min > max) {
+      y = gridRows(run, origin.x, y, gap, cols)
+      continue
+    }
+    const width = clamp(Math.min(bounds(run).w, compact), min, max)
+    for (const { row, ratios, gutters } of rows) {
+      const h = (width - gutters) / ratios
+      let x = origin.x
+      for (const a of row) {
+        a.x = x
+        a.y = y
+        a.w = h * (a.w / a.h)
+        a.h = h
+        x += a.w + gap
+      }
+      y += h + gap
+    }
+  }
+}
+
 export function arrange(list: Item[], layout: Layout, gap: number, cols = 0): Item[] {
   const items = list.filter((a) => !a.locked).map((a) => ({ ...a }))
   const b = bounds(items),
     n = items.length
   if (!n) return []
+  cols = clamp(Math.round(cols), 0, n)
   const columns =
     layout === 'row' ? n : layout === 'column' ? 1 : clamp(cols || Math.ceil(Math.sqrt(n)), 1, n)
   if (layout === 'justify') {
-    // Divide the sorted sequence into rows with similar total aspect ratios.
-    // Fixed-size annotations occupy their own rows and never change dimensions.
-    const flexible = (a: Item) =>
-      a.kind === 'image' ||
-      a.kind === 'video' ||
-      a.kind === 'audio' ||
-      a.kind === 'model' ||
-      a.kind === 'palette'
-    const ratio = (a: Item) => a.w / a.h
-    const width = Math.max(b.w, columns * 80 + (columns - 1) * gap)
-    let y = b.y,
-      idx = 0
-    while (idx < n) {
-      if (!flexible(items[idx])) {
-        const a = items[idx++]
-        a.x = b.x
-        a.y = y
-        y += a.h + gap
-        continue
-      }
-      let end = idx,
-        total = 0
-      while (end < n && flexible(items[end])) total += ratio(items[end++])
-      let rows = Math.ceil((end - idx) / columns)
-      while (idx < end) {
-        const target = total / rows
-        let r = 0,
-          k = idx
-        while (k < end - rows + 1) {
-          const v = ratio(items[k])
-          if (
-            k > idx &&
-            (gap * (k - idx) >= width - 1 || (rows > 1 && Math.abs(r - target) < Math.abs(r + v - target)))
-          )
-            break
-          r += v
-          k++
-        }
-        const h = (width - (k - idx - 1) * gap) / r
-        let x = b.x
-        while (idx < k) {
-          const a = items[idx++]
-          a.x = x
-          a.y = y
-          a.w = h * ratio(a)
-          a.h = h
-          x += a.w + gap
-        }
-        y += h + gap
-        total -= r
-        rows = Math.max(1, rows - 1)
-      }
-    }
+    justifiedRows(items, b, gap, cols)
   } else if (layout === 'masonry') {
     const tops = Array<number>(columns).fill(b.y)
-    const width = items.reduce((max, a) => Math.max(max, a.w), 0)
-    for (const a of items) {
+    const widths = Array<number>(columns).fill(0)
+    // Pick the shortest stack first, then space each stack by its own width.
+    const stacks = items.map((a) => {
       const c = tops.indexOf(Math.min(...tops))
-      a.x = b.x + (width + gap) * c
       a.y = tops[c]
       tops[c] += a.h + gap
-    }
+      widths[c] = Math.max(widths[c], a.w)
+      return c
+    })
+    let x = b.x
+    const lefts = widths.map((width) => {
+      const left = x
+      x += width + gap
+      return left
+    })
+    items.forEach((a, i) => (a.x = lefts[stacks[i]]))
   } else if (layout === 'grid' || layout === 'row' || layout === 'column') {
-    // Keep order and dimensions. A wide item only influences its own row.
-    // Automatic grids wrap by content width; fixed grids respect the specified count.
-    const auto = layout === 'grid' && !cols
-    const target = (items.reduce((sum, a) => sum + a.w + gap, 0) * columns) / n
-    let x = 0,
-      y = b.y,
-      height = 0,
-      count = 0
-    for (const a of items) {
-      if (count && (auto ? Math.abs(x - target) < Math.abs(x + a.w + gap - target) : count === columns)) {
-        y += height + gap
-        x = height = count = 0
-      }
-      a.x = b.x + x
-      a.y = y
-      x += a.w + gap
-      height = Math.max(a.h, height)
-      count++
-    }
+    gridRows(items, b.x, b.y, gap, layout === 'grid' ? cols : columns)
   } else if (layout === 'spaceX' || layout === 'spaceY') {
     const vertical = layout === 'spaceY',
       axis = vertical ? 'y' : 'x',
@@ -400,7 +457,11 @@ export function youtube(src?: string) {
         : null
   if (id && /^[\w-]{11}$/.test(id)) return id
 }
-export function kindOf(s: string): 'image' | 'video' | 'audio' | 'link' | 'model' {
+export function kindOf(s: string): 'image' | 'video' | 'audio' | 'link' | 'model' | 'markdown' | 'pdf' {
+  if (!/^https?:/i.test(s)) {
+    if (/\.pdf$/i.test(s)) return 'pdf'
+    if (/\.(md|markdown)$/i.test(s)) return 'markdown'
+  }
   if (!/^https?:/i.test(s) && /\.(glb|gltf|obj|stl)$/i.test(s)) return 'model'
   if (/\.(mp3|wav|flac|m4a|ogg|oga|opus|aac|weba)(?:[?#]|$)/i.test(s)) return 'audio'
   if (youtube(s) || /\.(mp4|m4v|mov|webm|ogv)(?:[?#]|$)/i.test(s)) return 'video'

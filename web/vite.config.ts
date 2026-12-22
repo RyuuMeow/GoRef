@@ -1,3 +1,4 @@
+import { pdfAssets } from '../tools/pdf-assets.mjs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { gzipSync } from 'node:zlib'
@@ -15,6 +16,7 @@ export default defineConfig({
   define: { 'import.meta.env.VITE_GOREF_WEB': 'true' },
   plugins: [
     react(),
+    pdfAssets(),
     {
       name: 'goref-web-assets',
       configResolved(config) {

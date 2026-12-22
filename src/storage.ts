@@ -1,3 +1,5 @@
+import { validEffects } from './rich.ts'
+import { validDocument, maxNote, isDocument, restoreMapBounds } from './documents.ts'
 import { tr } from './i18n.ts'
 import { validCrop } from './crop.ts'
 import { validPose, validLight, type PreviewPrefs } from './orbit.ts'
@@ -111,6 +113,19 @@ export async function probe(
 ): Promise<Item> {
   signal?.throwIfAborted()
   const src = source(a)
+  if (src && a.kind === 'markdown' && a.asset) {
+    if (a.asset.size > maxNote) throw Error(tr('Markdown exceeds 2 MB'))
+    const response = await fetch(src, { signal })
+    if (!response.ok) throw Error(tr('Asset not found'))
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer())
+    const { measureNote } = await import('./markdown')
+    signal?.throwIfAborted()
+    return { ...a, asset: undefined, text, ...measureNote(text) }
+  }
+  if (src && a.kind === 'pdf' && a.asset) {
+    const { measurePDF } = await import('./pdf')
+    return { ...a, ...(await measurePDF(src, signal)) }
+  }
   if (src && a.kind === 'model' && a.asset) {
     const { snapshot, measureModel } = await import('./studio.ts')
     const frame = await measureModel(a.asset, src, a.pose, signal)
@@ -193,7 +208,10 @@ type Loaded = { board: string; doc: string; path: string; mode: Mode; assets: Re
 const invalidFamily = (name?: string) =>
   name !== undefined && (typeof name !== 'string' || name.length > 256 || /[\x00-\x1f]/.test(name))
 function parse(info: Loaded) {
-  const board = JSON.parse(info.board) as Board
+  const board = JSON.parse(info.board) as Board & { documentVersion?: number }
+  if (board.documentVersion !== undefined && board.documentVersion !== 1)
+    throw Error(tr('Invalid project format'))
+  delete board.documentVersion
   if (typeof board.name !== 'string' || !Array.isArray(board.items)) throw Error(tr('Invalid project format'))
   const seen = new Set<string>()
   for (const a of board.items) {
@@ -214,6 +232,7 @@ function parse(info: Loaded) {
       a.asset = info.assets[a.asset.id]
       delete a.src
     }
+    if (!validDocument(a)) throw Error(tr('Invalid asset data'))
     if (a.kind === 'video' && a.audioOnly && !a.asset) {
       a.kind = 'audio'
       delete a.audioOnly
@@ -267,6 +286,7 @@ function parse(info: Loaded) {
       (a.pattern !== undefined && !['solid', 'dashed', 'dotted'].includes(a.pattern)) ||
       (a.color !== undefined && !/^#[0-9a-f]{6}$/i.test(a.color)) ||
       invalidFamily(a.family) ||
+      (a.kind === 'text' && !validEffects(a)) ||
       (a.grayscale !== undefined && typeof a.grayscale !== 'boolean') ||
       (a.runs !== undefined &&
         (!Array.isArray(a.runs) ||
@@ -276,6 +296,7 @@ function parse(info: Loaded) {
               typeof r.text !== 'string' ||
               typeof r.script !== 'boolean' ||
               invalidFamily(r.family) ||
+              !validEffects(r) ||
               !Number.isFinite(r.weight) ||
               r.weight < 1 ||
               r.weight > 256 ||
@@ -302,6 +323,7 @@ function parse(info: Loaded) {
     )
       throw Error(tr('Invalid annotation data'))
   }
+  board.items = board.items.map(restoreMapBounds)
   checkParents(board.items)
   return { board, doc: info.doc, path: info.path, mode: info.mode }
 }
@@ -338,12 +360,20 @@ export async function load(file?: File | string, recent = false, placeholders = 
       file.slice(
         m.offset,
         m.offset + m.size,
-        kindOf(m.name) === 'model'
-          ? 'application/octet-stream'
-          : audio
-            ? 'audio/' +
-              (ext === 'mp3' ? 'mpeg' : ext === 'm4a' ? 'mp4' : ext === 'opus' || ext === 'oga' ? 'ogg' : ext)
-            : (video ? 'video/' : 'image/') + (ext === 'jpg' ? 'jpeg' : ext),
+        kindOf(m.name) === 'pdf'
+          ? 'application/pdf'
+          : kindOf(m.name) === 'model'
+            ? 'application/octet-stream'
+            : audio
+              ? 'audio/' +
+                (ext === 'mp3'
+                  ? 'mpeg'
+                  : ext === 'm4a'
+                    ? 'mp4'
+                    : ext === 'opus' || ext === 'oga'
+                      ? 'ogg'
+                      : ext)
+              : (video ? 'video/' : 'image/') + (ext === 'jpg' ? 'jpeg' : ext),
       ),
     )
   }
@@ -358,7 +388,8 @@ export async function save(
   previewBoard = data,
 ) {
   const assets = new Map(data.items.flatMap((a) => (a.asset ? [[a.asset.id, a.asset] as const] : [])))
-  const board = JSON.stringify(data)
+  const board = JSON.stringify(data.items.some(isDocument) ? { ...data, documentVersion: 1 } : data)
+  if (new TextEncoder().encode(board).byteLength > 64 * 1024 * 1024) throw Error(tr('Invalid project index'))
   const preview = await import('./preview.ts')
     .then((m) => m.boardPreview(previewBoard, share && !desktop))
     .catch(() => undefined)
@@ -393,6 +424,7 @@ export async function save(
     parts.push(bytes, size, 'GRTN001\n')
   }
   const index = new TextEncoder().encode(JSON.stringify({ board, mode: 'copy', assets: entries }))
+  if (index.length > 64 * 1024 * 1024) throw Error(tr('Invalid project index'))
   const length = new ArrayBuffer(8)
   new DataView(length).setBigUint64(0, BigInt(index.length), true)
   const blob = new Blob([...parts, index, length])
