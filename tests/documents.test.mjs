@@ -25,16 +25,13 @@ test('favorite tools migrate, deduplicate, and stay independent of snapping', ()
   assert.deepEqual(readPins(['pen', 'unknown', 'text', 'pen', 'pan']), ['pen', 'text'])
   assert.deepEqual(appPrefs({ toolbar: [] }).toolbar, [])
   assert.equal(appPrefs({ toolbar: [], snapObjects: true }).snapObjects, true)
-  assert.deepEqual(readPins([...presets[2], ...presets[3]]), [
-    'pen',
-    'text',
-    'erase',
-    'box',
-    'import',
-    'link',
-    'markdown',
-    'mindmap',
-  ])
+  assert.deepEqual(appPrefs({ toolbar: ['markdown'] }).toolbar, ['markdown'])
+})
+test('both activities start with five common tools and combine in toolbar order', () => {
+  const common = ['pen', 'text', 'erase', 'box', 'snap']
+  assert.deepEqual(readPins(presets.art.filter((key) => presets.writing.includes(key))), common)
+  assert.ok(common.every((key) => originalPins.includes(key)))
+  assert.deepEqual(readPins([...presets.writing, ...presets.art]), pins)
 })
 test('documents are resizable and local file types are distinct from web links', () => {
   assert.equal(kindOf('essay.MARKDOWN'), 'markdown')

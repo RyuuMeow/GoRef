@@ -15,15 +15,12 @@ import {
   FilePenLine,
   Network,
   Magnet,
-  RotateCcw,
   Brush,
-  Box,
-  BookOpen,
   Lightbulb,
   Check,
 } from 'lucide-react'
 import { tr } from './i18n'
-import { toolGroups, originalPins, presets, readPins, type Pin } from './toolbar'
+import { toolGroups, presets, readPins, type Pin } from './toolbar'
 import './toolSetup.css'
 
 export const toolIcons = {
@@ -59,7 +56,7 @@ export function toolNames() {
   }
 }
 type Props = { value: Pin[]; change: (keys: Pin[]) => void }
-export function ToolConfig({ value, change }: Props) {
+export function FavoriteSettings({ value, change }: Props) {
   const names = toolNames()
   function group(label: string, keys: readonly Pin[]) {
     return (
@@ -105,47 +102,37 @@ export function ToolConfig({ value, change }: Props) {
           )
         })}
       </div>
-      <div>
-        <p>{tr('Select and Pan stay visible. Hiding tools keeps shortcuts and snapping unchanged.')}</p>
-        <div className="pinColumns">
-          <div>
-            {group(tr('Draw and annotate'), toolGroups[0])}
-            {group(tr('Shapes'), toolGroups[1])}
-          </div>
-          <div>
-            {group(tr('Create and organize'), ['box', 'link', 'palette', 'markdown', 'mindmap'])}
-            {group(tr('Controls'), ['import', 'snap'])}
-          </div>
+      <div className="pinColumns">
+        <div>
+          {group(tr('Draw and annotate'), toolGroups[0])}
+          {group(tr('Shapes'), toolGroups[1])}
         </div>
-        <div className="pinActions">
-          <button disabled={!value.length} onClick={() => change([])}>
-            {tr('Keep only Select and Pan')}
-          </button>
-          <button onClick={() => change(originalPins)}>
-            <RotateCcw />
-            {tr('Restore defaults')}
-          </button>
+        <div>
+          {group(tr('Create and organize'), ['box', 'link', 'palette', 'markdown', 'mindmap'])}
+          {group(tr('Controls'), ['import', 'snap'])}
         </div>
       </div>
     </div>
   )
 }
 export function ToolSetup({ value, change, close }: { close: () => void } & Props) {
-  const [roles, setRoles] = useState<number[]>([])
+  const [roles, setRoles] = useState<(keyof typeof presets)[]>([])
   const [preview, show] = useState(false)
   const [list, setList] = useState(value)
-  const labels = [
-    tr('Art and design'),
-    tr('3D and animation'),
-    tr('Reading and research'),
-    tr('Writing and planning'),
-  ]
-  const details = [
-    tr('Sketch, annotate and collect colors'),
-    tr('Compare models and storyboards'),
-    tr('Read documents and keep sources'),
-    tr('Take notes and outline ideas'),
-  ]
+  const activities = [
+    {
+      id: 'art',
+      Icon: Brush,
+      label: tr('Art and design'),
+      detail: tr('Sketch, annotate and collect colors'),
+    },
+    {
+      id: 'writing',
+      Icon: Lightbulb,
+      label: tr('Writing and planning'),
+      detail: tr('Take notes and outline ideas'),
+    },
+  ] as const
   return (
     <div className="toolSetup">
       <h2>
@@ -153,23 +140,23 @@ export function ToolSetup({ value, change, close }: { close: () => void } & Prop
         {preview ? tr('Favorite tools') : tr('How will you use GoRef?')}
       </h2>
       {preview ? (
-        <ToolConfig value={list} change={setList} />
+        <FavoriteSettings value={list} change={setList} />
       ) : (
         <>
           <p>{tr('Choose one or more. You can adjust the toolbar in Settings anytime.')}</p>
           <div className="roleChoices">
-            {[Brush, Box, BookOpen, Lightbulb].map((Icon, i) => (
+            {activities.map(({ id, Icon, label, detail }) => (
               <button
-                key={i}
-                aria-pressed={roles.includes(i)}
-                onClick={() => setRoles(roles.includes(i) ? roles.filter((x) => x !== i) : [...roles, i])}
+                key={id}
+                aria-pressed={roles.includes(id)}
+                onClick={() => setRoles(roles.includes(id) ? roles.filter((x) => x !== id) : [...roles, id])}
               >
                 <Icon />
                 <span>
-                  <b>{labels[i]}</b>
-                  <small>{details[i]}</small>
+                  <b>{label}</b>
+                  <small>{detail}</small>
                 </span>
-                {roles.includes(i) && <Check />}
+                {roles.includes(id) && <Check />}
               </button>
             ))}
           </div>
@@ -195,7 +182,7 @@ export function ToolSetup({ value, change, close }: { close: () => void } & Prop
           <button
             className="primary"
             onClick={() => {
-              setList(roles.length ? readPins(roles.flatMap((i) => presets[i])) : value)
+              setList(roles.length ? readPins(roles.flatMap((id) => presets[id])) : value)
               show(true)
             }}
           >
@@ -204,16 +191,5 @@ export function ToolSetup({ value, change, close }: { close: () => void } & Prop
         )}
       </div>
     </div>
-  )
-}
-export function FavoriteSettings(props: Props) {
-  const [guide, show] = useState(false)
-  return guide ? (
-    <ToolSetup {...props} close={() => show(false)} />
-  ) : (
-    <>
-      <ToolConfig {...props} />
-      <button onClick={() => show(true)}>{tr('Choose by activity')}</button>
-    </>
   )
 }

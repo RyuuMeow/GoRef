@@ -70,7 +70,7 @@ GoRef shows smaller previews of large photos and models when zoomed out. Zoom in
 
 ### Favorite tools and documents
 
-Choose one or more activities on first launch and preview the toolbar. To change it later, open **Settings → Favorite tools**, right-click the toolbar, or press and hold it. Select and Pan stay visible. Hiding a tool also removes its quick-add entry from the canvas menu. Shortcuts, drag and drop, and object snapping keep working.
+On first launch, choose **Art and design**, **Writing and planning**, or both and preview the toolbar. Both choices show Pen, Text, Erase strokes, Box, and Snap to objects by default. To change it later, open **Settings → Favorite tools**, right-click the toolbar, or press and hold it. Select and Pan stay visible. Hiding a tool also removes its quick-add entry from the canvas menu. Shortcuts, drag and drop, and object snapping keep working.
 
 Enable **Pan with Select when editing is locked** in interaction preferences to pan from an object or empty space while editing is locked. Clicking still selects, and unlocking restores normal dragging. This option defaults to off.
 
