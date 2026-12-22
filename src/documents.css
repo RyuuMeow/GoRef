@@ -27,6 +27,9 @@
   scrollbar-width: thin;
 }
 .node.markdown .mdPage {
+  /* Keep block offsets local to the reader for zoomArticle. */
+  position: relative;
+  overflow-anchor: none;
   --note-thumb: var(--dim);
   scrollbar-color: var(--note-thumb) transparent;
 }

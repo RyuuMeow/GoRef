@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, memo } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react'
 import { ChevronLeft, ChevronRight, FolderSync } from 'lucide-react'
 import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
@@ -231,6 +231,53 @@ export function usePdfReader(project: string, viewer: boolean) {
   )
   return { preview, tap, controls }
 }
+// Native scrollbar widths and glyph rounding can change line breaks at a
+// new scale. Anchor the first visible block instead of a document percentage.
+function zoomArticle(wrapper: HTMLDivElement, scale: number) {
+  const page = wrapper.firstElementChild as HTMLElement
+  const blocks = page.children
+  const top = blocks.length ? page.scrollTop : 0
+  let anchor: HTMLElement | undefined
+  if (top > 0) {
+    let lo = 0,
+      hi = blocks.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      const child = blocks[mid] as HTMLElement
+      if (child.offsetTop + child.offsetHeight <= top) lo = mid + 1
+      else hi = mid
+    }
+    anchor = blocks[lo] as HTMLElement
+  }
+  const offset = anchor ? top - anchor.offsetTop : 0
+  wrapper.style.zoom = String(scale)
+  if (anchor) page.scrollTop = anchor.offsetTop + offset
+}
+
+function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
+  const width = noteWidth(a)
+  const scale = (a.w * zoom) / width
+  // Relayout long articles once the gesture ends. Enlarging a transformed
+  // scroll layer can leave text rasterized at the original 16px. Keep the
+  // natural layout below 1x so tiny previews don't reflow around the scrollbar.
+  const renderScale = useSettledSize(Math.max(1, scale))
+  const wrapper = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => zoomArticle(wrapper.current!, renderScale), [renderScale])
+  return (
+    <div
+      ref={wrapper}
+      className="mdScale"
+      style={{
+        width,
+        height: (width * a.h) / a.w,
+        transform: scale === renderScale ? undefined : 'scale(' + scale / renderScale + ')',
+      }}
+    >
+      <Note text={a.text ?? ''} />
+    </div>
+  )
+}
+
 export function DocumentTile({
   a,
   url,
@@ -242,17 +289,7 @@ export function DocumentTile({
   zoom: number
   relink?: () => void
 }) {
-  if (a.kind === 'markdown') {
-    const width = noteWidth(a)
-    return (
-      <div
-        className="mdScale"
-        style={{ width, height: (width * a.h) / a.w, transform: 'scale(' + (a.w * zoom) / width + ')' }}
-      >
-        <Note text={a.text ?? ''} />
-      </div>
-    )
-  }
+  if (a.kind === 'markdown') return <MarkdownTile a={a} zoom={zoom} />
   if (a.kind === 'mindmap') return <MindMap nodes={a.topics!} />
   return <PdfTile a={a} url={url!} zoom={zoom} relink={relink} />
 }

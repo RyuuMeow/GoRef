@@ -339,7 +339,7 @@ async function checkNoteSize(web) {
     await p.locator('.empty').waitFor()
     const node = p.locator('.node.markdown')
     const scale = () =>
-      node.locator('.mdScale').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
+      node.locator('.mdScale').evaluate((el) => el.getBoundingClientRect().width / el.offsetWidth)
     const drag = async (dx, dy, edge) => {
       if (edge) await p.keyboard.down('Alt')
       const handle = edge ? p.locator('.cropEdges [data-edge="' + edge + '"]') : p.locator('.corner.c3')
@@ -390,9 +390,9 @@ async function checkNoteSize(web) {
     await p.getByRole('menuitem', { name: '其他工具' }).click()
     await p.getByRole('menuitem', { name: '新增 Markdown' }).click()
     await p.mouse.click(500, 380)
-    await p.locator('textarea.mdInput').fill('## New')
+    await p.locator('textarea.mdInput').fill(('## New\n\n' + '海岸'.repeat(14) + '1\n\n').repeat(60))
     await p.getByRole('button', { name: '套用', exact: true }).first().click()
-    await node.locator('h2').waitFor()
+    await node.locator('h2').nth(30).waitFor({ state: 'attached' })
     await node.click()
     r = await node.boundingBox()
     assert.equal(r.width, 420)
@@ -404,15 +404,32 @@ async function checkNoteSize(web) {
     assert.equal(now.x + now.width, r.x + r.width)
     assert.equal(now.y + now.height, r.y + r.height)
     assert.equal(await scale(), 1)
+    const note = node.locator('.mdPage')
+    const anchor = () => note.evaluate((el) => el.querySelectorAll('h2')[30].offsetTop - el.scrollTop)
+    await note.evaluate((el) => (el.scrollTop = el.querySelectorAll('h2')[30].offsetTop - 4))
     await drag(52, 42)
     assert.ok((await scale()) > 1)
+    await p.waitForFunction(() => {
+      const el = document.querySelector('.mdScale')
+      const style = getComputedStyle(el)
+      return style.transform === 'none' && Number(style.zoom) > 1
+    })
+    assert.ok(Math.abs((await anchor()) - 4) < 2)
     assert.equal(await node.locator('.mdScale').evaluate((el) => el.offsetWidth), 485)
+    assert.ok(
+      Math.abs((await node.locator('.mdPage').boundingBox()).width - (await node.boundingBox()).width) < 1,
+    )
     await p.keyboard.press('Control+z')
+    await p.waitForFunction(() => {
+      const style = getComputedStyle(document.querySelector('.mdScale'))
+      return style.transform === 'none' && Number(style.zoom) === 1
+    })
     assert.equal(await scale(), 1)
+    assert.ok(Math.abs((await anchor()) - 4) < 2)
     console.log(
       'PASS',
       web ? 'web' : 'desktop',
-      'import size, Alt width/height and corner resize, normal scale, undo and cross-build reopen',
+      'import size, Alt resize, native text zoom, reading position, undo and cross-build reopen',
     )
   } finally {
     await p.close()
