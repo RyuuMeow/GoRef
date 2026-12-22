@@ -116,15 +116,55 @@ async function verify(web) {
     const moved = await positions()
     assert.ok(Math.abs(moved[0].x - before[0].x - 40) < 1)
     assert.deepEqual(moved[1], before[1])
+    await Promise.all([p.waitForEvent('download'), key('Control+s')])
     await loc('.editLock').click()
     await box.dblclick()
     await loc('.inlineBox').waitFor()
     assert.equal(await box.getAttribute('aria-expanded'), 'true')
+    const tabs = loc('.projectTab')
+    const switchTo = (tab) => (web ? tab.tap() : tab.click())
+    const expectOpen = async (open) => {
+      await box.waitFor()
+      assert.equal(await box.getAttribute('aria-expanded'), String(open))
+      assert.equal(await loc('.inlineBox').count(), Number(open))
+    }
+    await switchTo(loc('.plusTab'))
+    await box.waitFor({ state: 'detached' })
+    await switchTo(tabs.first())
+    await expectOpen(true)
+    assert.equal(await tabs.first().locator('b').count(), 0)
+    // Unlocking restores the document. An editable expansion survives tab changes too.
+    await loc('.editLock').click()
+    await expectOpen(false)
+    await box.dblclick()
+    await expectOpen(true)
+    await key('Control+2')
+    await box.waitFor({ state: 'detached' })
+    await key('Control+1')
+    await expectOpen(true)
+    // A temporary collapse must survive a switch, even when no Boxes are left open.
+    await loc('.editLock').click()
+    await box.dblclick()
+    await expectOpen(false)
+    await switchTo(tabs.last())
+    await box.waitFor({ state: 'detached' })
+    await switchTo(tabs.first())
+    await expectOpen(false)
+    // Unlocking in a different project ends the temporary view for all tabs.
+    await switchTo(tabs.last())
+    await box.waitFor({ state: 'detached' })
+    await loc('.editLock').click()
+    await loc('.editLock').click()
+    await switchTo(tabs.first())
+    await expectOpen(true)
+    await loc('.editLock').click()
+    await key('Control+z')
+    await expectOpen(false)
     assert.deepEqual(errors, [])
     console.log(
       'PASS',
       web ? 'Web' : 'Desktop',
-      'lock preference persists, object and blank panning, click and double-click, unlock restores move',
+      'lock preference, panning, selection, Box expansion across tabs, unlock and undo',
     )
   } catch (e) {
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/pan-error.png' })

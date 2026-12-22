@@ -13,10 +13,9 @@ export function expandedBoxes(items: Item[]) {
   }
   return open
 }
-// Include the contents of saved, open Boxes when fitting a freshly loaded sheet.
-export function visibleItems(items: Item[], scope?: string) {
+// Fit the current Box layout, including temporary changes made while locked.
+export function visibleItems(items: Item[], scope?: string, open = expandedBoxes(items)) {
   const roots = items.filter((a) => a.parent === scope)
-  const open = expandedBoxes(items)
   if (!open.size) return roots
   const contents = new Map<string, Item[]>()
   for (const a of items) {

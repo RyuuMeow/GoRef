@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom'
 import { menuColors } from './preferences.ts'
 import { tr } from './i18n.ts'
 import type { Board, Item, Mode, View, CanvasPrefs, Point } from './model.ts'
+import type { Expanded } from './inlineBoxes.ts'
 import { uid } from './model.ts'
 import { desktop, win, load } from './storage.ts'
 import { Playheads } from './playheads.ts'
@@ -34,6 +35,8 @@ function position(s: Sheet): BoxPosition {
 export type BoxViews = { active: string; positions: Map<string, BoxPosition | undefined> }
 export type Sheet = {
   boxViews?: BoxViews
+  // Temporary Box layout shared by this project's views while editing is locked.
+  lockedExpansion?: Expanded
   project: string
   board: Board
   saved: Board
@@ -262,6 +265,9 @@ export class Tabs {
       this.list = [(this.active = { sheet: s, pinned: false })]
       this.enabled = detached || editor.options.tabs
     } else if (this.active.sheet.project === s.project || !this.enabled) this.active.sheet = s
+  }
+  clearLockedExpansion() {
+    for (const tab of [...this.list, ...this.closed]) tab.sheet.lockedExpansion = undefined
   }
   persist() {
     if (!desktop || !this.enabled || this.booting || this.handshake || this.pending || this.shuttingDown)
