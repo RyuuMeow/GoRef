@@ -332,6 +332,101 @@ const run = async (web) => {
     await p.close()
   }
 }
+async function checkBoxDocument(web, kind) {
+  const p = await launch(web, false, true)
+  const key = (k) => p.keyboard.press(k)
+  try {
+    await p.locator('.empty').waitFor()
+    await key('b')
+    await p.mouse.click(252, 164)
+    await p.locator('.folderFront input').fill('分鏡與筆記')
+    await key('Enter')
+    const box = p.locator('.node.box')
+    await box.dblclick()
+    const trail = p.locator('.boxTrail button').first()
+    await trail.waitFor()
+    const md = kind === 'markdown'
+    const file = md
+      ? {
+          name: 'note.md',
+          mimeType: 'text/markdown',
+          buffer: Buffer.from('# Note\n\n' + '海岸\n\n'.repeat(40)),
+        }
+      : { name: 'note.pdf', mimeType: 'application/pdf', buffer: await p.pdf({ format: 'A5' }) }
+    await p.locator('input[type=file][multiple]').setInputFiles([file])
+    const node = p.locator('.node.' + kind)
+    const content = node.locator(md ? '.mdPage h1' : '.pdfPage canvas')
+    await content.waitFor()
+    await trail.click()
+    await box.click({ button: 'right' })
+    await p.getByRole('menuitem', { name: '向下展開' }).click()
+    await content.waitFor()
+    await p.mouse.click(899, 630)
+    if (md) {
+      const note = node.locator('.mdPage')
+      const thumb = () => note.evaluate((el) => getComputedStyle(el).scrollbarColor)
+      const idle = await thumb()
+      await node.hover()
+      const { width } = await node.boundingBox()
+      await p.mouse.wheel(0, 100)
+      await p.waitForFunction(
+        (w) => document.querySelector('.mdPage').getBoundingClientRect().width < w,
+        width,
+      )
+      assert.equal(await note.evaluate((el) => el.scrollTop), 0)
+      await node.click()
+      assert.notEqual(await thumb(), idle)
+      await p.mouse.wheel(0, 112)
+      await p.waitForFunction(() => document.querySelector('.mdPage').scrollTop > 0)
+      const top = await note.evaluate((el) => el.scrollTop)
+      await p.mouse.click(899, 630)
+      assert.equal(await thumb(), idle)
+      assert.equal(await note.evaluate((el) => el.scrollTop), top)
+    }
+    const start = await node.boundingBox()
+    const x = Math.round(start.x + start.width / 2)
+    const y = Math.round(start.y + start.height / 3)
+    const shifted = async (dx, dy) => {
+      const r = await node.boundingBox()
+      assert.ok(Math.abs(r.x - start.x - dx) < 1 && Math.abs(r.y - start.y - dy) < 1, JSON.stringify(r))
+    }
+    const cdp = await p.context().newCDPSession(p)
+    const touch = (type, ...touchPoints) =>
+      cdp.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints })
+    if (web) {
+      await p.touchscreen.tap(x, y)
+      await p.waitForTimeout(360)
+      await touch('Start', { x, y })
+    } else {
+      await p.mouse.move(x, y)
+      await p.mouse.down()
+    }
+    for (const d of [16, 44, 76]) {
+      if (web) await touch('Move', { x: x + d, y: y + d / 2 })
+      else await p.mouse.move(x + d, y + d / 2)
+      await p.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+      await shifted(d, d / 2)
+    }
+    // Exercise release between preview frames with a distinct final coordinate.
+    if (web) await touch('End')
+    else
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: x + 84,
+        y: y + 42,
+        button: 'left',
+      })
+    await cdp.detach()
+    await p.locator('.board.moveItem').waitFor({ state: 'detached' })
+    await shifted(web ? 76 : 84, web ? 38 : 42)
+    assert.equal(await node.getAttribute('data-parent'), await box.getAttribute('data-item'))
+    await key('Control+z')
+    await shifted(0, 0)
+    console.log('PASS', web ? 'tablet' : 'desktop', kind, 'inline Box drag, drop and undo')
+  } finally {
+    await p.close()
+  }
+}
 async function checkTextAndPalette(web) {
   const p = await launch(web, false, true)
   const label = (name) => p.getByLabel(name, { exact: true }).first()
@@ -436,6 +531,7 @@ async function checkTextAndPalette(web) {
 }
 try {
   for (const web of [true, false]) {
+    for (const kind of ['markdown', 'pdf']) await checkBoxDocument(web, kind)
     await checkTextAndPalette(web)
     const data = await run(web)
     const p = await launch(!web)

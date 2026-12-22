@@ -237,7 +237,8 @@ type Gesture = {
   video?: HTMLElement
   right?: boolean
   target?: string
-  drop?: Drop
+  movePoint?: Point
+  moveFrame?: number
   alternate?: boolean
 }
 const pos = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h })
@@ -2207,6 +2208,33 @@ function App() {
         : ((e.target as HTMLElement).closest<HTMLElement>('[data-swatch],[data-item]') ?? e.currentTarget)
     capture.setPointerCapture(e.pointerId)
   }
+  function moveResult(g: Gesture, p: Point) {
+    const group = g.snap!
+    const z = g.v.z
+    const at = world(p, g.v)
+    const moving = inline.rootsOnly(group.ids)
+    const parent = inline.at(at, moving)
+    // Do not drop onto a closed folder hidden behind another Box's canvas.
+    const target = group.boxes.find(
+      (a) => a.parent === parent && !inline.within(a.parent, moving) && intersects(a, rect(at.x, at.y, 0, 0)),
+    )
+    const snap = snapMove(
+      group.frame,
+      pt((p.x - g.start.x) / z, (p.y - g.start.y) / z),
+      !target && options.snapObjects ? group.others : [],
+      z,
+      !target && options.snapGrid ? gridStep(canvas.pitch, z) : 0,
+    )
+    return {
+      target: target?.id,
+      highlight: target?.id ?? (parent !== folder?.id ? parent : undefined),
+      drop: inline.panels.size ? { ids: moving, parent } : undefined,
+      guides: snap.guides,
+      items: g.items.map((a) =>
+        moving.has(a.id) ? { ...a, x: a.x + snap.delta.x, y: a.y + snap.delta.y } : a,
+      ),
+    }
+  }
   function move(e: PE<HTMLDivElement>) {
     const g = gesture.current,
       p = local(e)
@@ -2226,6 +2254,25 @@ function App() {
     }
     g.moved = true
     if (editLocked && g.type !== 'pan' && g.type !== 'box') return
+    if (g.type === 'move') {
+      if (!g.snap) return
+      // Coalesce high-frequency input, then paint the latest position before
+      // this frame is presented, including the Box highlight and snap guides.
+      g.movePoint = p
+      if (g.moveFrame === undefined)
+        g.moveFrame = requestAnimationFrame(() => {
+          g.moveFrame = undefined
+          if (gesture.current !== g) return
+          const next = moveResult(g, g.movePoint!)
+          flushSync(() => {
+            drag(true)
+            highlightBox(next.highlight)
+            setGuides(next.guides)
+            preview(next.items)
+          })
+        })
+      return
+    }
     drag(true)
     switch (g.type) {
       case 'crop':
@@ -2255,33 +2302,6 @@ function App() {
           e.shiftKey,
         )
         preview([...g.items, { ...shape, pattern }])
-        break
-      }
-      case 'move': {
-        const group = g.snap
-        if (!group) break
-        const at = world(p, g.v)
-        const moving = inline.rootsOnly(group.ids)
-        const parent = inline.at(at, moving)
-        // Do not drop onto a closed folder hidden behind another Box's canvas.
-        const target = group.boxes.find(
-          (a) =>
-            a.parent === parent && !inline.within(a.parent, moving) && intersects(a, rect(at.x, at.y, 0, 0)),
-        )
-        g.target = target?.id
-        g.drop = inline.panels.size ? { ids: moving, parent } : undefined
-        highlightBox(g.target ?? (parent !== folder?.id ? parent : undefined))
-        const snap = snapMove(
-          group.frame,
-          pt(dx / z, dy / z),
-          !target && options.snapObjects ? group.others : [],
-          z,
-          !target && options.snapGrid ? gridStep(canvas.pitch, z) : 0,
-        )
-        setGuides(snap.guides)
-        preview(
-          g.items.map((a) => (moving.has(a.id) ? { ...a, x: a.x + snap.delta.x, y: a.y + snap.delta.y } : a)),
-        )
         break
       }
       case 'reshape':
@@ -2352,6 +2372,7 @@ function App() {
     if (docs.endTopic(cancel || !release)) return
     if (!gesture.current) return
     const g = gesture.current
+    if (g.moveFrame !== undefined) cancelAnimationFrame(g.moveFrame)
     if (cancel && browser && g.type === 'box') S(g.ids)
     if (!cancel && !g.moved && g.right) {
       const a = g.items.find((i) => i.id === g.target)
@@ -2376,15 +2397,17 @@ function App() {
         } else lastBoxName.current = { id, at: now }
       } else lastBoxName.current = { id: '', at: 0 }
     }
-    if (g.pen && !cancel) {
+    if (g.movePoint && !cancel) {
+      // A release can arrive before the last preview, or across a Box boundary.
+      const next = moveResult(g, release ?? g.movePoint)
+      if (next.target) moveInto(next.target)
+      else change(next.items, undefined, next.drop)
+    } else if (g.pen && !cancel) {
       if (release) g.pen.append(world(release, g.v))
       change([...g.items, g.pen.draw()])
     } else if (temp && !cancel) {
-      if (g.type === 'move' && g.target) moveInto(g.target)
-      else {
-        change(temp, undefined, g.drop)
-        if (g.type === 'shape') pick([temp[temp.length - 1].id])
-      }
+      change(temp)
+      if (g.type === 'shape') pick([temp[temp.length - 1].id])
     }
     setGuides([])
     highlightBox(undefined)

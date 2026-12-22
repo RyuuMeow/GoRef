@@ -102,6 +102,9 @@ export function inlineBoxes(
   // display also follows all ancestor translations, without saving them twice.
   function preview(temp: Item[] | null) {
     if (!temp || !panels.size) return { items: temp ?? level, frames: panels }
+    // Moving a document inside a panel leaves every panel origin unchanged.
+    if (!temp.some((a) => a.kind === 'box' && panels.has(a.id) && a !== projected!.get(a.id)))
+      return { items: temp, frames: panels }
     const moved = new Map<string, Point>()
     const frames = new Map(panels)
     const byId = new Map(temp.map((a) => [a.id, a]))

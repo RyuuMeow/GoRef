@@ -27,6 +27,3 @@
 .boxFace.open .folderFront {
   inset-inline: calc(20px * var(--box-scale));
 }
-.node.box.selected:has(.boxFace.open)::after {
-  display: block;
-}

@@ -90,6 +90,12 @@ export const boxColors = localized(
       [tr('Mist gray'), '#a6b2c1'],
     ] as const,
 )
+
+// Share the open silhouette with the selection outline. The front flares
+// out at the top and meets the back at (0,118) and (200,118).
+const openBack = 'M0 39V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q200 20 200 34V39'
+const openFront = 'Q208 39 207 49L200 118Q198.5 132 186 132H14Q1.5 132 0 118L-7 49Q-8 39 0 39'
+
 export function BoxFace({
   a,
   contents,
@@ -121,15 +127,15 @@ export function BoxFace({
       <svg viewBox="0 0 200 132" preserveAspectRatio="none" className="folderBody" aria-hidden="true">
         {expanded ? (
           <>
-            <path
-              d="M0 116V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q199 20 199 34V116Q199 132 184 132H16Q0 132 0 116Z"
-              fill="color-mix(in srgb,var(--folder) 76%,black)"
-            />
+            <path d={openBack + 'V118H0Z'} fill="color-mix(in srgb,var(--folder) 76%,black)" />
             <rect x="12" y="22" width="175" height="80" rx="6" fill="#fff" opacity=".56" />
             <rect x="8" y="29" width="184" height="80" rx="6" fill="#fff" opacity=".95" />
+            <path d={'M200 39' + openFront + 'Z'} fill="var(--folder)" />
             <path
-              d="M0 53Q-2 39 12 39H188Q202 39 200 53L193 120Q192 132 179 132H21Q8 132 7 120Z"
-              fill="var(--folder)"
+              className="boxContour"
+              vectorEffect="non-scaling-stroke"
+              d={openBack + openFront + 'Z'}
+              fill="none"
             />
             <path
               d="M87 60L100 73L113 60"

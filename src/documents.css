@@ -26,6 +26,29 @@
   overflow-wrap: anywhere;
   scrollbar-width: thin;
 }
+.node.markdown .mdPage {
+  --note-thumb: var(--dim);
+  scrollbar-color: var(--note-thumb) transparent;
+}
+/* Let the board own touch gestures on the preview, even when the article overflows. */
+main:not(.hide) .node.markdown .mdPage {
+  touch-action: none;
+}
+main:not(.hide) .node.markdown:not(.selected) .mdPage {
+  --note-thumb: color-mix(in srgb, var(--text) 12%, transparent);
+  /* Wheel and pointer events hit the containing node until it is selected. */
+  pointer-events: none;
+}
+@supports not (scrollbar-color: auto) {
+  .node.markdown .mdPage::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .node.markdown .mdPage::-webkit-scrollbar-thumb {
+    background-color: var(--note-thumb);
+    border-radius: 3px;
+  }
+}
 .mdPage > * {
   margin: 0 0 0.65em;
 }
