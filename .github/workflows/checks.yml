@@ -28,6 +28,10 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
       - name: Check startup and project handoff in the Windows application
         run: node tests/windows-launch.mjs
+      - name: Check linked Box windows and shared project saving
+        run: |
+          node tests/linked-windows.mjs
+          node tests/native.mjs --linked-box
       - name: Check the desktop build's language and preferences in Edge
         run: node tests/ui.mjs --defaults
       - run: npm run build:web
