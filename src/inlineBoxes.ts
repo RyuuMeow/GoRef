@@ -4,6 +4,28 @@ import { arrange, bounds, pt, rect, type Item, type Layout, type Point, type Rec
 // changes. Freeze the initial bounds until collapse so repositioning a child
 // never recenters its siblings or changes the drop zone mid-gesture.
 export type Expanded = Map<string, Rect>
+export function expandedBoxes(items: Item[]) {
+  const open: Expanded = new Map()
+  for (const a of items) {
+    const b = a.expandedBounds
+    if (a.kind === 'box' && b && [b.x, b.y, b.w, b.h].every(Number.isFinite) && b.w >= 0 && b.h >= 0)
+      open.set(a.id, b)
+  }
+  return open
+}
+// Include the contents of saved, open Boxes when fitting a freshly loaded sheet.
+export function visibleItems(items: Item[], scope?: string) {
+  const roots = items.filter((a) => a.parent === scope)
+  const open = expandedBoxes(items)
+  if (!open.size) return roots
+  const contents = new Map<string, Item[]>()
+  for (const a of items) {
+    if (!a.parent || !open.has(a.parent)) continue
+    if (!contents.has(a.parent)) contents.set(a.parent, [])
+    contents.get(a.parent)!.push(a)
+  }
+  return inlineBoxes(roots, contents, open, scope).level
+}
 type Panel = { box: Item; area: Rect; origin: Point; depth: number }
 export type Drop = { ids: Set<string>; parent?: string }
 

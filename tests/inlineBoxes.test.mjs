@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inlineBoxes } from '../src/inlineBoxes.ts'
+import { expandedBoxes, inlineBoxes, visibleItems } from '../src/inlineBoxes.ts'
 import { bounds, rect } from '../src/model.ts'
 
 function sample() {
@@ -24,6 +24,22 @@ function sample() {
   return { board, contents, expanded, canvas, outer, nested, note, locked, other, hidden }
 }
 const find = (list, id) => list.find((a) => a.id === id)
+test('saved nested Boxes restore their frozen layout and keep closed descendants hidden', () => {
+  const { board, canvas, expanded } = sample()
+  const saved = JSON.parse(JSON.stringify(board.map((a) => ({ ...a, expandedBounds: expanded.get(a.id) }))))
+  assert.deepEqual(expandedBoxes(saved), expanded)
+  const reopened = visibleItems(saved)
+  for (const a of canvas.level) {
+    const item = find(reopened, a.id)
+    assert.equal(item.x, a.x)
+    assert.equal(item.y, a.y)
+  }
+  assert.equal(find(reopened, 'hidden'), undefined)
+  assert.equal(visibleItems(saved, 'outer').length, 3)
+  delete saved[0].expandedBounds
+  assert.equal(visibleItems(saved).length, 2)
+  assert.equal(visibleItems(board).length, 2)
+})
 test('nested editing maps back to local coordinates without modifying a hidden sibling or locked item', () => {
   const { board, canvas, note, locked, hidden } = sample()
   const { level } = canvas

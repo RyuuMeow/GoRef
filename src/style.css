@@ -1903,19 +1903,6 @@ input.inlineName[type='text'] {
   gap: 5px;
   margin-top: 9px;
 }
-.license {
-  font-size: 12px;
-  color: var(--mint);
-  padding: 5px 0;
-}
-.notices {
-  height: 63vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 12px;
-  user-select: text;
-}
 .keys kbd {
   white-space: nowrap;
 }

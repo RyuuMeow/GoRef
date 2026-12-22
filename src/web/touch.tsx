@@ -350,13 +350,6 @@ export function useTouch(input: Input) {
         on={options.pencil}
         change={(pencil) => configure({ pencil })}
       />
-      <p>
-        單點選取。拖動已選物件可移動它，從空白處或未選取物件拖動可平移。連點兩下，第二下按住拖曳可框選。雙指捏合縮放或平移。
-      </p>
-      <p>
-        選取模型後，點方塊切換 3D
-        模式。單指旋轉模型，雙指平移或縮放，三指拖曳旋轉光源。長按素材選「裁切」，拖曳邊框調整範圍。點外面就會套用並退出。
-      </p>
     </>
   )
   return {

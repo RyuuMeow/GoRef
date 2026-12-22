@@ -19,6 +19,17 @@ function weight(r: TextEffects & { script?: boolean }) {
 export function runFont(r: Run) {
   return (r.italic ? 'italic ' : '') + weight(r) + ' ' + r.weight + 'px ' + fontFamily(r)
 }
+// Lay out glyphs at the display resolution, including resized text. At
+// tiny sizes keep enough precision for spacing and scale down the result.
+// A dense board may temporarily be painting a different layout zoom.
+export function textZoom(scale: number, live = scale) {
+  const zoom = Math.max(0.5, live)
+  return {
+    zoom,
+    transformOrigin: '0 0',
+    transform: scale === zoom ? undefined : 'scale(' + scale / zoom + ')',
+  }
+}
 export function typeStyle(r: TextEffects & { script?: boolean }) {
   return {
     fontWeight: weight(r),
@@ -114,7 +125,11 @@ export function retext(a: Item, text: string) {
   ])
 }
 export function measure(a: Item) {
-  const c = document.createElement('canvas').getContext('2d')!
+  // Detached canvases don't inherit the page language. Give measurement
+  // and the text editor the same fallback font when a family is missing.
+  const canvas = document.createElement('canvas')
+  canvas.lang = document.documentElement.lang
+  const c = canvas.getContext('2d')!
   let w = 0,
     h = 0,
     x = 0,

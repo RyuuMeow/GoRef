@@ -1,6 +1,6 @@
 import { memo, type RefObject } from 'react'
 import { tr } from './i18n.ts'
-import { textScale, type Item } from './model.ts'
+import type { Item } from './model.ts'
 import { uncrop } from './crop.ts'
 import { CropView } from './CropView.tsx'
 import { InlineName } from './InlineName.tsx'
@@ -61,8 +61,7 @@ export const CanvasNode = memo(function CanvasNode({
   nearby,
   actions,
 }: Props) {
-  const scaled = ['text', 'ink', 'shape'].includes(a.kind)
-  const scale = textScale(a)
+  const scaled = a.kind === 'ink' || a.kind === 'shape'
   return (
     <div
       data-item={background ? undefined : a.id}
@@ -93,9 +92,9 @@ export const CanvasNode = memo(function CanvasNode({
         zIndex: layer,
         left: a.x * zoom,
         top: a.y * zoom,
-        width: scaled ? a.w / scale : a.w * zoom,
-        height: scaled ? a.h / scale : a.h * zoom,
-        transform: scaled ? 'scale(' + zoom * scale + ')' : undefined,
+        width: scaled ? a.w : a.w * zoom,
+        height: scaled ? a.h : a.h * zoom,
+        transform: scaled ? 'scale(' + zoom + ')' : undefined,
         transformOrigin: scaled ? '0 0' : undefined,
       }}
       onDoubleClick={(e) => {

@@ -499,6 +499,17 @@ test('numeric file sorting is stable and non-mutating', () => {
   assert.equal(list[0].name, 'a10')
   assert.equal(sorted(list, 'area', true)[0].name, 'a1')
 })
+test('image palette preferences bound the number of colors without padding simple images', () => {
+  assert.equal(appPrefs({}).paletteSize, 6)
+  assert.equal(appPrefs({ paletteSize: 0 }).paletteSize, 1)
+  assert.equal(appPrefs({ paletteSize: 900 }).paletteSize, 64)
+  const pixels = new Uint8ClampedArray(
+    Array.from({ length: 64 }, (_, i) => [(i % 8) * 32, (i >> 3) * 32, 0, 255]).flat(),
+  )
+  for (const size of [1, 3, 6, 12, 64]) assert.equal(paletteOf(pixels, size).length, size)
+  assert.deepEqual(paletteOf(pixels.slice(0, 4), 64), ['#000000'])
+})
+
 test('palette skips transparent pixels and orders swatches by luminance', () => {
   assert.deepEqual(
     paletteOf(new Uint8ClampedArray([255, 255, 255, 255, 240, 50, 50, 255, 0, 0, 0, 255, 0, 255, 0, 0])),

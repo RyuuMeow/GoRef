@@ -281,6 +281,7 @@ const run = async (web) => {
     assert.equal(await el('.node.mindmap [data-fold="1"]').count(), 0)
     await key('Control+y')
     await el('.topicEditor [data-fold="1"]').waitFor()
+    await pick(el('.topicEditor [data-fold="1"]'))
     await use('完成')
     console.log(
       'PASS',
@@ -349,7 +350,7 @@ const run = async (web) => {
       await phone.setViewportSize({ width: 1024, height: 768 })
       await phone.locator('.rail').waitFor()
       await phone.locator('.node.pdf canvas').tap({ position: { x: 24, y: 24 } })
-      assert.equal(await phone.locator('.pageNo').inputValue(), '1')
+      assert.equal(await phone.locator('.pageNo').inputValue(), '2')
       await phone.close()
       console.log('PASS phone PDF navigation')
     }
@@ -371,10 +372,11 @@ const run = async (web) => {
         .filter((i) => i.kind === 'pdf')
         .map((i) => i.page)
         .sort(),
-      [1, 2],
+      [1, 1],
     )
     assert.equal(Object.values(assets).filter((i) => i.name.endsWith('.pdf')).length, 1)
     const tree = items.find((i) => i.kind === 'mindmap').topics
+    assert.equal(tree[1].folded, true)
     assert.equal(tree[3].label, '細節')
     assert.equal(tree[2].parent, 1)
     assert.equal(tree[1].label, '第一個節點')
@@ -593,13 +595,16 @@ async function checkBoxDocument(web, kind) {
     const trail = p.locator('.boxTrail button').first()
     await trail.waitFor()
     const md = kind === 'markdown'
+    const sample = await b.newPage()
+    await sample.setContent('<p>Page 1</p><p style="break-before:page">Page 2</p>')
     const file = md
       ? {
           name: 'note.md',
           mimeType: 'text/markdown',
           buffer: Buffer.from('# Note\n\n' + '海岸\n\n'.repeat(40)),
         }
-      : { name: 'note.pdf', mimeType: 'application/pdf', buffer: await p.pdf({ format: 'A5' }) }
+      : { name: 'note.pdf', mimeType: 'application/pdf', buffer: await sample.pdf({ format: 'A5' }) }
+    await sample.close()
     await p.locator('input[type=file][multiple]').setInputFiles([file])
     const node = p.locator('.node.' + kind)
     const content = node.locator(md ? '.mdPage h1' : '.pdfPage canvas')
@@ -668,7 +673,158 @@ async function checkBoxDocument(web, kind) {
     assert.equal(await node.getAttribute('data-parent'), await box.getAttribute('data-item'))
     await key('Control+z')
     await shifted(0, 0)
-    console.log('PASS', web ? 'tablet' : 'desktop', kind, 'inline Box drag, drop and undo')
+    await download(p, () => key('Control+s'))
+    await node.click()
+    if (md) {
+      await node.locator('.mdPage').evaluate((el) => (el.scrollTop = el.querySelectorAll('p')[8].offsetTop))
+      await p.waitForFunction(() => document.querySelector('.mdPage').scrollTop > 200)
+    } else {
+      await p.getByRole('button', { name: '下一頁', exact: true }).click()
+      assert.equal(await p.locator('.pageNo').inputValue(), '2')
+    }
+    assert.equal(await p.locator('[role=tab][aria-selected=true] b').count(), 0)
+    const verify = async (page, local) => {
+      const n = page.locator('.node.' + kind)
+      await n.locator(md ? 'h1' : 'canvas').waitFor()
+      assert.equal(await page.locator('.node.box').getAttribute('aria-expanded'), 'true')
+      if (md) {
+        const position = await n
+          .locator('.mdPage')
+          .evaluate((el) => [el.scrollTop, el.querySelectorAll('p')[8].offsetTop])
+        assert.ok(Math.abs(position[0] - (local ? position[1] : 0)) < 3, JSON.stringify(position))
+      } else {
+        await n.click()
+        assert.equal(await page.locator('.pageNo').inputValue(), local ? '2' : '1')
+      }
+    }
+    await box.dblclick()
+    await node.waitFor({ state: 'detached' })
+    await box.dblclick()
+    await verify(p, true)
+    const pending = p.waitForEvent('download')
+    await key('Control+s')
+    const d = await pending
+    const buffer = await readFile(await d.path())
+    const saved = parse(buffer).items
+    assert.ok(saved.find((a) => a.kind === 'box').expandedBounds)
+    assert.equal(saved.find((a) => a.kind === kind).page, md ? undefined : 1)
+    assert.doesNotMatch(JSON.stringify(saved), /notePosition|scrollTop|playhead/)
+    const project = { name: d.suggestedFilename(), mimeType: 'application/octet-stream', buffer }
+    if (web) await p.locator('main[data-document=project][data-draft=saved]').waitFor()
+    await p.reload()
+    if (!web) await p.locator('input[accept=".goref"]').setInputFiles(project)
+    await verify(p, true)
+    const other = await launch(!web, false, true)
+    await other.locator('input[accept=".goref"]').setInputFiles(project)
+    await verify(other, false)
+    await other.close()
+    console.log(
+      'PASS',
+      web ? 'tablet' : 'desktop',
+      kind,
+      'inline Box drag, undo, saved expansion and local-only reading',
+    )
+  } finally {
+    await p.close()
+  }
+}
+async function checkGuideAndExtraction(web) {
+  const p = await launch(web, false, true)
+  const key = (k) => p.keyboard.press(k)
+  const label = (name) => p.getByLabel(name, { exact: true }).first()
+  try {
+    await p.locator('.empty').waitFor()
+    await key('F1')
+    const guide = p.locator('.controlsGuide')
+    await guide.locator('.keys').waitFor()
+    assert.equal(await guide.locator('.gesture svg').count(), 13)
+    assert.doesNotMatch(await p.locator('dialog').innerText(), /第三方授權|拖入檔案/)
+    await shot(p, 'guide-' + web)
+    await p.setViewportSize({ width: 768, height: 1024 })
+    assert.equal(await guide.locator('.gestures').isVisible(), web)
+    await guide.locator('.guideSwitch button').first().click()
+    await guide.locator('.keys').waitFor()
+    await guide.locator('.guideSwitch button').last().click()
+    await guide.locator('.gestures').waitFor()
+    await shot(p, 'guide-narrow-' + web)
+    await key('Escape')
+    await p.setViewportSize({ width: 1024, height: 768 })
+    await key('Control+,')
+    await p.getByRole('button', { name: '操作偏好' }).click()
+    const size = p.getByRole('spinbutton', { name: /圖片轉色票/ })
+    assert.equal(await size.inputValue(), '6')
+    await size.fill('9')
+    await size.press('Enter')
+    assert.equal(await size.inputValue(), '9')
+    await shot(p, 'palette-setting-' + web)
+    await p.getByRole('button', { name: '關於', exact: true }).click()
+    await p.getByRole('button', { name: '第三方授權' }).click()
+    await p.waitForFunction(() =>
+      document.querySelector('.legalCopy')?.innerText.includes('Third-party notices'),
+    )
+    await key('Escape')
+    await p.locator('input[type=file][multiple]').setInputFiles('tests/media/coat.webp')
+    await p.locator('.node.image img').waitFor()
+    await label('從圖片擷取色票').click()
+    const colors = p.locator('.node.palette.selected [data-swatch]')
+    await colors.first().waitFor()
+    assert.equal(await colors.count(), 9)
+    await label('新增色票').click()
+    await p.mouse.click(540, 550)
+    assert.equal(await colors.count(), 6)
+    await key('Control+,')
+    await p.getByRole('button', { name: '操作偏好' }).click()
+    await p.locator('.prefsTitle button').click()
+    assert.equal(await size.inputValue(), '6')
+    assert.equal(await p.locator('.node.palette [data-swatch]').count(), 15)
+    console.log(
+      'PASS',
+      web ? 'tablet' : 'desktop',
+      'controls guide, legal notices and image palette preferences',
+    )
+  } catch (e) {
+    await shot(p, 'guide-error-' + web)
+    throw e
+  } finally {
+    await p.close()
+  }
+}
+async function checkTextZoom(web) {
+  const p = await launch(web, false, true)
+  try {
+    await p.locator('.empty').waitFor()
+    const wheel = async (n, amount) => {
+      for (let i = 0; i < n; i++) await p.mouse.wheel(0, amount)
+      await p.waitForTimeout(300)
+    }
+    await p.mouse.move(435, 355)
+    await wheel(5, 190)
+    await p.keyboard.press('t')
+    const size = p.getByLabel('文字大小', { exact: true })
+    await size.fill('54')
+    await size.press('Enter')
+    await p.mouse.click(435, 355)
+    await p.locator('.draft').waitFor()
+    await p.keyboard.insertText('hello')
+    await p.keyboard.press('Enter')
+    const node = p.locator('.node.text')
+    const box = await node.boundingBox()
+    assert.ok(box.height < 20)
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await wheel(9, -190)
+    const check = async (el) => {
+      const zoom = await el.evaluate((e) => Number(getComputedStyle(e).zoom))
+      assert.ok(zoom > 3 && zoom < 4)
+      assert.equal(await el.evaluate((e) => getComputedStyle(e).transform), 'none')
+    }
+    await check(node.locator('.words'))
+    const glyphs = await node.locator('.words').boundingBox()
+    assert.ok(glyphs.width <= (await node.boundingBox()).width + 1)
+    assert.equal(await node.evaluate((e) => getComputedStyle(e).transform), 'none')
+    await shot(p, 'zoom-text-' + web)
+    await node.dblclick()
+    await check(p.locator('.draft'))
+    console.log('PASS', web ? 'tablet' : 'desktop', 'small text creation to enlarged native text and editor')
   } finally {
     await p.close()
   }
@@ -777,6 +933,8 @@ async function checkTextAndPalette(web) {
 }
 try {
   for (const web of [true, false]) {
+    await checkGuideAndExtraction(web)
+    await checkTextZoom(web)
     await checkQuickPosition(web)
     await checkNoteSize(web)
     for (const kind of ['markdown', 'pdf']) await checkBoxDocument(web, kind)
@@ -789,6 +947,7 @@ try {
       .locator('input[accept=".goref"]')
       .setInputFiles([{ name: 'test.goref', mimeType: 'application/octet-stream', buffer: data }])
     await p.locator('.node.mindmap').waitFor()
+    assert.equal(await p.locator('.node.mindmap [data-topic]').count(), 2)
     await p.locator('.node.pdf canvas').first().waitFor()
     await p.locator('.mdPage strong').waitFor()
     await p.close()

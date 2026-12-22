@@ -6,7 +6,7 @@ import { Picture, PreviewZoom } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
 import { ModelSurface } from './ModelSurface.tsx'
-import { fontFamily, typeStyle } from './rich.ts'
+import { fontFamily, typeStyle, textZoom } from './rich.ts'
 import { rgbOf } from './paint.ts'
 import { AudioTile, type AudioEdit } from './AudioTile.tsx'
 import { useAudio } from './audio.ts'
@@ -41,7 +41,7 @@ import {
 } from 'lucide-react'
 import { shapePaths, strokePattern } from './paths.ts'
 import { cropStyle } from './crop.ts'
-import { type Item, time, youtube, validURL, clamp, inkScale } from './model.ts'
+import { type Item, time, youtube, validURL, clamp, inkScale, textScale } from './model.ts'
 import { source, visit } from './storage.ts'
 export function Button({
   title,
@@ -138,7 +138,7 @@ export function BoxFace({
               fill="none"
             />
             <path
-              d="M87 60L100 73L113 60"
+              d="M87 73L100 60L113 73"
               stroke="currentColor"
               strokeWidth="5"
               strokeLinecap="round"
@@ -243,6 +243,33 @@ export function Thumbnail({ a }: { a: Item }) {
     </span>
   )
 }
+function TextContent({ a, zoom }: { a: Item; zoom: number }) {
+  const live = useContext(PreviewZoom) ?? zoom
+  const scale = textScale(a)
+  return (
+    <div
+      className={'words ' + (!a.runs && a.script ? 'script' : '')}
+      style={{
+        ...textZoom(zoom * scale, live * scale),
+        width: 'max-content',
+        fontSize: a.weight,
+        color: a.color,
+        fontFamily: fontFamily(a),
+        ...(!a.runs && typeStyle(a)),
+      }}
+    >
+      {a.runs?.map((r, i) => (
+        <span
+          key={i}
+          className={r.script ? 'script' : ''}
+          style={{ fontSize: r.weight, color: r.color, fontFamily: fontFamily(r), ...typeStyle(r) }}
+        >
+          {r.text}
+        </span>
+      )) ?? a.text}
+    </div>
+  )
+}
 type MediaProps = {
   zoom?: number
   audioEdit?: AudioEdit
@@ -268,28 +295,7 @@ export function Content({
   const src = source(a)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
-  if (a.kind === 'text')
-    return (
-      <div
-        className={'words ' + (!a.runs && a.script ? 'script' : '')}
-        style={{
-          fontSize: a.weight,
-          color: a.color,
-          fontFamily: fontFamily(a),
-          ...(!a.runs && typeStyle(a)),
-        }}
-      >
-        {a.runs?.map((r, i) => (
-          <span
-            key={i}
-            className={r.script ? 'script' : ''}
-            style={{ fontSize: r.weight, color: r.color, fontFamily: fontFamily(r), ...typeStyle(r) }}
-          >
-            {r.text}
-          </span>
-        )) ?? a.text}
-      </div>
-    )
+  if (a.kind === 'text') return <TextContent a={a} zoom={zoom} />
   if (a.kind === 'shape') return <ShapePath a={a} />
   if (a.kind === 'ink')
     return (

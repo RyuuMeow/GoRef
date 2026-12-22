@@ -21,7 +21,6 @@ import { StudioContext, useStudioPrefs } from './ModelSurface.tsx'
 import { embedded, transferURL } from './links.ts'
 import { orbit, initialPose, defaultLight, aimLight, wheelPose } from './orbit.ts'
 import { snapGroup, snapMove, snapResize, snapReshape, type Guide } from './snap.ts'
-import { version } from '../package.json'
 import { topLayers, orderedItems, layerCommand, moveLayers, type Slot, type LayerAction } from './layers.ts'
 import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
 import { TextEditor } from './TextEditor.tsx'
@@ -109,7 +108,7 @@ import {
   kindOf,
 } from './model.ts'
 import { TabTransfer } from './TabTransfer.tsx'
-import { inlineBoxes, type Expanded, type Drop } from './inlineBoxes'
+import { inlineBoxes, expandedBoxes, visibleItems, type Expanded, type Drop } from './inlineBoxes'
 import './boxViews.css'
 import { Tabs, detached, type Sheet, type BoxViews, type BoxPosition } from './tabs.ts'
 import { TabBar } from './TabBar.tsx'
@@ -325,7 +324,7 @@ function App() {
   const pointer = useRef<Point | undefined>(undefined)
   const pasteAt = () => pointer.current ?? mid
   const [project, setProject] = useState<string>(() => uid())
-  const [playheads, setPlayheads] = useState(() => new Playheads())
+  const [playheads, setPlayheads] = useState(() => new Playheads(browser ? project : ''))
   useEffect(prunePlayheads, [])
   useEffect(() => {
     const flush = () => playheads.flush()
@@ -365,7 +364,8 @@ function App() {
   const idSet = useMemo(() => new Set(ids), [ids])
   const [scope, setScope] = useState<string | undefined>()
   const [boxViews, setBoxViews] = useState<BoxViews>()
-  const [expanded, expandBox] = useState<Expanded>(() => new Map())
+  const [lockedExpansion, expandLocked] = useState<Expanded>()
+  const expanded = useMemo(() => lockedExpansion ?? expandedBoxes(board.items), [lockedExpansion, board.items])
   const boxes = useMemo(() => {
     const map = new Map<string, Item>()
     if (boxViews) for (const a of board.items) if (a.kind === 'box') map.set(a.id, a)
@@ -406,6 +406,12 @@ function App() {
       window.removeEventListener('focus', refresh)
     }
   }, [saved, savedMode])
+  const [, refreshReading] = useReducer((n: number) => n + 1, 0)
+  function turnPage(a: Item, page: number) {
+    if (a.kind !== 'pdf' || !Number.isSafeInteger(page) || page < 1 || page > a.pages! || page === a.page) return
+    playheads.forItem(a).update(page, true)
+    refreshReading()
+  }
   const { level: roots, contents } = useMemo(() => {
     const level: Item[] = []
     const contents = new Map<string, Item[]>()
@@ -484,6 +490,9 @@ function App() {
   const reading = useRef(viewer)
   reading.current = viewer
   const editLocked = viewer || options.editLocked
+  useEffect(() => {
+    if (!editLocked) expandLocked(undefined)
+  }, [editLocked])
   function toggleEditLock() {
     dismiss()
     if (!editLocked) {
@@ -531,7 +540,6 @@ function App() {
   const [revision, redraw] = useState(0)
   const lastBoxName = useRef({ id: '', at: 0 })
   const multiClick = useRef<{ id: string; ids: string[]; time: number } | null>(null)
-  const [notices, setNotices] = useState('')
   const [busy, setBusy] = useState(''),
     [toast, toastText] = useState(''),
     timer = useRef<number>(0)
@@ -578,10 +586,11 @@ function App() {
   layoutRef.current = level
   const frame = draft ? display(draft, view) : bounds(selected.map((a) => display(a, view)))
   const docs = useDocuments({
-    selected: !editLocked && selected.length === 1 && !draft ? one : undefined,
+    selected: !editLocked && selected.length === 1 && !draft ? playheads.pdfView(one) : undefined,
     frame,
     project,
     replace: (a) => change(merge(level, [a])),
+    turnPage,
     extract: bakeStill,
     download: (a) => void exportAsset(a),
     notify,
@@ -757,7 +766,7 @@ function App() {
         setScope(undefined)
         V(
           fitCanvas(
-            next.items.filter((i) => !i.parent),
+            visibleItems(next.items),
             aw,
             ah,
             1.28,
@@ -854,7 +863,7 @@ function App() {
     markCanvas(c)
     setRename(undefined)
     setBoxViews(undefined)
-    expandBox(new Map())
+    expandLocked(undefined)
     returnViews.current.clear()
     setScope(undefined)
     importer.cancel()
@@ -867,8 +876,9 @@ function App() {
     setPath(path)
     setMode(mode)
     markMode(mode)
-    setProject(uid())
-    setPlayheads(new Playheads(path))
+    const id = uid()
+    setProject(id)
+    setPlayheads(new Playheads(path || (browser ? id : '')))
     S([])
     T('select')
     dismiss()
@@ -879,7 +889,7 @@ function App() {
     isFit.current = true
     V(
       fit(
-        next.items.filter((a) => !a.parent),
+        visibleItems(next.items),
         size.w,
         ah,
         1.28,
@@ -968,7 +978,12 @@ function App() {
     let prepared: Awaited<ReturnType<typeof materialize>> | undefined
     try {
       if (share && (legacy || board.items.some(hasCut)))
-        prepared = await materialize(board.items, canvas, encodeWeb, legacy)
+        prepared = await materialize(
+          legacy ? board.items.map((a) => playheads.pdfView(a)) : board.items,
+          canvas,
+          encodeWeb,
+          legacy,
+        )
       const result = await save(
         { ...board, items: prepared?.items ?? board.items, canvas },
         storage,
@@ -1161,9 +1176,10 @@ function App() {
   }
   function bakeStill(a: Item) {
     if (a.kind === 'pdf' && !editLocked && !a.asset?.missing) {
+      const pdf = playheads.pdfView(a)
       void importer.run({
         at: center(a),
-        bake: { id: a.id, render: async (signal) => (await import('./pdf')).capturePDF(a, signal) },
+        bake: { id: a.id, render: async (signal) => (await import('./pdf')).capturePDF(pdf, signal) },
       })
       return
     }
@@ -1560,7 +1576,7 @@ function App() {
     let timer = 0
     try {
       const palette = await Promise.race([
-        extract(src),
+        extract(src, a.crop, a.flip, options.paletteSize),
         new Promise<never>((_, reject) => {
           timer = window.setTimeout(() => reject(Error('timeout')), 8000)
         }),
@@ -1683,7 +1699,14 @@ function App() {
         V({ ...view, y: view.y + dy })
       }
     }
-    expandBox(next)
+    if (editLocked) expandLocked(next)
+    else
+      commit({
+        ...board,
+        items: board.items.map((item) =>
+          item.id === a.id ? { ...item, expandedBounds: next.get(a.id) } : item,
+        ),
+      })
   }
   function doubleClickBox(a: Item) {
     openBox(a, expanded.has(a.id) ? 'expand' : options.boxOpen)
@@ -1712,7 +1735,7 @@ function App() {
     isFit.current = true
     V(
       fitCanvas(
-        next.filter((i) => i.parent === parent),
+        visibleItems(next, parent),
         aw,
         ah,
         1.28,
@@ -2006,7 +2029,10 @@ function App() {
         break
       }
       case 'duplicate': {
-        const copies = copyTree(board.items, inline.rootsOnly(idSet), 28 / view.z)
+        const copies = copyTree(board.items, inline.rootsOnly(idSet), 28 / view.z, (from, to) => {
+          if (from.kind === 'pdf' || from.kind === 'markdown')
+            playheads.forItem(to).update(playheads.forItem(from).position, true)
+        })
         if (copies.some(hasCut)) {
           void duplicateCut(copies)
           break
@@ -3441,10 +3467,11 @@ function App() {
     if (editLocked) return [...rows, null, copyRow, lockRow]
     if (browser && single && canvasEdit) rows.push(...browser.extras(one, modalOpen, canvasEdit.start))
     if (single && one.kind === 'pdf' && !one.asset?.missing) {
-      const go = (page: number) => change(merge(level, [{ ...one, page }]))
+      const pdf = playheads.pdfView(one)
+      const go = (page: number) => turnPage(pdf, page)
       rows.push(
-        [tr('Previous page'), () => go(one.page! - 1), '', one.locked || one.page === 1],
-        [tr('Next page'), () => go(one.page! + 1), '', one.locked || one.page === one.pages],
+        [tr('Previous page'), () => go(pdf.page! - 1), '', one.locked || pdf.page === 1],
+        [tr('Next page'), () => go(pdf.page! + 1), '', one.locked || pdf.page === one.pages],
         [tr('Capture page as image'), () => bakeStill(one), 'Ctrl+Shift+B', false, 'picture'],
       )
     }
@@ -3616,7 +3643,7 @@ function App() {
       [tr('Rename project…'), rename, '', editLocked, 'edit'],
       null,
       prefRow,
-      [tr('Keyboard shortcuts'), () => modalOpen('help'), 'F1', false, 'help'],
+      [tr('Controls guide'), () => modalOpen('help'), 'F1', false, 'help'],
       ...(desktop
         ? [null, [tr('Quit GoRef'), () => state.current.exit(), 'Alt+F4', false, 'close'] as Command]
         : []),
@@ -3867,8 +3894,9 @@ function App() {
         const c = getCanvas(b),
           file = data?.path ?? '',
           storage = data?.mode ?? 'copy'
+        const id = uid()
         return {
-          project: uid(),
+          project: id,
           board: b,
           saved: b,
           doc: data?.doc ?? '',
@@ -3885,13 +3913,13 @@ function App() {
           w: aw,
           h: ah,
           view: fit(
-            b.items.filter((i) => !i.parent),
+            visibleItems(b.items),
             aw,
             ah,
             1.28,
           ),
           back: new Map(),
-          playheads: new Playheads(file),
+          playheads: new Playheads(file || (browser ? id : '')),
           dirty: false,
           title: file.split(/[\\/]/).pop() || b.name,
         }
@@ -3926,7 +3954,7 @@ function App() {
         future.current = s.future
         S(s.ids)
         setBoxViews(s.boxViews)
-        expandBox(s.expanded ?? new Map())
+        expandLocked(undefined)
         setScope(s.scope)
         returnViews.current = s.back
         library(s.drawer)
@@ -3935,14 +3963,14 @@ function App() {
         V(
           browser && viewer && s.fit
             ? browser.fitReading(
-                s.board.items.filter((a) => a.parent === s.scope),
+                visibleItems(s.board.items, s.scope),
                 aw,
                 ah,
                 1.28,
               )
             : s.fit && (aw !== s.w || ah !== s.h)
               ? fit(
-                  s.board.items.filter((a) => a.parent === s.scope),
+                  visibleItems(s.board.items, s.scope),
                   aw,
                   ah,
                   1.28,
@@ -3969,7 +3997,6 @@ function App() {
       scope,
       back: returnViews.current,
       boxViews,
-      expanded,
       drawer,
       w: aw,
       h: ah,
@@ -3999,7 +4026,7 @@ function App() {
     } catch {}
     if (!path && !tabs.active.recovered && !location.hash.startsWith('#board=')) D('guide')
   })
-  const reader = usePdfReader(project, viewer)
+  const reader = usePdfReader(project, viewer, items, playheads, turnPage)
   const touch = browser?.useTouch({
     project,
     viewer,
@@ -4489,11 +4516,7 @@ function App() {
                         : onScreen
                       ).map((original) => {
                         const a =
-                          viewer && reader.preview?.id === original.id
-                            ? reader.preview
-                            : !s && canvasEdit?.preview?.id === original.id
-                              ? canvasEdit.preview
-                              : original
+                          !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
                         if (!viewer && !s && draft?.id === a.id) return null
                         const r = display(a, plane)
                         if (
@@ -4507,7 +4530,7 @@ function App() {
                         return (
                           <CanvasNode
                             key={(s?.project ?? project) + ':' + a.id}
-                            a={a}
+                            a={playheads.pdfView(a)}
                             topicEditor={
                               a.kind === 'mindmap' && one?.id === a.id ? docs.topicEditor : undefined
                             }
@@ -4921,26 +4944,8 @@ function App() {
             </Modal>
           )}
           {modal === 'help' && (
-            <Modal title={tr('Keyboard shortcuts')} close={() => D('')}>
+            <Modal title={tr('Controls guide')} close={() => D('')}>
               <Help tabs={tabs.enabled && !detached} />
-              <button
-                className="license"
-                onClick={() => {
-                  void fetch(import.meta.env.BASE_URL + 'NOTICE.txt')
-                    .then((r) => r.text())
-                    .then(setNotices)
-                    .catch(error)
-                  D('licenses')
-                }}
-              >
-                GoRef {version}
-                {tr('· Third-party licenses')}{' '}
-              </button>
-            </Modal>
-          )}
-          {modal === 'licenses' && (
-            <Modal title={tr('Third-party licenses')} close={() => D('help')}>
-              <pre className="notices">{notices}</pre>
             </Modal>
           )}
           {modal === 'url' && (

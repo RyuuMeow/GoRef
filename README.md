@@ -51,7 +51,7 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 1. **Collect references.** Drop files onto the canvas. Paste an image, a note, or a URL with <kbd>Ctrl</kbd> + <kbd>V</kbd>.
 2. **Arrange a selection.** Drag from empty space around several items. Use the **QuickBar** above them to try equal-height rows, a grid, or masonry. Adjust spacing without moving the rest of the board.
 3. **Pick a frame.** Hover over the clip to reveal the timeline. Pause on a frame and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> with the video selected. A still appears beside the clip.
-4. **Study the colors.** Select the still and click the palette icon. Double-click a swatch to edit it or hold <kbd>Shift</kbd> while double-clicking to copy its hex code.
+4. **Study the colors.** Select the still and click the palette icon. Under **Settings → Interaction**, set the image palette limit from 1 to 64 colors. The default is 6. Simple images may yield fewer colors. Double-click a swatch to edit it or hold <kbd>Shift</kbd> while double-clicking to copy its hex code.
 5. **Save** with <kbd>Ctrl</kbd> + <kbd>S</kbd>. Right-drag to pan and scroll to zoom around the pointer.
 
 <picture>
@@ -80,6 +80,10 @@ Choose a palette, Markdown note, mind map or Box, then click or tap to place it.
 - **Markdown** — Create a note or drop a UTF-8 `.md` or `.markdown` file. Double-click to edit, select text and use QuickBar to format it. Click outside or press Ctrl + Enter to apply. Esc cancels. Save a separate `.md` copy from QuickBar.
 - **PDF** — Drop a PDF, then select it to turn pages, enter a page number or capture the current page as an image. Copies share the source and keep independent page numbers. Tap a PDF on a phone to browse without changing the project. Password-protected PDFs require an unlocked copy.
 - **Mind map** — Select a topic directly, use its + button to add a child or double-click to rename. Drag a topic onto another to move its whole branch. The frame follows the outermost visible nodes as branches change, keeping node and text sizes fixed. Place and move the whole map by its root. Adding or folding branches keeps that root in place. Tab adds a child, Enter adds a sibling and F2 renames the selected topic.
+
+Projects save expanded Box bounds and folded mind map branches. PDF reading pages, Markdown scroll positions and media playback positions stay on the current device or browser. Clearing local data resets them. Reading and playback leave the project’s saved status unchanged.
+
+Press F1 or choose **File → Controls guide** for keyboard shortcuts and illustrated web gestures. Find the version and third-party licenses under **Settings → About**.
 
 To share with GoRef v1.10.2, use **File → Export copy for older versions**. The copy shows the current PDF page, rendered notes and visible mind map branches as static images. Keep the editable project for future changes.
 

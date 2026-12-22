@@ -41,6 +41,7 @@ type Props = {
   frame: Rect
   project: string
   replace: (item: Item) => void
+  turnPage: (item: Item, page: number) => void
   extract: (item: Item) => void
   download: (item: Item) => void
   notify: (s: string) => void
@@ -89,6 +90,7 @@ export function useDocuments({
   selected: a,
   frame,
   replace,
+  turnPage,
   project,
   extract,
   download,
@@ -108,7 +110,7 @@ export function useDocuments({
   const map = active && a.kind === 'mindmap'
   const turn = useMemo(pageWheel, [project, a?.id])
   function go(page: number) {
-    if (a?.kind === 'pdf' && !a.locked && !a.asset?.missing && page !== a.page) replace({ ...a, page })
+    if (a?.kind === 'pdf' && !a.locked && !a.asset?.missing) turnPage(a, page)
   }
   function pdfWheel(e: WheelEvent) {
     if (

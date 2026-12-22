@@ -14,7 +14,7 @@ import { listen } from '@tauri-apps/api/event'
 import { flushSync } from 'react-dom'
 import { menuColors } from './preferences.ts'
 import { tr } from './i18n.ts'
-import type { Board, Item, Mode, View, CanvasPrefs, Point, Rect } from './model.ts'
+import type { Board, Item, Mode, View, CanvasPrefs, Point } from './model.ts'
 import { uid } from './model.ts'
 import { desktop, win, load } from './storage.ts'
 import { Playheads } from './playheads.ts'
@@ -34,7 +34,6 @@ function position(s: Sheet): BoxPosition {
 export type BoxViews = { active: string; positions: Map<string, BoxPosition | undefined> }
 export type Sheet = {
   boxViews?: BoxViews
-  expanded?: Map<string, Rect>
   project: string
   board: Board
   saved: Board
@@ -466,7 +465,7 @@ export class Tabs {
     this.closed = this.closed.filter((t) => t.sheet.project !== project)
     const sheet = this.editor.create({ board, doc: '', path: fileName, mode: 'copy' })
     sheet.project = project
-    sheet.playheads = new Playheads(project)
+    sheet.playheads = new Playheads(fileName || project)
     if (!this.enabled) this.list = []
     this.add({ sheet, pinned, recovered }, this.list.length, true)
   }

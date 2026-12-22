@@ -24,6 +24,7 @@ export type AppPrefs = {
   accent: keyof typeof accents
   blank: boolean
   wheel: number
+  paletteSize: number
   stabilization: number
   snapObjects: boolean
   snapGrid: boolean
@@ -54,6 +55,7 @@ export const appDefault: AppPrefs = {
   accent: 'blue',
   blank: false,
   wheel: 100,
+  paletteSize: 6,
   stabilization: 100,
   snapObjects: false,
   snapGrid: false,
@@ -121,6 +123,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     accent: v.accent && Object.hasOwn(accents, v.accent) ? v.accent : appDefault.accent,
     blank: v.blank === true,
     wheel: number(v.wheel, 100, 50, 200),
+    paletteSize: number(v.paletteSize, appDefault.paletteSize, 1, 64),
     stabilization: number(v.stabilization, appDefault.stabilization, 0, 100),
     snapObjects: v.snapObjects === true,
     snapGrid: v.snapGrid === true,

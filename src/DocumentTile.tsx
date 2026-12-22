@@ -13,25 +13,30 @@ import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
 import { noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
 import { tr } from './i18n'
+import { usePlayhead } from './Playback'
+import type { Playheads } from './playheads'
 import './documents.css'
 
-export const Note = memo(function Note({ text }: { text: string }) {
-  const [result, show] = useState('')
+function useMarkdown(text: string) {
+  const [result, show] = useState<{ text: string; html: string }>()
   useEffect(() => {
     let active = true
     void import('./markdown')
       .then(({ formatMarkdown }) => {
-        if (active) show(formatMarkdown(text))
+        if (active) show({ text, html: formatMarkdown(text) })
       })
       .catch(() => {
-        if (active) show('')
+        if (active) show({ text, html: '' })
       })
     return () => {
       active = false
     }
   }, [text])
-  return result ? (
-    <div className="mdText" dangerouslySetInnerHTML={{ __html: result }} />
+  return result?.text === text ? result.html : undefined
+}
+const Note = memo(function Note({ text, html }: { text: string; html?: string }) {
+  return html ? (
+    <div className="mdText" dangerouslySetInnerHTML={{ __html: html }} />
   ) : (
     <div className="mdText">{text || 'Markdown'}</div>
   )
@@ -207,40 +212,72 @@ function PdfTile({ a, url, zoom, relink }: { a: Item; url: string; zoom: number;
 }
 // Handle taps through the board gesture recognizer. It suppresses synthetic
 // clicks after a touch release. A page change here must never dirty the project.
-export function usePdfReader(project: string, viewer: boolean) {
-  const [reading, set] = useState<{ item: Item; page: number; visible: boolean }>()
+export function usePdfReader(
+  project: string,
+  viewer: boolean,
+  items: Item[],
+  playheads: Playheads,
+  turnPage: (a: Item, page: number) => void,
+) {
+  const [id, set] = useState<string>()
   useEffect(() => set(undefined), [project, viewer])
-  const active = viewer && reading
-  const preview = useMemo(() => (active ? { ...active.item, page: active.page } : undefined), [active])
+  const item = viewer && id && items.find((a) => a.id === id && a.kind === 'pdf')
+  const active = item && playheads.pdfView(item)
   function tap(item?: Item) {
-    set((previous) => {
-      if (!item || item.kind !== 'pdf' || item.asset?.missing)
-        return previous ? { ...previous, visible: false } : undefined
-      return previous?.item.id === item.id
-        ? { ...previous, visible: !previous.visible }
-        : { item, page: item.page!, visible: true }
-    })
+    set((previous) =>
+      item?.kind === 'pdf' && !item.asset?.missing && previous !== item.id ? item.id : undefined,
+    )
   }
-  const controls = active && active.visible && (
+  const controls = active && (
     <div className="phonePages panel">
       <button
         aria-label={tr('Previous page')}
-        disabled={active.page <= 1}
-        onClick={() => set({ ...active, page: active.page - 1 })}
+        disabled={active.page! <= 1}
+        onClick={() => turnPage(active, active.page! - 1)}
       >
         <ChevronLeft />
       </button>
-      {active.page} / {active.item.pages}
+      {active.page} / {active.pages}
       <button
         aria-label={tr('Next page')}
-        disabled={active.page >= active.item.pages!}
-        onClick={() => set({ ...active, page: active.page + 1 })}
+        disabled={active.page! >= active.pages!}
+        onClick={() => turnPage(active, active.page! + 1)}
       >
         <ChevronRight />
       </button>
     </div>
   )
-  return { preview, tap, controls }
+  return { tap, controls }
+}
+
+// Store a one-based block number plus progress within that block. This
+// survives reflow at a different zoom, font or note width. Zero means unseen.
+function blockTop(blocks: HTMLCollection, index: number) {
+  if (!index) return 0
+  if (index < blocks.length) return (blocks[index] as HTMLElement).offsetTop
+  const last = blocks[index - 1] as HTMLElement
+  return last.offsetTop + last.offsetHeight
+}
+function readingPosition(page: HTMLElement) {
+  const blocks = page.firstElementChild!.children
+  const top = page.scrollTop
+  if (top <= 0 || !blocks.length) return 1
+  let lo = 0,
+    hi = blocks.length
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (blockTop(blocks, mid) <= top) lo = mid
+    else hi = mid
+  }
+  const start = blockTop(blocks, lo)
+  return lo + 1 + (top - start) / Math.max(1, blockTop(blocks, hi) - start)
+}
+function restorePosition(page: HTMLElement, position: number) {
+  const blocks = page.firstElementChild!.children
+  if (!blocks.length || position <= 1) return 0
+  const index = Math.min(blocks.length - 1, Math.floor(position) - 1)
+  const start = blockTop(blocks, index)
+  return start + Math.min(1, position - index - 1) * (blockTop(blocks, index + 1) - start)
 }
 // Keep the first visible block in place if glyph rounding changes line breaks.
 // Skip synchronous layout reads for notes that haven't been scrolled.
@@ -265,6 +302,9 @@ function zoomArticle(page: HTMLElement, scale: number, scrolled: boolean) {
 }
 
 function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
+  const head = usePlayhead(a)
+  const text = a.text ?? ''
+  const html = useMarkdown(text)
   const width = noteWidth(a)
   const scale = (a.w * zoom) / width
   // Lay out at the live scale in the same frame as the board. A delayed
@@ -274,6 +314,14 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const page = useRef<HTMLElement>(null)
   const scrolled = useRef(false)
   useLayoutEffect(() => zoomArticle(page.current!, renderScale, scrolled.current), [renderScale])
+  useLayoutEffect(() => {
+    // The plain text placeholder has a different height. Wait for real blocks.
+    if (html === undefined) return
+    const node = page.current!
+    const mark = head.position || 1
+    if (mark > 1 || scrolled.current) node.scrollTop = restorePosition(node, mark)
+    scrolled.current = mark > 1
+  }, [head, html])
   return (
     <div
       className="mdScale"
@@ -287,9 +335,13 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
         ref={page}
         className="mdPage"
         style={{ '--note-width': width + 'px' } as CSSProperties}
-        onScroll={(e) => (scrolled.current = e.currentTarget.scrollTop > 0)}
+        onScroll={(e) => {
+          if (html === undefined) return
+          scrolled.current = e.currentTarget.scrollTop > 0
+          head.update(readingPosition(e.currentTarget))
+        }}
       >
-        <Note text={a.text ?? ''} />
+        <Note text={text} html={html} />
       </article>
     </div>
   )

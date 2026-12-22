@@ -1,0 +1,114 @@
+.dialog:has(.controlsGuide) {
+  width: min(850px, 95vw);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 14px;
+  overflow: hidden;
+  max-height: 94dvh;
+}
+.controlsGuide {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 0;
+  border-top: 1px solid var(--edge);
+}
+.controlsGuide section {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.controlsGuide section:first-of-type {
+  padding-right: 12px;
+  border-right: 1px solid var(--edge);
+}
+.controlsGuide section:last-of-type {
+  padding-left: 16px;
+}
+.controlsGuide :is(h3, h4, button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.controlsGuide h3 {
+  padding: 12px 0 8px;
+}
+.controlsGuide h4 {
+  border-top: 1px solid var(--edge);
+  padding: 14px 0 6px;
+  margin-top: 8px;
+}
+.controlsGuide :is(h3, h4) svg {
+  color: var(--mint);
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.controlsGuide :is(.keys, .gestures) {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 6px;
+  line-height: 1.45;
+}
+.controlsGuide .keys kbd {
+  white-space: normal;
+  text-align: right;
+  flex-shrink: 0;
+  max-width: 56%;
+}
+.gesture {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 12px;
+  padding: 3px 0;
+}
+.gesture svg {
+  color: var(--mint);
+  width: 64px;
+  height: 34px;
+  flex-shrink: 0;
+}
+.guideSwitch {
+  display: none;
+}
+@media (max-width: 830px) {
+  .dialog:has(.controlsGuide) {
+    width: min(460px, 95vw);
+  }
+  .controlsGuide {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    border: 0;
+  }
+  .controlsGuide section:is(:first-of-type, :last-of-type) {
+    border: 0;
+    padding: 0;
+  }
+  .guideSwitch {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--edge);
+    margin-bottom: 8px;
+  }
+  .guideSwitch button {
+    padding: 8px 4px;
+    justify-content: center;
+    flex: 1;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+  }
+  .guideSwitch button[aria-pressed='true'] {
+    color: var(--mint);
+    border-color: currentColor;
+  }
+  .controlsGuide h3,
+  .controlsGuide[data-touch='true'] section:first-of-type,
+  .controlsGuide[data-touch='false'] section:last-of-type {
+    display: none;
+  }
+}

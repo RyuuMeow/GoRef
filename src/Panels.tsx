@@ -1,3 +1,4 @@
+import { ControlsGuide } from './ControlsGuide'
 import { FileText, FilePenLine, Network } from 'lucide-react'
 import { tr, localized } from './i18n.ts'
 import { InlineName, type Rename } from './InlineName.tsx'
@@ -844,7 +845,7 @@ export function QuickBar({
 }
 export function Help({ tabs }: { tabs: boolean }) {
   return (
-    <>
+    <ControlsGuide>
       <div className="keys">
         {[
           [tr('Pan canvas'), tr('Right drag / Middle mouse / Space + drag')],
@@ -888,11 +889,6 @@ export function Help({ tabs }: { tabs: boolean }) {
           </div>
         ))}
       </div>
-      <p>
-        {tr(
-          'Drop files or paste images, text, or URLs. Select items and arrange them with QuickBar. Double-click an image or video to focus it on the canvas. Right-click to open the menu.',
-        )}{' '}
-      </p>
-    </>
+    </ControlsGuide>
   )
 }

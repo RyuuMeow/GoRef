@@ -313,6 +313,7 @@ export function SettingsPanel({
       restoreTabs: true,
       pauseTabs: true,
       wheel: appDefault.wheel,
+      paletteSize: appDefault.paletteSize,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
       quick: appDefault.quick,
@@ -656,6 +657,14 @@ export function SettingsPanel({
               hi={200}
               step={5}
               change={(wheel) => update({ wheel })}
+            />
+            <Range
+              name={tr('Colors per image palette')}
+              value={v.paletteSize}
+              lo={1}
+              hi={64}
+              unit=""
+              change={(paletteSize) => update({ paletteSize })}
             />
             <Range
               name={tr('Stroke stabilization')}
