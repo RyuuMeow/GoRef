@@ -1,4 +1,13 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  memo,
+  type CSSProperties,
+} from 'react'
 import { ChevronLeft, ChevronRight, FolderSync } from 'lucide-react'
 import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
@@ -22,9 +31,9 @@ export const Note = memo(function Note({ text }: { text: string }) {
     }
   }, [text])
   return result ? (
-    <article className="mdPage" dangerouslySetInnerHTML={{ __html: result }} />
+    <div className="mdText" dangerouslySetInnerHTML={{ __html: result }} />
   ) : (
-    <article className="mdPage">{text || 'Markdown'}</article>
+    <div className="mdText">{text || 'Markdown'}</div>
   )
 })
 export type MapProps = {
@@ -156,9 +165,11 @@ function PdfTile({ a, url, zoom, relink }: { a: Item; url: string; zoom: number;
   const [failed, error] = useState('')
   const live = useContext(PreviewZoom) ?? zoom
   const longest = Math.max(a.w, a.h)
-  const edge = useSettledSize(
-    Math.min(3072, Math.max(128, Math.round((live * longest * devicePixelRatio) / 64) * 64)),
-  )
+  // Resolve fine strokes before downsampling. Limit the extra pixels to
+  // smaller previews and retain the overall edge and area budgets.
+  const pixels = live * longest * devicePixelRatio
+  const target = Math.max(pixels, Math.min(2 * pixels, 1200))
+  const edge = useSettledSize(Math.min(3072, Math.max(128, Math.ceil(target))))
   const aspect = a.w / a.h
   const page = a.page!
   useEffect(() => {
@@ -231,12 +242,11 @@ export function usePdfReader(project: string, viewer: boolean) {
   )
   return { preview, tap, controls }
 }
-// Native scrollbar widths and glyph rounding can change line breaks at a
-// new scale. Anchor the first visible block instead of a document percentage.
-function zoomArticle(wrapper: HTMLDivElement, scale: number) {
-  const page = wrapper.firstElementChild as HTMLElement
-  const blocks = page.children
-  const top = blocks.length ? page.scrollTop : 0
+// Keep the first visible block in place if glyph rounding changes line breaks.
+// Skip synchronous layout reads for notes that haven't been scrolled.
+function zoomArticle(page: HTMLElement, scale: number, scrolled: boolean) {
+  const blocks = page.firstElementChild!.children
+  const top = scrolled && blocks.length ? page.scrollTop : 0
   let anchor: HTMLElement | undefined
   if (top > 0) {
     let lo = 0,
@@ -250,22 +260,22 @@ function zoomArticle(wrapper: HTMLDivElement, scale: number) {
     anchor = blocks[lo] as HTMLElement
   }
   const offset = anchor ? top - anchor.offsetTop : 0
-  wrapper.style.zoom = String(scale)
+  page.parentElement!.style.zoom = String(scale)
   if (anchor) page.scrollTop = anchor.offsetTop + offset
 }
 
 function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const width = noteWidth(a)
   const scale = (a.w * zoom) / width
-  // Relayout long articles once the gesture ends. Enlarging a transformed
-  // scroll layer can leave text rasterized at the original 16px. Keep the
-  // natural layout below 1x so tiny previews don't reflow around the scrollbar.
-  const renderScale = useSettledSize(Math.max(1, scale))
-  const wrapper = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => zoomArticle(wrapper.current!, renderScale), [renderScale])
+  // Lay out at the live scale in the same frame as the board. A delayed
+  // second pass would shift glyphs after the user has stopped zooming.
+  const live = useContext(PreviewZoom) ?? zoom
+  const renderScale = Math.max(0.5, (a.w * live) / width)
+  const page = useRef<HTMLElement>(null)
+  const scrolled = useRef(false)
+  useLayoutEffect(() => zoomArticle(page.current!, renderScale, scrolled.current), [renderScale])
   return (
     <div
-      ref={wrapper}
       className="mdScale"
       style={{
         width,
@@ -273,7 +283,14 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
         transform: scale === renderScale ? undefined : 'scale(' + scale / renderScale + ')',
       }}
     >
-      <Note text={a.text ?? ''} />
+      <article
+        ref={page}
+        className="mdPage"
+        style={{ '--note-width': width + 'px' } as CSSProperties}
+        onScroll={(e) => (scrolled.current = e.currentTarget.scrollTop > 0)}
+      >
+        <Note text={a.text ?? ''} />
+      </article>
     </div>
   )
 }

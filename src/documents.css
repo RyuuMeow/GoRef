@@ -30,6 +30,9 @@
   /* Keep block offsets local to the reader for zoomArticle. */
   position: relative;
   overflow-anchor: none;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  padding: 21px 0 21px 25px;
   --note-thumb: var(--dim);
   scrollbar-color: var(--note-thumb) transparent;
 }
@@ -52,7 +55,15 @@ main:not(.hide) .node.markdown:not(.selected) .mdPage {
     border-radius: 3px;
   }
 }
-.mdPage > * {
+/* Use the same text width as measureNote. The native scrollbar sits in
+   the right padding, so it can't change the line breaks as zoom varies. */
+.mdScale .mdText {
+  display: flow-root;
+  width: calc(var(--note-width) - 50px);
+  margin: 0;
+}
+.mdPage > *,
+.mdText > * {
   margin: 0 0 0.65em;
 }
 .mdPage :is(h1, h2, h3, h4) {

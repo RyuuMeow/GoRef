@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Bold,
   Italic,
@@ -26,6 +26,7 @@ import { Button } from './Media'
 import {
   type Topic,
   maxNote,
+  pageWheel,
   noteWidth,
   validTopics,
   updateMindMap,
@@ -105,6 +106,27 @@ export function useDocuments({
   const active = !!a && session?.id === a.id && session.project === project && !a.locked
   const note = active && a.kind === 'markdown'
   const map = active && a.kind === 'mindmap'
+  const turn = useMemo(pageWheel, [project, a?.id])
+  function go(page: number) {
+    if (a?.kind === 'pdf' && !a.locked && !a.asset?.missing && page !== a.page) replace({ ...a, page })
+  }
+  function pdfWheel(e: WheelEvent) {
+    if (
+      a?.kind !== 'pdf' ||
+      a.locked ||
+      a.asset?.missing ||
+      e.ctrlKey ||
+      e.metaKey ||
+      (e.target as Element).closest<HTMLElement>('.node.pdf.selected')?.dataset.item !== a.id
+    )
+      return false
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      const step = turn(e)
+      if (step) go(clamp(a.page! + step, 1, a.pages!))
+    }
+    // Keep the canvas still when already on the first or last page.
+    return true
+  }
   const nodes = a?.topics ?? []
   const index = nodes[current] ? current : 0
   useEffect(() => {
@@ -366,19 +388,11 @@ export function useDocuments({
           </Button>
         </>
       )
-    if (a.kind === 'pdf' && !a.asset?.missing)
-      controls = (
-        <Pages
-          a={a}
-          go={(page) => {
-            if (page !== a.page) replace({ ...a, page })
-          }}
-          extract={() => extract(a)}
-        />
-      )
+    if (a.kind === 'pdf' && !a.asset?.missing) controls = <Pages a={a} go={go} extract={() => extract(a)} />
   }
   return {
     start,
+    pdfWheel,
     topic,
     moveTopic,
     endTopic,

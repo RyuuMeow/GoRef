@@ -4,6 +4,33 @@ export type Topic = { label: string; parent: number; folded?: boolean }
 export const maxNote = 2 * 1024 * 1024
 export const maxTopics = 1024
 export const maxDepth = 32
+
+// A wheel notch is usually a line/page event or one large pixel event.
+// Treat a stream of smaller touchpad deltas and its momentum as one turn.
+export function pageWheel() {
+  let last = -Infinity,
+    direction = 0,
+    distance = 0,
+    turned = false
+  return ({ deltaMode, deltaY, timeStamp }: Pick<WheelEvent, 'deltaMode' | 'deltaY' | 'timeStamp'>) => {
+    const step = Math.sign(deltaY)
+    if (!step) return 0
+    if (timeStamp - last > 160 || step !== direction) {
+      distance = 0
+      turned = false
+    }
+    last = timeStamp
+    direction = step
+    if (deltaMode || (distance === 0 && Math.abs(deltaY) >= 80)) {
+      turned = true
+      return step
+    }
+    distance += Math.abs(deltaY)
+    if (turned || distance < 28) return 0
+    turned = true
+    return step
+  }
+}
 export function validTopics(nodes?: Topic[]) {
   if (!Array.isArray(nodes) || !nodes.length || nodes.length > maxTopics) return false
   const depth: number[] = []

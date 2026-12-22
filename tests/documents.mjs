@@ -271,6 +271,46 @@ const run = async (web) => {
     await addFiles([{ name: 'sample.pdf', mimeType: 'application/pdf', buffer }])
     await el('.pdfPage canvas').waitFor()
     assert.equal(await el('.pageCount').innerText(), '/ 2')
+    const pdf = el('.node.pdf')
+    const pdfWidth = async () => (await pdf.boundingBox()).width
+    const initial = await pdfWidth()
+    const pageIs = (number) =>
+      p.waitForFunction((n) => document.querySelector('.pageNo')?.value === n, String(number))
+    await pdf.hover()
+    await p.mouse.wheel(0, 100)
+    await pageIs(2)
+    await p.mouse.wheel(0, 100)
+    await p.waitForTimeout(100)
+    assert.equal(await pdfWidth(), initial)
+    assert.equal(await el('.pageNo').inputValue(), '2')
+    await p.mouse.wheel(0, -100)
+    await pageIs(1)
+    await p.mouse.wheel(0, -100)
+    await p.waitForTimeout(100)
+    assert.equal(await pdfWidth(), initial)
+    await p.mouse.move(110, 525)
+    await p.mouse.wheel(0, 120)
+    await p.waitForFunction(
+      (w) => document.querySelector('.node.pdf').getBoundingClientRect().width < w,
+      initial,
+    )
+    await pageIs(1)
+    await key('Escape')
+    await p.locator('.pageNo').waitFor({ state: 'detached' })
+    const smaller = await pdfWidth()
+    await pdf.hover()
+    await p.mouse.wheel(0, 100)
+    await p.waitForFunction(
+      (w) => document.querySelector('.node.pdf').getBoundingClientRect().width < w,
+      smaller,
+    )
+    await pdf.click()
+    await pageIs(1)
+    await p.waitForFunction(() => {
+      const c = document.querySelector('.pdfPage canvas')
+      return c && c.height >= c.getBoundingClientRect().height * 1.8
+    })
+    console.log('PASS selected PDF hover, page boundaries, unselected zoom and smaller preview')
     if (web) {
       const oneBook = await download(p, () => key('Control+s'))
       const phone = await launch(true, true)
@@ -328,6 +368,71 @@ const run = async (web) => {
     await shot(p, 'fail-' + web)
     console.log((await el('body').innerText()).slice(-420))
     throw e
+  } finally {
+    await p.close()
+  }
+}
+async function checkQuickPosition(web) {
+  const p = await launch(web, false, true)
+  const bar = p.locator('.quickWrap')
+  const key = (name) => p.keyboard.press(name)
+  const press = (name) => {
+    const button = bar.getByRole('button', { name, exact: true })
+    return web ? button.tap() : button.click()
+  }
+  try {
+    await p.locator('.empty').waitFor()
+    await p.locator('input[type=file][multiple]').setInputFiles(
+      ['海岸', '燈塔', '窗光'].map((title) => ({
+        name: title + '.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('# ' + title),
+      })),
+    )
+    await p.locator('.node.markdown h1').nth(2).waitFor()
+    await key('Control+a')
+    const horizontal = bar.getByRole('button', { name: '水平排列', exact: true })
+    await horizontal.waitFor()
+    const initial = await horizontal.boundingBox()
+    for (const layout of ['垂直排列', '水平排列', '網格排版', '瀑布流', '等高拼排']) {
+      await press(layout)
+      assert.deepEqual(await horizontal.boundingBox(), initial, layout)
+    }
+    await key('Escape')
+    await key('Control+0')
+    await key('t')
+    await p.mouse.click(442, 380)
+    await p.keyboard.insertText('Test')
+    await key('Enter')
+    const text = p.locator('.node.text.selected')
+    await text.waitFor()
+    const size = bar.getByRole('spinbutton', { name: '文字大小' })
+    const field = await size.boundingBox()
+    const old = await text.boundingBox()
+    await size.fill('64')
+    await size.press('Enter')
+    assert.ok((await text.boundingBox()).width > old.width)
+    assert.deepEqual(await size.boundingBox(), field)
+    await key('Shift+ArrowRight')
+    const before = await bar.boundingBox()
+    const current = await text.boundingBox()
+    assert.ok(Math.abs(current.x - old.x - 10) < 1)
+    assert.ok(Math.abs(before.x + before.width / 2 - current.x - current.width / 2) < 1)
+    await p.mouse.move(current.x + 12, current.y + 14)
+    await p.mouse.down()
+    await p.mouse.move(current.x + 72, current.y + 64, { steps: 5 })
+    await p.mouse.up()
+    await bar.waitFor()
+    const moved = await bar.boundingBox()
+    assert.ok(Math.abs(moved.x - before.x - 60) < 1 && Math.abs(moved.y - before.y - 50) < 1)
+    const handle = await p.locator('.corner.c3').boundingBox()
+    await p.mouse.move(handle.x + 3, handle.y + 3)
+    await p.mouse.down()
+    await p.mouse.move(handle.x + 73, handle.y + 43, { steps: 5 })
+    await p.mouse.up()
+    await bar.waitFor()
+    assert.ok((await bar.boundingBox()).x > moved.x + 5)
+    console.log('PASS', web ? 'tablet' : 'desktop', 'QuickBar pinning, automatic fit, nudge, drag, resize')
   } finally {
     await p.close()
   }
@@ -425,6 +530,21 @@ async function checkNoteSize(web) {
       return style.transform === 'none' && Number(style.zoom) === 1
     })
     assert.equal(await scale(), 1)
+    assert.ok(Math.abs((await anchor()) - 4) < 2)
+    await p.mouse.move(105, 575)
+    await p.mouse.wheel(0, 145)
+    await p.waitForFunction(() => document.querySelector('.mdScale').getBoundingClientRect().width < 480)
+    const sample = () =>
+      note.evaluate((page) => {
+        const style = getComputedStyle(page.parentElement)
+        const r = page.querySelectorAll('h2')[30].getBoundingClientRect()
+        return { zoom: Number(style.zoom), transform: style.transform, x: r.x, y: r.y, w: r.width }
+      })
+    const small = await sample()
+    assert.ok(small.zoom < 1 && small.zoom > 0.5)
+    assert.equal(small.transform, 'none')
+    await p.waitForTimeout(240)
+    assert.deepEqual(await sample(), small)
     assert.ok(Math.abs((await anchor()) - 4) < 2)
     console.log(
       'PASS',
@@ -634,6 +754,7 @@ async function checkTextAndPalette(web) {
 }
 try {
   for (const web of [true, false]) {
+    await checkQuickPosition(web)
     await checkNoteSize(web)
     for (const kind of ['markdown', 'pdf']) await checkBoxDocument(web, kind)
     await checkTextAndPalette(web)

@@ -45,6 +45,7 @@ import {
   useLayoutEffect,
   useEffect,
   useState,
+  useReducer,
   useMemo,
   useRef,
   type PointerEvent as PE,
@@ -611,6 +612,7 @@ function App() {
     !['text', 'shape', 'box'].includes(a.kind) &&
     !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
+  const [quickRevision, repositionQuick] = useReducer((n: number) => n + 1, 0)
   const quickAt = pt(
     frame.x + frame.w / 2,
     frame.y >= (aboveTags ? 76 : 52)
@@ -786,6 +788,7 @@ function App() {
     return fitAround(list, w, h, limit, rect(r.left - origin.left, r.top - origin.top, r.width, r.height))
   }
   function focus(list = items, limit = 16) {
+    repositionQuick()
     isFit.current = list === items
     V(fitCanvas(list, aw, ah, limit))
     dismiss()
@@ -811,9 +814,11 @@ function App() {
     const p = center(bounds(objects))
     const c = screen(p, target)
     isFit.current = false
+    repositionQuick()
     V({ x: c.x - p.x * view.z, y: c.y - p.y * view.z, z: view.z })
   }
   function zoomBy(factor: number, anchor = mid) {
+    repositionQuick()
     isFit.current = false
     V((v) => zoom(v, anchor, factor))
     dismiss()
@@ -831,7 +836,11 @@ function App() {
     S(list.map((a) => a.id))
     dismiss()
     const b = bounds(frames.map((a) => display(a, view)))
-    if (b.x < 0 || b.y < 0 || b.x + b.w > aw || b.y + b.h > ah) focus(frames, view.z)
+    // Fitting a layout is part of the command. Keep the next button under the pointer.
+    if (b.x < 0 || b.y < 0 || b.x + b.w > aw || b.y + b.h > ah) {
+      isFit.current = false
+      V(fitCanvas(frames, aw, ah, view.z))
+    }
   }
   function newProjectWindow() {
     if (tabs.enabled) return tabs.create(true)
@@ -2444,6 +2453,7 @@ function App() {
       } else lastBoxName.current = { id: '', at: 0 }
     }
     if (g.movePoint && !cancel) {
+      repositionQuick()
       // A release can arrive before the last preview, or across a Box boundary.
       const next = moveResult(g, release ?? g.movePoint)
       if (next.target) moveInto(next.target)
@@ -2847,6 +2857,7 @@ function App() {
     }
     if (!editLocked && !allLocked && k.startsWith('arrow') && one) {
       e.preventDefault()
+      repositionQuick()
       const d = (e.shiftKey ? 10 : 1) / view.z
       change(
         merge(
@@ -2940,6 +2951,7 @@ function App() {
       if (scroll && scroll.scrollHeight > scroll.clientHeight && !e.ctrlKey) return
       e.preventDefault()
       if (busy || draft || gesture.current) return
+      if (!viewer && docs.pdfWheel(e)) return
       const factor = Math.exp(
         (-clamp(e.deltaY * (e.deltaMode ? 20 : 1), -200, 200) * 0.0017 * options.wheel) / 100,
       )
@@ -4004,6 +4016,7 @@ function App() {
     view,
     history,
     setView: (v) => {
+      repositionQuick()
       isFit.current = false
       if (v.z !== view.z) holdLayout()
       V(v)
@@ -4858,6 +4871,8 @@ function App() {
                   !active &&
                   !modal && (
                     <QuickBar
+                      key={project}
+                      revision={quickRevision}
                       drawer={drawer}
                       modelMode={canvasEdit?.modelMode}
                       format={docs.controls ?? format}

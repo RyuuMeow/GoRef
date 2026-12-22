@@ -6,6 +6,7 @@ import { kindOf, resizable } from '../src/model.ts'
 import {
   canAttach,
   moveBranch,
+  pageWheel,
   layoutTopics,
   updateMindMap,
   initialMapSize,
@@ -143,4 +144,18 @@ test('Alt reshapes either note type without scaling the font or moving the oppos
     assert.equal(validDocument(next), true)
     assert.equal(validDocument({ ...a, noteWidth: Infinity }), false)
   }
+})
+
+test('PDF wheel steps are immediate while one touchpad swipe turns just one page', () => {
+  const turn = pageWheel()
+  let timeStamp = 0
+  const scroll = (deltaY, deltaMode = 0) => turn({ deltaY, deltaMode, timeStamp: (timeStamp += 12) })
+  assert.deepEqual([scroll(100), scroll(100), scroll(-120), scroll(-3, 1)], [1, 1, -1, -1])
+  assert.deepEqual(
+    [4, 9, 18, 36, 85, 24, 7, 1].map((d) => scroll(d)),
+    [0, 0, 1, 0, 0, 0, 0, 0],
+  )
+  timeStamp += 200
+  assert.equal(scroll(32), 1)
+  assert.equal(scroll(-42), -1)
 })
