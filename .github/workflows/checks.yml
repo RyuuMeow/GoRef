@@ -30,13 +30,13 @@ jobs:
         run: node tests/windows-launch.mjs
       - name: Check linked Box windows and shared project saving in Edge
         run: node tests/linked-windows.mjs
-      - name: Check tear-off and reattachment in the Windows application
-        run: node tests/native.mjs --linked-box
       - name: Check the desktop build's language and preferences in Edge
         run: node tests/ui.mjs --defaults
       - run: npm run build:web
       - name: Check zoom continuity and large boards in both builds in Edge
         run: node tests/performance.mjs
+      - name: Check linked edits and saves in isolated native Windows views
+        run: node tests/windows-box.mjs
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15

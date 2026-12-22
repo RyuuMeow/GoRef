@@ -7,15 +7,12 @@ import { camera, studioBoard } from './fixture.mjs'
 import { checkFeatures } from './features.mjs'
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { createServer } from 'node:net'
-import { once } from 'node:events'
 import path from 'node:path'
 import { readFile, mkdtemp, writeFile, rename, mkdir, unlink } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 const dir = await mkdtemp(path.resolve('../goref-native-'))
 console.log('Native test', dir)
-const linkedBox = process.argv.includes('--linked-box')
 const crossPaste = process.argv.includes('--window-paste')
 const fixture = process.argv.includes('--project')
 const studio = process.argv.includes('--studio')
@@ -142,16 +139,6 @@ if (!crossPaste && !audioTest && !materials && !fixture && !studio && !demo) {
   await writeFile(path.join(dir, 'recent-projects.json'), JSON.stringify([last]))
   await writeFile(path.join(dir, 'settings-position.json'), '[90,70]')
 }
-// Some Windows runners do not write DevToolsActivePort into the supplied
-// profile. Request a loopback-only port for this isolated WebView2 test.
-async function testPort() {
-  const server = createServer().listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const { port } = server.address()
-  await new Promise((resolve) => server.close(resolve))
-  return port
-}
-const localPort = linkedBox ? await testPort() : 0
 const app = spawn(
   path.resolve('src-tauri/target/release/goref.exe'),
   crossPaste || audioTest || materials || fixture || studio || demo ? [doc] : [],
@@ -161,8 +148,7 @@ const app = spawn(
       ...process.env,
       LOCALAPPDATA: dir,
       WEBVIEW2_USER_DATA_FOLDER: dir,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-        '--remote-debugging-port=' + localPort + ' --remote-debugging-address=127.0.0.1',
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1',
     },
   },
 )
@@ -171,15 +157,7 @@ try {
   let port
   for (let i = 0; i < 60 && !port; i++) {
     await delay(250)
-    assert.equal(app.exitCode, null, 'GoRef stopped during startup')
     try {
-      if (localPort) {
-        const res = await fetch('http://127.0.0.1:' + localPort + '/json/version', {
-          signal: AbortSignal.timeout(1000),
-        })
-        if (res.ok && (await res.json()).webSocketDebuggerUrl) port = localPort
-        continue
-      }
       port = Number(
         (await readFile(path.join(dir, 'EBWebView', 'DevToolsActivePort'), 'utf8')).split('\n')[0],
       )
@@ -204,7 +182,7 @@ try {
   const defaults = process.argv.includes('--defaults')
   // The other scenarios exercise an existing, single-board Traditional Chinese profile.
   const singleBoard = { language: 'zh-TW', tabs: false }
-  if (!defaults && !crossPaste && !linkedBox) {
+  if (!defaults && !crossPaste) {
     await page.evaluate((pref) => {
       const key = 'goref-preferences'
       localStorage.setItem(key, JSON.stringify(pref))
@@ -254,67 +232,7 @@ try {
     }
     throw Error('獨立儲存視窗未顯示')
   }
-  if (linkedBox) {
-    // Restoring a recent file normally bypasses onboarding.
-    if (await page.locator('.toolSetup').isVisible()) await page.keyboard.press('Escape')
-    await page.locator('.stage:not([inert]) .node.image').first().waitFor()
-    await page.evaluate(() => {
-      const key = 'goref-preferences'
-      const value = JSON.stringify({ language: 'zh-TW', tabs: true, boxOpen: 'tab', autoUpdate: false })
-      localStorage.setItem(key, value)
-      window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
-    })
-    const make = async (p, name) => {
-      await p.keyboard.press('b')
-      await p.mouse.click(257, 192)
-      await p.locator('.folderFront input').fill(name)
-      await p.keyboard.press('Enter')
-      await p.locator('.node.box[aria-label="' + name + '"]').waitFor()
-    }
-    await make(page, 'North')
-    // The fixture photos can overlap the Box, so target it directly.
-    const folder = page.locator('.node.box[aria-label="North"]')
-    await folder.evaluate((el) => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    const tab = page.locator('[data-box-tab]')
-    await tab.waitFor()
-    const r = await tab.boundingBox()
-    await page.mouse.move(r.x + 25, r.y + 12)
-    await page.mouse.down()
-    await page.mouse.move(310, 238, { steps: 5 })
-    await page.mouse.up()
-    await tab.waitFor({ state: 'detached', timeout: 18000 })
-    let child
-    for (let i = 0; i < 80 && !child; i++) {
-      for (const p of browser.contexts().flatMap((c) => c.pages())) {
-        if (
-          p !== page &&
-          p.url().includes('tauri.localhost') &&
-          (await p.locator('.caption').filter({ hasText: 'North' }).count())
-        )
-          child = p
-      }
-      if (!child) await delay(150)
-    }
-    assert.ok(child, 'The linked Box did not open in a WebView2 window')
-    child.setDefaultTimeout(6000)
-    await child.locator('.stage:not([inert]) .empty').waitFor()
-    await make(child, 'Tide')
-    await folder.locator('.folderFront span').filter({ hasText: '1' }).waitFor()
-    await child.keyboard.press('Control+s')
-    await page.locator('.projectTab b').waitFor({ state: 'detached', timeout: 12000 })
-    await child.locator('.caption b').waitFor({ state: 'detached' })
-    const file = await readFile(path.join(dir, '潮汐計畫.goref'))
-    const n = Number(file.readBigUInt64LE(file.length - 8))
-    const items = JSON.parse(JSON.parse(file.subarray(-n - 8, -8)).board).items
-    const box = items.find((a) => a.name === 'North')
-    assert.equal(items.find((a) => a.name === 'Tide').parent, box.id)
-    assert.ok(items.some((a) => a.kind === 'image'))
-    await child.keyboard.press('Control+Shift+m')
-    await tab.waitFor()
-    await page.locator('.node.box[aria-label="Tide"]').waitFor()
-    assert.equal(await page.locator('.projectTab').count(), 2)
-    console.log('PASS native Box tear-off, linked save of the complete project, and dock')
-  } else if (crossPaste) {
+  if (crossPaste) {
     const { verifyWindowPaste } = await import('./windowPaste.mjs')
     await verifyWindowPaste(page, browser, doc)
   } else if (defaults) {

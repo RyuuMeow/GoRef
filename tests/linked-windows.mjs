@@ -82,6 +82,15 @@ const make = async (p, name, x = 352, y = 310) => {
   await p.keyboard.press('Enter')
   await p.locator('.node.box[aria-label="' + name + '"]').waitFor()
 }
+// The host can finish closing a child before Playwright sends keyup.
+async function closeWith(p, key) {
+  assert.equal(p.isClosed(), false)
+  const closed = p.waitForEvent('close')
+  await p.keyboard.press(key).catch((e) => {
+    if (!p.isClosed()) throw e
+  })
+  await closed
+}
 const waitForWindow = async () => {
   for (let i = 0; i < 80; i++) {
     const p = windows.get(opened.at(-1)?.label)
@@ -131,7 +140,7 @@ try {
   assert.equal(item('Tide').parent, item('North').id)
   assert.equal(await p.locator('.projectTab b').count(), 0)
   assert.equal(await child.locator('.caption b').count(), 0)
-  await child.keyboard.press('Control+Shift+m')
+  await closeWith(child, 'Control+Shift+m')
   await view.waitFor()
   await p.locator('.node.box[aria-label="Tide"]').waitFor()
   assert.equal(await p.locator('.projectTab').count(), 2)
@@ -145,7 +154,7 @@ try {
   await second.locator('.stage:not([inert])').waitFor()
   await second.locator('.node.box[aria-label="Swell"]').click()
   assert.deepEqual(prompts, ['main'])
-  await second.keyboard.press('Control+w')
+  await closeWith(second, 'Control+w')
   await folder.getByText('2 項').waitFor()
   await p.keyboard.press('Control+s')
   await p.locator('.projectTab b').waitFor({ state: 'detached' })
