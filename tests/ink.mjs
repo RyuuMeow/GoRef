@@ -51,6 +51,10 @@ export async function verifyInk(page, dir) {
   await key('r')
   await drag(650, 320, 100, 65)
   await key('v')
+  await drag(670, 340, 60, 25)
+  assert.equal(await find('.node.selected').count(), 0, 'marquee inside the hollow rectangle')
+  await drag(730, 365, 40, -25)
+  assert.equal(await find('.node.shape.selected').count(), 1, 'marquee crossing the right edge')
   await drag(200, 140, 640, 305)
   assert.equal(await find('.node.selected').count(), 2)
   const width = async () => (await find('.node.shape').boundingBox()).width

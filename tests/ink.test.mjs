@@ -4,9 +4,47 @@ import { stabilize, beginStroke } from '../src/ink.ts'
 import { pt, rect, item, arrange, resizable, inkScale, scaleSize } from '../src/model.ts'
 import { cropped, uncrop } from '../src/crop.ts'
 import { appPrefs } from '../src/preferences.ts'
+import { makeShape } from '../src/objects.ts'
+import { marqueeHits } from '../src/paths.ts'
 
 const brush = { weight: 4, pattern: 'dashed', color: '#005bba' }
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, a + ' != ' + b)
+test('a marquee inside an outline selects its contents and only picks up the outline at the stroke', () => {
+  const frame = makeShape('rectangle', pt(110, 100), pt(10, 20), 8, brush.color, false)
+  const photo = item('image', 'Photo', rect(45, 40, 20, 20))
+  const inside = rect(15, 25, 90, 70)
+  assert.deepEqual([frame, photo].filter((a) => marqueeHits(a, inside)), [photo])
+  assert.equal(marqueeHits(photo, rect(48, 45, 2, 2)), true)
+  for (const pattern of ['solid', 'dashed', 'dotted']) {
+    const a = { ...frame, pattern }
+    assert.equal(marqueeHits(a, inside), false)
+    for (const edge of [rect(14, 40, 6, 5), rect(50, 24, 2, 5), rect(98, 40, 8, 4), rect(50, 92, 8, 4)])
+      assert.equal(marqueeHits(a, edge), true)
+    assert.equal(marqueeHits(a, rect(0, 10, 120, 100)), true)
+    assert.equal(marqueeHits(a, rect(114, 60, 8, 5)), true)
+    assert.equal(marqueeHits(a, rect(115, 60, 8, 5)), false)
+  }
+  const half = cropped(frame, rect(0.5, 0, 0.5, 1))
+  assert.equal(marqueeHits(half, rect(0, 40, 80, 10)), false)
+  assert.equal(marqueeHits(half, rect(90, 40, 30, 10)), true)
+})
+test('line and arrow selection follows their direction and includes the arrowhead', () => {
+  const line = makeShape('line', pt(110, 20), pt(10, 120), 4, brush.color, false)
+  assert.equal(marqueeHits(line, rect(15, 25, 12, 10)), false)
+  assert.equal(marqueeHits(line, rect(58, 68, 4, 4)), true)
+  const arrow = makeShape('arrow', pt(0, 0), pt(100, 0), 4, brush.color, false)
+  assert.equal(marqueeHits(arrow, rect(85, 7, 3, 3)), true)
+  assert.equal(marqueeHits(arrow, rect(35, 7, 3, 3)), false)
+})
+test('a resized freehand loop has an empty center and a selectable outline', () => {
+  const stroke = beginStroke(pt(12, 32), brush, 0, 1)
+  for (const p of [pt(112, 32), pt(112, 132), pt(12, 132), pt(12, 32)]) stroke.append(p)
+  const loop = stroke.draw()
+  const large = { ...loop, ...scaleSize(loop, 2) }
+  assert.equal(marqueeHits(large, rect(55, 55, 100, 100)), false)
+  assert.equal(marqueeHits(large, rect(210, 100, 4, 20)), true)
+  assert.equal(marqueeHits(large, rect(20, 36, 4, 2)), true)
+})
 test('stabilization preserves endpoints and straight lines and reduces noise consistently across zoom', () => {
   const rough = Array.from({ length: 61 }, (_, i) => pt(i * 2, i === 0 || i === 60 ? 0 : i % 2 ? -2 : 2))
   assert.equal(stabilize(rough, 0, 1), rough)

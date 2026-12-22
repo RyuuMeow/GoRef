@@ -113,6 +113,7 @@ import './boxViews.css'
 import { Tabs, detached, type Sheet, type BoxViews, type BoxPosition } from './tabs.ts'
 import { TabBar } from './TabBar.tsx'
 import { beginStroke } from './ink.ts'
+import { marqueeHits } from './paths.ts'
 import { extract } from './colors.ts'
 import { source, droppedFiles, win, desktop, release, load, save, visit } from './storage.ts'
 import { useImports } from './imports.ts'
@@ -2419,13 +2420,13 @@ function App() {
         break
       }
       case 'box': {
-        const r = box(p, g.start)
-        outline(r)
+        outline(box(p, g.start))
+        const selection = box(world(p, g.v), world(g.start, g.v))
         S([
           ...new Set([
             ...g.add,
             ...grouped(
-              g.items.filter((a) => intersects(r, display(a, g.v))),
+              g.items.filter((a) => marqueeHits(a, selection)),
               e.altKey,
             ),
           ]),
