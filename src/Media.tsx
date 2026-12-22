@@ -94,12 +94,14 @@ export function BoxFace({
   a,
   contents,
   zoom = 1,
+  expanded = false,
   target,
   children,
 }: {
   a: Item
   contents: Item[]
   zoom?: number
+  expanded?: boolean
   target: boolean
   children?: ReactNode
 }) {
@@ -113,26 +115,51 @@ export function BoxFace({
   const covers = contents.filter((i) => i.kind === 'image' && !i.asset?.missing).slice(-3)
   return (
     <div
-      className={'boxFace' + (target ? ' target' : '')}
+      className={'boxFace' + (target ? ' target' : '') + (expanded ? ' open' : '')}
       style={{ color: ink, '--folder': color, '--box-scale': scale } as React.CSSProperties}
     >
       <svg viewBox="0 0 200 132" preserveAspectRatio="none" className="folderBody" aria-hidden="true">
-        <path
-          d="M0 34V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q199 20 199 34V50H0Z"
-          fill="color-mix(in srgb,var(--folder) 65%,white)"
-        />
-        <path
-          d="M0 34Q0 20 14 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
-          fill="var(--folder)"
-        />
-        <path
-          className="boxContour"
-          vectorEffect="non-scaling-stroke"
-          d="M0 118V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
-          fill="none"
-        />
+        {expanded ? (
+          <>
+            <path
+              d="M0 116V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q199 20 199 34V116Q199 132 184 132H16Q0 132 0 116Z"
+              fill="color-mix(in srgb,var(--folder) 76%,black)"
+            />
+            <rect x="12" y="22" width="175" height="80" rx="6" fill="#fff" opacity=".56" />
+            <rect x="8" y="29" width="184" height="80" rx="6" fill="#fff" opacity=".95" />
+            <path
+              d="M0 53Q-2 39 12 39H188Q202 39 200 53L193 120Q192 132 179 132H21Q8 132 7 120Z"
+              fill="var(--folder)"
+            />
+            <path
+              d="M87 60L100 73L113 60"
+              stroke="currentColor"
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </>
+        ) : (
+          <>
+            <path
+              d="M0 34V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q199 20 199 34V50H0Z"
+              fill="color-mix(in srgb,var(--folder) 65%,white)"
+            />
+            <path
+              d="M0 34Q0 20 14 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
+              fill="var(--folder)"
+            />
+            <path
+              className="boxContour"
+              vectorEffect="non-scaling-stroke"
+              d="M0 118V13Q0 1 12 1H69Q76 1 81 6L91 16Q95 20 102 20H186Q200 20 200 34V118Q200 132 186 132H14Q0 132 0 118Z"
+              fill="none"
+            />
+          </>
+        )}
       </svg>
-      {!!covers.length && (
+      {!expanded && !!covers.length && (
         <div className="covers">
           {covers.map((i) => {
             const pixels = coverPixels(i, covers.length, liveScale, devicePixelRatio)

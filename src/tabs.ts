@@ -5,7 +5,7 @@ import { listen } from '@tauri-apps/api/event'
 import { flushSync } from 'react-dom'
 import { menuColors } from './preferences.ts'
 import { tr } from './i18n.ts'
-import type { Board, Item, Mode, View, CanvasPrefs, Point } from './model.ts'
+import type { Board, Item, Mode, View, CanvasPrefs, Point, Rect } from './model.ts'
 import { uid } from './model.ts'
 import { desktop, win, load } from './storage.ts'
 import { Playheads } from './playheads.ts'
@@ -21,6 +21,7 @@ type BoxPosition = Pick<Sheet, 'scope' | 'view' | 'w' | 'h' | 'fit' | 'back' | '
 export type BoxViews = { active: string; positions: Map<string, BoxPosition | undefined> }
 export type Sheet = {
   boxViews?: BoxViews
+  expanded?: Map<string, Rect>
   project: string
   board: Board
   saved: Board
@@ -45,6 +46,25 @@ export type Sheet = {
   dirty: boolean
 }
 export type Tab = { sheet: Sheet; pinned: boolean; recovered?: boolean }
+// A tab in the strip can show a whole project or a linked Box. Only the
+// owner holds a Sheet, so all views share save, undo, resources and recovery.
+export type TabView = { owner: Tab; key: string; title: string }
+const boxTitles = new WeakMap<Board, Map<string, string>>()
+function viewsOf(owner: Tab): TabView[] {
+  const { board, boxViews, title } = owner.sheet
+  const entries = [{ owner, key: '', title }]
+  if (!boxViews) return entries
+  let names = boxTitles.get(board)
+  if (!names) {
+    names = new Map(board.items.filter((a) => a.kind === 'box').map((a) => [a.id, a.name]))
+    boxTitles.set(board, names)
+  }
+  for (const key of boxViews.positions.keys()) {
+    const label = names.get(key)
+    if (key && label !== undefined) entries.push({ owner, key, title: label })
+  }
+  return entries
+}
 type WireTab = {
   sheet: Omit<Sheet, 'playheads'> & { positions: ReturnType<Playheads['snapshot']> }
   pinned: boolean
@@ -52,6 +72,8 @@ type WireTab = {
 type Entry = { doc: string; path: string; pinned: boolean }
 type Session = { files: [string, boolean][]; active: number }
 type Editor = {
+  showBox: (key: string) => void
+  closeBox: (key: string) => void
   refresh: () => void
   apply: (s: Sheet) => void
   create: (data?: NonNullable<Awaited<ReturnType<typeof load>>>) => Sheet
@@ -131,7 +153,7 @@ export function dragPreview(
   }
 }
 export function insertion(x: number) {
-  const list = Array.from(document.querySelectorAll<HTMLElement>('.projectTab'))
+  const list = Array.from(document.querySelectorAll<HTMLElement>('.projectTab:not([data-box-tab])'))
   const at = list.findIndex((el) => {
     const r = el.getBoundingClientRect()
     return x < r.left + r.width / 2
@@ -173,7 +195,14 @@ export class Tabs {
   private confirmations = new Map<string, (ok: boolean) => void>()
   private frozen = false
   private shuttingDown = false
+  get views() {
+    return this.list.flatMap(viewsOf)
+  }
+  get activeKey() {
+    return this.active.sheet.boxViews?.active ?? ''
+  }
   get bar() {
+    if (this.list.some((t) => t.sheet.boxViews)) return true
     return (
       this.enabled &&
       !detached &&
@@ -336,6 +365,27 @@ export class Tabs {
   }
   select(tab: Tab) {
     if (tab !== this.active && this.prepare()) this.show(tab)
+  }
+  selectView(tab: Tab, key: string) {
+    if ((tab === this.active && key === this.activeKey) || !this.list.includes(tab) || !this.prepare()) return
+    if (tab !== this.active) this.show(tab)
+    // show() binds the destination editor synchronously.
+    if (key !== this.activeKey) this.editor.showBox(key)
+  }
+  closeView(tab: Tab, key: string) {
+    if (!key) return void this.close([tab])
+    if (this.busy) return
+    if (tab === this.active) return this.editor.closeBox(key)
+    const sheet = tab.sheet
+    const views = sheet.boxViews
+    if (!views?.positions.has(key)) return
+    const positions = new Map(views.positions)
+    positions.delete(key)
+    const active = views.active === key ? '' : views.active
+    const saved = positions.get(active)
+    if (saved) positions.set(active, undefined)
+    tab.sheet = { ...sheet, ...saved, boxViews: positions.size > 1 ? { active, positions } : undefined }
+    this.editor.refresh()
   }
   private add(tab: Tab, at = this.list.length, replace = false) {
     const s = this.active.sheet
@@ -533,7 +583,20 @@ export class Tabs {
     this.select(tab)
     if (!this.busy && this.active === tab) fn()
   }
-  context(tab: Tab): Command[] {
+  context(tab: Tab, key = ''): Command[] {
+    if (key)
+      return [
+        [tr('Save'), () => this.run(tab, () => void this.editor.save(false)), 'Ctrl+S', false, 'save'],
+        [
+          tr('Save as…'),
+          () => this.run(tab, () => void this.editor.save(true)),
+          'Ctrl+Shift+S',
+          false,
+          'saveAs',
+        ],
+        null,
+        [tr('Close tab'), () => this.closeView(tab, key), 'Ctrl+W', false, 'close'],
+      ]
     const s = tab.sheet
     const at = this.list.indexOf(tab)
     const close = (
@@ -599,15 +662,22 @@ export class Tabs {
     ]
   }
   shortcut(key: string, shift: boolean) {
-    if (!this.enabled) return false
-    if (key === 'm' && shift && desktop) detached ? this.merge() : void this.detach(this.active)
-    else if (key === 't') shift ? this.reopen() : this.create()
-    else if (key === 'w') void this.close([this.active])
-    else if (!detached && ['tab', 'pageup', 'pagedown'].includes(key)) {
+    if (!this.enabled && !this.bar) return false
+    if (key === 'm' && shift && desktop && this.enabled && !this.activeKey)
+      detached ? this.merge() : void this.detach(this.active)
+    else if (key === 't' && this.enabled) shift ? this.reopen() : this.create()
+    else if (key === 'w' && (this.enabled || this.activeKey)) this.closeView(this.active, this.activeKey)
+    else if (
+      (!detached || this.bar) &&
+      (['tab', 'pageup', 'pagedown'].includes(key) || /^[1-9]$/.test(key))
+    ) {
+      const views = this.views
+      const i = views.findIndex((v) => v.owner === this.active && v.key === this.activeKey)
       const previous = key === 'pageup' || (key === 'tab' && shift)
-      this.select(this.list[(this.index + (previous ? -1 : 1) + this.list.length) % this.list.length])
-    } else if (!detached && /^[1-9]$/.test(key)) this.select(this.list[Number(key) - 1] ?? this.active)
-    else return false
+      const dest =
+        views[/^[1-9]$/.test(key) ? Number(key) - 1 : (i + (previous ? -1 : 1) + views.length) % views.length]
+      if (dest) this.selectView(dest.owner, dest.key)
+    } else return false
     return true
   }
   private abortTransfer() {

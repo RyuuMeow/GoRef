@@ -78,6 +78,14 @@ header[data-tabs] {
   opacity: 1;
   pointer-events: auto;
 }
+@media (pointer: coarse) {
+  .projectTab[aria-selected='true'] .closeTab {
+    width: 24px;
+    height: 24px;
+    pointer-events: auto;
+    opacity: 1;
+  }
+}
 .projectTab .closeTab:hover {
   background: color-mix(in srgb, var(--text) 12%, transparent);
   color: var(--text);

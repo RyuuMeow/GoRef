@@ -1,0 +1,128 @@
+import { bounds, pt, rect, type Item, type Point, type Rect } from './model.ts'
+
+// Expanded canvases use the same world units as the board. Only their origin
+// changes. Freeze the initial bounds until collapse so repositioning a child
+// never recenters its siblings or changes the drop zone mid-gesture.
+export type Expanded = Map<string, Rect>
+type Panel = { box: Item; area: Rect; origin: Point; depth: number }
+export type Drop = { ids: Set<string>; parent?: string }
+
+export function inlineBoxes(
+  roots: Item[],
+  contents: Map<string, Item[]>,
+  expanded: Expanded,
+  scope?: string,
+) {
+  const level = expanded.size ? [...roots] : roots
+  const panels = new Map<string, Panel>()
+  const originals = new Map<string, Item>()
+  const pad = 32
+  // Append children in parent-first order, even for old files with a different
+  // storage order. Hidden subtrees are not projected.
+  if (expanded.size)
+    for (const box of level) {
+      if (box.kind !== 'box') continue
+      const base = expanded.get(box.id)
+      if (!base || panels.has(box.id)) continue
+      const children = contents.get(box.id) ?? []
+      const x = box.x,
+        y = box.y + box.h + 12
+      const origin = pt(x + pad - base.x, y + pad - base.y)
+      let area = rect(x, y, Math.max(box.w, 320, base.w + pad * 2), Math.max(190, base.h + pad * 2))
+      if (children.length) {
+        const b = bounds(children)
+        area = bounds([area, rect(origin.x + b.x - pad, origin.y + b.y - pad, b.w + pad * 2, b.h + pad * 2)])
+      }
+      panels.set(box.id, {
+        box,
+        origin,
+        area,
+        depth: panels.size + 1,
+      })
+      for (const a of children) {
+        originals.set(a.id, a)
+        level.push({ ...a, x: a.x + origin.x, y: a.y + origin.y })
+      }
+    }
+  const projected = panels.size ? new Map(level.map((a) => [a.id, a])) : undefined
+  const stack = [...panels.values()].reverse()
+  function within(parent: string | undefined, ids: Set<string>) {
+    while (parent && panels.has(parent)) {
+      if (ids.has(parent)) return true
+      parent = panels.get(parent)!.box.parent
+    }
+    return false
+  }
+  function rootsOnly(ids: Set<string>) {
+    if (!panels.size) return ids
+    return new Set([...ids].filter((id) => !within(projected!.get(id)?.parent, ids)))
+  }
+  function at(p: Point, exclude?: Set<string>) {
+    for (const { box, area } of stack) {
+      if (box.locked || (exclude && within(box.id, exclude))) continue
+      if (p.x >= area.x && p.x <= area.x + area.w && p.y >= area.y && p.y <= area.y + area.h) return box.id
+    }
+    return scope
+  }
+  function local(a: Item): Item {
+    const origin = a.parent ? panels.get(a.parent)?.origin : undefined
+    if (!origin) return a
+    if (projected?.get(a.id) === a) return originals.get(a.id)!
+    return { ...a, x: a.x - origin.x, y: a.y - origin.y }
+  }
+  // Commit only the visible portion. Original local coordinates of descendants
+  // stay intact when their container moves, including locked children.
+  function write(board: Item[], edited: Item[], drop?: Drop, placement?: Point) {
+    if (!panels.size)
+      return [
+        ...board.filter((a) => a.parent !== scope),
+        ...edited.map((a) => (a.parent === scope ? a : { ...a, parent: scope })),
+      ]
+    const peers = board.filter((a) => a.parent !== scope && !originals.has(a.id))
+    const dest = placement && at(placement)
+    for (const a of edited) {
+      const prior = projected?.get(a.id)
+      if (drop && within(a.parent, drop.ids)) {
+        peers.push(originals.get(a.id) ?? a)
+        continue
+      }
+      const parent = drop?.ids.has(a.id)
+        ? drop.parent
+        : prior
+          ? prior.parent
+          : placement
+            ? dest
+            : at(pt(a.x + a.w / 2, a.y + a.h / 2))
+      // Explicitly remove the parent when dragging back to the main canvas.
+      peers.push(local(a.parent === parent ? a : { ...a, parent }))
+    }
+    return peers
+  }
+  // The transient drag model carries only directly manipulated objects. The
+  // display also follows all ancestor translations, without saving them twice.
+  function preview(temp: Item[] | null) {
+    if (!temp || !panels.size) return { items: temp ?? level, frames: panels }
+    const moved = new Map<string, Point>()
+    const frames = new Map(panels)
+    const byId = new Map(temp.map((a) => [a.id, a]))
+    for (const [id, panel] of panels) {
+      const { box, area } = panel
+      const next = byId.get(id)
+      if (!next) continue
+      const delta =
+        (box.parent && moved.get(box.parent)) || pt(next.x - box.x, next.y + next.h - box.y - box.h)
+      if (!delta.x && !delta.y) continue
+      moved.set(id, delta)
+      frames.set(id, { ...panel, area: { ...area, x: area.x + delta.x, y: area.y + delta.y } })
+    }
+    const items = !moved.size
+      ? temp
+      : temp.map((a) => {
+          const delta = a.parent && moved.get(a.parent)
+          const before = projected!.get(a.id)
+          return delta && before ? { ...a, x: before.x + delta.x, y: before.y + delta.y } : a
+        })
+    return { items, frames }
+  }
+  return { level, panels, at, within, rootsOnly, local, write, preview }
+}

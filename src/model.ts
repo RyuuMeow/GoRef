@@ -113,7 +113,7 @@ export function intersects(a: Rect, b: Rect) {
   return a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
 }
 // All measurements are in board pixels at 100%. Apply the view only at render time.
-export function display(a: Item, v: View) {
+export function display(a: Rect, v: View) {
   return { ...screen(a, v), w: a.w * v.z, h: a.h * v.z }
 }
 export function fit(items: Rect[], width: number, height: number, limit = 16) {

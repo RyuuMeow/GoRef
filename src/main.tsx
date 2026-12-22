@@ -108,7 +108,8 @@ import {
   kindOf,
 } from './model.ts'
 import { TabTransfer } from './TabTransfer.tsx'
-import { BoxTabs, BoxExpansion } from './BoxViews'
+import { inlineBoxes, type Expanded, type Drop } from './inlineBoxes'
+import './boxViews.css'
 import { Tabs, detached, type Sheet, type BoxViews } from './tabs.ts'
 import { TabBar } from './TabBar.tsx'
 import { beginStroke } from './ink.ts'
@@ -236,6 +237,7 @@ type Gesture = {
   video?: HTMLElement
   right?: boolean
   target?: string
+  drop?: Drop
   alternate?: boolean
 }
 const pos = (r: Rect) => ({ left: r.x, top: r.y, width: r.w, height: r.h })
@@ -350,7 +352,7 @@ function App() {
   const idSet = useMemo(() => new Set(ids), [ids])
   const [scope, setScope] = useState<string | undefined>()
   const [boxViews, setBoxViews] = useState<BoxViews>()
-  const [expanded, expandBox] = useState<string>()
+  const [expanded, expandBox] = useState<Expanded>(() => new Map())
   const boxes = useMemo(() => {
     const map = new Map<string, Item>()
     if (boxViews) for (const a of board.items) if (a.kind === 'box') map.set(a.id, a)
@@ -391,7 +393,7 @@ function App() {
       window.removeEventListener('focus', refresh)
     }
   }, [saved, savedMode])
-  const { level, contents } = useMemo(() => {
+  const { level: roots, contents } = useMemo(() => {
     const level: Item[] = []
     const contents = new Map<string, Item[]>()
     for (const item of board.items) {
@@ -409,10 +411,15 @@ function App() {
     }
     return { level, contents }
   }, [board.items, folder?.id, linkStatus])
-  const items = temp || level,
-    selected = useMemo(() => items.filter((a) => idSet.has(a.id)), [items, idSet]),
+  const inline = useMemo(
+    () => inlineBoxes(roots, contents, expanded, folder?.id),
+    [roots, contents, expanded, folder?.id],
+  )
+  const { level } = inline
+  const { items, frames } = useMemo(() => inline.preview(temp), [inline, temp])
+  const selected = useMemo(() => items.filter((a) => idSet.has(a.id)), [items, idSet]),
     one = selected[0]
-  const expandedBox = expanded && one?.id === expanded && one.kind === 'box' ? one : undefined
+  const expandedBox = one?.kind === 'box' && expanded.has(one.id)
   const lockedItems = useMemo(() => new Map(level.filter((a) => a.locked).map((a) => [a.id, a])), [level])
   const hasLocked = selected.some((a) => a.locked)
   const allLocked = !!one && selected.every((a) => a.locked)
@@ -703,19 +710,12 @@ function App() {
     future.current = []
     B(next)
   }
-  function change(list: Item[], key?: string) {
+  function change(list: Item[], key?: string, drop?: Drop, placement?: Point) {
     // Locking and unlocking have their own transaction. Ordinary edits, even
     // batched edits from mixed selections, must retain locked item contents.
     if (lockedItems.size) list = list.map((a) => lockedItems.get(a.id) ?? a)
     if (list.length === level.length && list.every((a, i) => a === level[i])) return
-    const peers = board.items.filter((a) => a.parent !== folder?.id)
-    commit(
-      {
-        ...board,
-        items: [...peers, ...list.map((a) => (a.parent === folder?.id ? a : { ...a, parent: folder?.id }))],
-      },
-      key,
-    )
+    commit({ ...board, items: inline.write(board.items, list, drop, placement) }, key)
   }
   function toggleItemLock(members: string[]) {
     if (editLocked || !members.length) return
@@ -756,7 +756,7 @@ function App() {
           (a) =>
             a.id === keepModel &&
             (a.kind === 'model' || a.kind === 'mindmap') &&
-            a.parent === folder?.id &&
+            (a.parent === folder?.id || (a.parent && inline.panels.has(a.parent))) &&
             !a.locked &&
             !a.asset?.missing,
         )
@@ -829,7 +829,7 @@ function App() {
     markCanvas(c)
     setRename(undefined)
     setBoxViews(undefined)
-    expandBox(undefined)
+    expandBox(new Map())
     returnViews.current.clear()
     setScope(undefined)
     importer.cancel()
@@ -1025,7 +1025,7 @@ function App() {
     const arranged = list.length > 1 ? arrange(list, 'grid', canvas.gap, canvas.cols) : list
     const b = center(bounds(arranged))
     const placed = arranged.map((a) => ({ ...a, x: a.x + at.x - b.x, y: a.y + at.y - b.y }))
-    change([...items, ...placed])
+    change([...items, ...placed], undefined, undefined, at)
     pick(placed.map((a) => a.id))
     const region = bounds(placed.map((a) => display(a, view)))
     if (region.w > aw * 0.9 || region.h > ah * 0.9) focus(placed, view.z)
@@ -1236,7 +1236,7 @@ function App() {
     T('select')
     const a = textItem()
     if (!a) return
-    change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a])
+    change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a], undefined, undefined, a)
     S([a.id])
   }
   const targetText =
@@ -1295,7 +1295,7 @@ function App() {
         current = value
         const result = apply(value)
         if (result && !lockedItems.has(result.id)) {
-          next = unchanged() ? board : { ...board, items: merge(board.items, [result]) }
+          next = unchanged() ? board : { ...board, items: merge(board.items, [inline.local(result)]) }
           B(next)
         }
       },
@@ -1578,7 +1578,6 @@ function App() {
       importer.cancel()
       cancelClick()
       dismiss()
-      expandBox(undefined)
       if (from !== close && (!from || boxes.has(from)))
         positions.set(from, {
           scope: folder?.id,
@@ -1592,7 +1591,9 @@ function App() {
       const saved = positions.get(key)
       const restore = saved && (!saved.scope || boxes.has(saved.scope)) && (!select || saved.scope === parent)
       const target = restore ? saved.scope : key || parent
-      const list = next.filter((i) => i.parent === target)
+      const roots = next.filter((i) => i.parent === target)
+      const list =
+        expanded.size && next === board.items ? inlineBoxes(roots, contents, expanded, target).level : roots
       const picked = restore && saved.ids.length ? new Set(saved.ids) : undefined
       setScope(target)
       T('select')
@@ -1624,19 +1625,24 @@ function App() {
     if (viewer || mode === 'page') return enterBox(a.id)
     if (mode === 'tab') return showBoxTab(a.id)
     pick([a.id])
-    if (expanded === a.id) return expandBox(undefined)
-    expandBox(a.id)
-    const r = display(a, view)
-    // Make space below the Box without moving any objects on the board.
-    const dx = clamp(r.x + r.w / 2, 170, aw - 170) - (r.x + r.w / 2)
-    const dy = clamp(r.y + r.h, 92, ah - (contents.has(a.id) ? 208 : 134)) - (r.y + r.h)
-    if (dx || dy) {
-      isFit.current = false
-      V({ ...view, x: view.x + dx, y: view.y + dy })
+    const next = new Map(expanded)
+    if (next.has(a.id)) next.delete(a.id)
+    else {
+      next.set(a.id, bounds(contents.get(a.id) ?? []))
+      // Leave room for the first row of content without changing the zoom.
+      const r = display(a, view)
+      const dy = Math.min(0, ah - r.y - r.h - 196)
+      if (dy < 0) {
+        isFit.current = false
+        V({ ...view, y: view.y + dy })
+      }
     }
+    expandBox(next)
+  }
+  function doubleClickBox(a: Item) {
+    openBox(a, expanded.has(a.id) ? 'expand' : options.boxOpen)
   }
   function enterBox(parent?: string, next = board.items, select: string[] = []) {
-    expandBox(undefined)
     if (folder && boxViews?.active === folder.id && parent === folder.parent) {
       const dest = parent && boxViews.positions.has(parent) ? parent : ''
       return showBoxTab(dest, undefined, next, select, parent)
@@ -1694,8 +1700,8 @@ function App() {
       parent: folder?.id,
       color: defaults.box,
     })
-    const next = [...board.items, box]
-    commit({ ...board, items: pack ? transfer(next, idSet, box.id) : next })
+    const next = [...board.items, inline.local({ ...box, parent: inline.at(at) })]
+    commit({ ...board, items: pack ? transfer(next, inline.rootsOnly(idSet), box.id) : next })
     pick([box.id])
     setRename({ where: 'canvas', id: box.id, name })
     const r = display(box, view)
@@ -1703,7 +1709,7 @@ function App() {
       focus([box], 1.28)
   }
   function moveInto(dest?: string) {
-    const next = transfer(board.items, idSet, dest)
+    const next = transfer(board.items, inline.rootsOnly(idSet), dest)
     if (next === board.items) return
     commit({ ...board, items: next })
     if (folder && dest === folder.parent)
@@ -1954,13 +1960,17 @@ function App() {
         break
       }
       case 'duplicate': {
-        const copies = copyTree(board.items, idSet, 28 / view.z)
+        const copies = copyTree(board.items, inline.rootsOnly(idSet), 28 / view.z)
         if (copies.some(hasCut)) {
           void duplicateCut(copies)
           break
         }
         commit({ ...board, items: [...board.items, ...copies] })
-        S(copies.filter((a) => a.parent === folder?.id).map((a) => a.id))
+        S(
+          copies
+            .filter((a) => a.parent === folder?.id || (a.parent && inline.panels.has(a.parent)))
+            .map((a) => a.id),
+        )
         break
       }
       case 'lock':
@@ -1996,10 +2006,12 @@ function App() {
     }
   }
   function grouped(list: Item[], alt = false) {
-    const g = new Set(list.map((a) => a.group).filter(Boolean))
-    return !g.size || alt
+    const groups = new Set(list.filter((a) => a.group).map((a) => JSON.stringify([a.parent, a.group])))
+    return !groups.size || alt
       ? list.map((a) => a.id)
-      : items.filter((a) => g.has(a.group) || list.includes(a)).map((a) => a.id)
+      : items
+          .filter((a) => (a.group && groups.has(JSON.stringify([a.parent, a.group]))) || list.includes(a))
+          .map((a) => a.id)
   }
   function local(e: { clientX: number; clientY: number }) {
     const r = area.current!.getBoundingClientRect()
@@ -2249,9 +2261,16 @@ function App() {
         const group = g.snap
         if (!group) break
         const at = world(p, g.v)
-        const target = group.boxes.find((a) => intersects(a, rect(at.x, at.y, 0, 0)))
+        const moving = inline.rootsOnly(group.ids)
+        const parent = inline.at(at, moving)
+        // Do not drop onto a closed folder hidden behind another Box's canvas.
+        const target = group.boxes.find(
+          (a) =>
+            a.parent === parent && !inline.within(a.parent, moving) && intersects(a, rect(at.x, at.y, 0, 0)),
+        )
         g.target = target?.id
-        highlightBox(g.target)
+        g.drop = inline.panels.size ? { ids: moving, parent } : undefined
+        highlightBox(g.target ?? (parent !== folder?.id ? parent : undefined))
         const snap = snapMove(
           group.frame,
           pt(dx / z, dy / z),
@@ -2261,9 +2280,7 @@ function App() {
         )
         setGuides(snap.guides)
         preview(
-          g.items.map((a) =>
-            group.ids.has(a.id) ? { ...a, x: a.x + snap.delta.x, y: a.y + snap.delta.y } : a,
-          ),
+          g.items.map((a) => (moving.has(a.id) ? { ...a, x: a.x + snap.delta.x, y: a.y + snap.delta.y } : a)),
         )
         break
       }
@@ -2365,7 +2382,7 @@ function App() {
     } else if (temp && !cancel) {
       if (g.type === 'move' && g.target) moveInto(g.target)
       else {
-        change(temp)
+        change(temp, undefined, g.drop)
         if (g.type === 'shape') pick([temp[temp.length - 1].id])
       }
     }
@@ -2411,7 +2428,11 @@ function App() {
     try {
       const out = await materialize(copies, canvas, encodeWeb)
       commit({ ...board, items: [...board.items, ...out.items] })
-      S(out.items.filter((a) => a.parent === folder?.id).map((a) => a.id))
+      S(
+        out.items
+          .filter((a) => a.parent === folder?.id || (a.parent && inline.panels.has(a.parent)))
+          .map((a) => a.id),
+      )
     } catch (e) {
       error(e)
     } finally {
@@ -2421,7 +2442,7 @@ function App() {
   function copySelection() {
     if (!selected.length || draft || renaming || gesture.current) return
     dismiss()
-    const tree = captureTree(board.items, idSet)
+    const tree = captureTree(board.items, inline.rootsOnly(idSet))
     const token = uid()
     const send = async (tree: Item[], key: string) => {
       if (!projects) return publish(tree, key)
@@ -2469,7 +2490,14 @@ function App() {
       parent !== folder?.id
     )
       return
-    const { copies, roots } = pasteTree(tree, items, parent, at)
+    const target = inline.at(at)
+    const origin = target && inline.panels.get(target)?.origin
+    const { copies, roots } = pasteTree(
+      tree,
+      items,
+      target,
+      origin ? pt(at.x - origin.x, at.y - origin.y) : at,
+    )
     commit({ ...board, items: [...board.items, ...copies] })
     pick(roots)
   }
@@ -2607,10 +2635,6 @@ function App() {
       }
       if (menu) {
         dismiss()
-        return
-      }
-      if (expandedBox) {
-        expandBox(undefined)
         return
       }
       if (awaitingPlacement) {
@@ -2986,7 +3010,7 @@ function App() {
         : kind === 'markdown'
           ? item(kind, 'Markdown', size, { text: '' })
           : item(kind, tr('Mind map'), size, { topics: initialTopics() })
-    change([...items, a])
+    change([...items, a], undefined, undefined, at)
     pick([a.id])
     if (kind !== 'palette') docs.start(a)
   }
@@ -3184,14 +3208,14 @@ function App() {
             tr('Previous tab'),
             () => tabs.shortcut('tab', true),
             'Ctrl+Shift+Tab',
-            tabs.list.length < 2,
+            tabs.views.length < 2,
             'previousTab',
           ] as Command,
           [
             tr('Next tab'),
             () => tabs.shortcut('tab', false),
             'Ctrl+Tab',
-            tabs.list.length < 2,
+            tabs.views.length < 2,
             'nextTab',
           ] as Command,
         ]
@@ -3313,7 +3337,7 @@ function App() {
         [tr('Enter Box'), () => openBox(one, 'page'), 'Enter', false, 'folder'],
         [tr('Open in separate tab'), () => openBox(one, 'tab'), '', false, 'mergeWindow'],
         [
-          expandedBox ? tr('Collapse preview') : tr('Expand below'),
+          expandedBox ? tr('Collapse Box') : tr('Expand below'),
           () => openBox(one, 'expand'),
           '',
           false,
@@ -3460,7 +3484,7 @@ function App() {
             !detached && !tabs.closed.length,
             'recent',
           ],
-          ...(desktop
+          ...(desktop && !tabs.activeKey
             ? [
                 [
                   tr(detached ? 'Merge into main window' : 'Move to separate window'),
@@ -3471,7 +3495,7 @@ function App() {
                 ] as Command,
               ]
             : []),
-          [tr('Close tab'), () => void tabs.close([tabs.active]), 'Ctrl+W', false, 'close'],
+          [tr('Close tab'), () => tabs.closeView(tabs.active, tabs.activeKey), 'Ctrl+W', false, 'close'],
           null,
         ]
     const fileRows: Command[] = [
@@ -3662,7 +3686,7 @@ function App() {
   }
   function doubleClick(a: Item) {
     cancelClick()
-    if (a.kind === 'box') return openBox(a)
+    if (a.kind === 'box') return doubleClickBox(a)
     if (a.kind === 'model' && a.asset?.missing) return inspect(a.id)
     if (a.kind === 'image' || a.kind === 'video' || a.kind === 'audio' || a.kind === 'model') {
       const multi = multiClick.current
@@ -3685,6 +3709,8 @@ function App() {
   }
   tabs.bind(
     {
+      showBox: showBoxTab,
+      closeBox: closeBoxTab,
       refresh: () => refreshTabs((x) => x + 1),
       options,
       recent: recentProjects,
@@ -3787,7 +3813,7 @@ function App() {
         future.current = s.future
         S(s.ids)
         setBoxViews(s.boxViews)
-        expandBox(undefined)
+        expandBox(s.expanded ?? new Map())
         setScope(s.scope)
         returnViews.current = s.back
         library(s.drawer)
@@ -3830,6 +3856,7 @@ function App() {
       scope,
       back: returnViews.current,
       boxViews,
+      expanded,
       drawer,
       w: aw,
       h: ah,
@@ -3841,15 +3868,15 @@ function App() {
   // Include a note that is still being typed in the local copy only. Escape
   // will put the original board back without adding an undo step.
   const recoveryBoard = useMemo(() => {
-    if (browser && docs.changed) return { ...board, items: merge(board.items, [docs.changed]) }
+    if (browser && docs.changed) return { ...board, items: merge(board.items, [inline.local(docs.changed)]) }
     if (!browser || !draft) return board
     const a = textItem()
     if (!a) return board
     const next = board.items.some((b) => b.id === a.id)
-      ? merge(board.items, [a])
-      : [...board.items, { ...a, parent: folder?.id }]
+      ? merge(board.items, [inline.local(a)])
+      : [...board.items, inline.local({ ...a, parent: inline.at(a) })]
     return { ...board, items: next }
-  }, [board, draft, folder?.id, docs.changed?.text, docs.changed?.id])
+  }, [board, draft, inline, docs.changed?.text, docs.changed?.id])
   const projects = browser?.useProjects(tabs, recoveryBoard, viewer, modalOpen, notify)
   useEffect(() => {
     if (!pendingGuide.current || tabs.booting || projects?.loading || viewer || busy || modal) return
@@ -3927,7 +3954,7 @@ function App() {
           return
         }
         if (!a) focus()
-        else if (a.kind === 'box') openBox(a)
+        else if (a.kind === 'box') doubleClickBox(a)
         else if (viewer) focus([a])
         else doubleClick(a)
         return
@@ -4075,12 +4102,6 @@ function App() {
           onContextMenu={(e) => e.preventDefault()}
           onPointerDownCapture={(e) => {
             const el = e.target as Element
-            if (
-              expanded &&
-              !el.closest('.boxExpansion') &&
-              el.closest<HTMLElement>('[data-item]')?.dataset.item !== expanded
-            )
-              expandBox(undefined)
             if (docs.active && !el.closest('.docEditor,.quickWrap,.topicEditor [data-topic]'))
               flushSync(() => docs.finish())
             else if (docs.topicEditor && el.closest('[data-topic]') && !el.closest('input'))
@@ -4317,6 +4338,29 @@ function App() {
                   transform: pan + ' scale(' + view.z / layoutZoom + ')',
                 }}
               >
+                {[...frames.values()].map(({ box, area, depth }) => {
+                  const r = display(area, plane)
+                  return (
+                    intersects(r, planeClip) && (
+                      <div
+                        key={box.id}
+                        data-expanded-box={box.id}
+                        className={'inlineBox' + (destination === box.id ? ' dropping' : '')}
+                        style={
+                          {
+                            ...pos(r),
+                            ...gridStyle(canvas, layoutZoom, -r.x, -r.y),
+                            zIndex: depth * 3,
+                            '--folder': box.color ?? '#80b7ec',
+                            '--box-gap': 12 * layoutZoom + 'px',
+                          } as React.CSSProperties
+                        }
+                      >
+                        {!contents.get(box.id)?.length && <span>{tr('This Box is empty')}</span>}
+                      </div>
+                    )
+                  )
+                })}
                 <PreviewZoom.Provider value={scaleFrom ? view.z : undefined}>
                   {renderSheets.map((s) => (
                     <PlaybackContext.Provider
@@ -4358,6 +4402,16 @@ function App() {
                             background={!!s}
                             editing={!s && !!canvasEdit?.mode && one?.id === a.id}
                             target={a.id === destination}
+                            expanded={frames.has(a.id)}
+                            layer={
+                              frames.size
+                                ? active && idSet.has(a.id)
+                                  ? frames.size * 3 + 3
+                                  : frames.has(a.id)
+                                    ? frames.get(a.id)!.depth * 3 + 2
+                                    : ((a.parent && frames.get(a.parent)?.depth) || 0) * 3 + 1
+                                : undefined
+                            }
                             contents={contents.get(a.id)}
                             renaming={renaming?.where === 'canvas' && renaming.id === a.id}
                             editable={!editLocked && !a.locked}
@@ -4391,6 +4445,14 @@ function App() {
                   if (!editing && (!hasTag(a) || hidden || draft?.id === a.id)) return null
                   const r = display(a, plane)
                   if (!editing && (r.w < 48 || !intersects(r, planeClip))) return null
+                  if (!editing && frames.size && !(active && idSet.has(a.id))) {
+                    // Name tags are a separate screen-space layer. Avoid painting
+                    // covered siblings' labels on top of the expanded canvas.
+                    const depth = (a.parent && frames.get(a.parent)?.depth) || 0
+                    const tag = rect(a.x, a.y - 20 / view.z, Math.min(a.w, 225 / view.z), 20 / view.z)
+                    for (const frame of frames.values())
+                      if (frame.depth > depth && intersects(tag, frame.area)) return null
+                  }
                   const x = editing ? clamp(r.x + view.x, 4, aw - 190) - view.x : r.x
                   const y = editing ? clamp(r.y + view.y - 24, 1, ah - 26) - view.y : r.y - 20
                   return (
@@ -4510,49 +4572,18 @@ function App() {
             </div>
             {!hidden && (
               <>
-                {(boxViews || folder) && (
-                  <div className={boxViews ? 'boxNavigation' : undefined}>
-                    {boxViews && (
-                      <BoxTabs
-                        views={boxViews}
-                        moveOut={inBoxTab && moveOut}
-                        boxes={boxes}
-                        change={(key) => {
-                          if (tabs.prepare()) showBoxTab(key)
-                        }}
-                        close={closeBoxTab}
-                      />
-                    )}
-                    {folder && !inBoxTab && (
-                      <div className="boxTrail panel">
-                        <button title={tr('Go up one level  Alt+←')} onClick={() => enterBox(folder.parent)}>
-                          <CornerLeftUp />
-                          <span>
-                            {board.items.find((a) => a.id === folder.parent)?.name ?? tr('Main canvas')}
-                          </span>
-                        </button>
-                        <i />
-                        <b title={folder.name}>{folder.name}</b>
-                        {moveOut}
-                      </div>
-                    )}
+                {folder && !inBoxTab && (
+                  <div className="boxTrail panel">
+                    <button title={tr('Go up one level  Alt+←')} onClick={() => enterBox(folder.parent)}>
+                      <CornerLeftUp />
+                      <span>
+                        {board.items.find((a) => a.id === folder.parent)?.name ?? tr('Main canvas')}
+                      </span>
+                    </button>
+                    <i />
+                    <b title={folder.name}>{folder.name}</b>
+                    {moveOut}
                   </div>
-                )}
-                {expandedBox && !active && (
-                  <BoxExpansion
-                    key={expandedBox.id}
-                    box={expandedBox}
-                    contents={contents.get(expandedBox.id) ?? []}
-                    anchor={display(expandedBox, view)}
-                    width={aw}
-                    height={ah}
-                    open={(mode) => openBox(expandedBox, mode)}
-                    locate={(child) => {
-                      enterBox(expandedBox.id, board.items, [child.id])
-                      focus([child], 1.8)
-                    }}
-                    close={() => expandBox(undefined)}
-                  />
                 )}
                 <nav
                   className="panel rail"
@@ -4697,7 +4728,7 @@ function App() {
                     close={toggleLibrary}
                     preview={(id) => {
                       const a = items.find((i) => i.id === id)
-                      if (a?.kind === 'box') openBox(a)
+                      if (a?.kind === 'box') doubleClickBox(a)
                       else inspect(id)
                     }}
                     renaming={renaming}
@@ -4715,7 +4746,6 @@ function App() {
                   />
                 )}
                 {!editLocked &&
-                  !expandedBox &&
                   canvasEdit?.mode !== 'crop' &&
                   (draft ||
                     docs.active ||

@@ -26,6 +26,8 @@ type Props = {
   background: boolean
   editing: boolean
   target: boolean
+  expanded: boolean
+  layer?: number
   contents?: Item[]
   renaming: boolean
   editable: boolean
@@ -48,6 +50,8 @@ export const CanvasNode = memo(function CanvasNode({
   background,
   editing,
   target,
+  expanded,
+  layer,
   contents,
   renaming,
   editable,
@@ -62,6 +66,8 @@ export const CanvasNode = memo(function CanvasNode({
   return (
     <div
       data-item={background ? undefined : a.id}
+      data-parent={a.parent}
+      aria-expanded={a.kind === 'box' ? expanded : undefined}
       aria-label={background ? undefined : a.name}
       aria-hidden={background || undefined}
       onPointerDownCapture={
@@ -84,6 +90,7 @@ export const CanvasNode = memo(function CanvasNode({
         (a.locked ? ' locked' : '')
       }
       style={{
+        zIndex: layer,
         left: a.x * zoom,
         top: a.y * zoom,
         width: scaled ? a.w / scale : a.w * zoom,
@@ -98,7 +105,7 @@ export const CanvasNode = memo(function CanvasNode({
     >
       <CropView crop={a.kind === 'video' ? undefined : a.crop}>
         {a.kind === 'box' ? (
-          <BoxFace a={a} zoom={zoom} contents={contents ?? []} target={target}>
+          <BoxFace a={a} expanded={expanded} zoom={zoom} contents={contents ?? []} target={target}>
             {renaming ? (
               <InlineName
                 label={tr('Asset name')}

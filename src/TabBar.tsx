@@ -1,8 +1,8 @@
 import { webBuild } from './platform.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Plus, Pin, X } from 'lucide-react'
+import { Plus, Pin, X, Folder } from 'lucide-react'
 import { tr } from './i18n.ts'
-import { type Tab, type Tabs, type Grip, insertion, dragPreview } from './tabs.ts'
+import { type Tab, type Tabs, type Grip, insertion, dragPreview, detached } from './tabs.ts'
 import { desktop } from './storage.ts'
 import { boardPreview } from './preview.ts'
 import type { Command } from './Menu.tsx'
@@ -28,6 +28,8 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
   const timer = useRef(0)
   const [tip, tooltip] = useState<{ tab: Tab; x: number; img?: string }>()
   const at = tabs.dockAt ?? mark
+  const views = tabs.views
+  const projectTabs = tabs.enabled && !detached
   function showSlot() {
     const row = strip.current
     const marker = slot.current
@@ -73,7 +75,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
       if (d < 0) row.scrollLeft += d
       if (d + el.offsetWidth > row.clientWidth) row.scrollLeft += d + el.offsetWidth - row.clientWidth
     }
-  }, [tabs.active, tabs.index, tabs.list.length])
+  }, [tabs.active, tabs.activeKey, tabs.index, views.length])
   useEffect(() => {
     const blur = () => {
       clear()
@@ -109,32 +111,37 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
           e.currentTarget.scrollLeft += e.deltaY || e.deltaX
         }}
         onDoubleClick={(e) => {
-          if (e.target === e.currentTarget) tabs.create()
+          if (projectTabs && e.target === e.currentTarget) tabs.create()
         }}
       >
-        {tabs.list.map((t, i) => {
-          const { title, dirty, project, path } = t.sheet
+        {views.map(({ owner: t, key, title }, index) => {
+          const { dirty, project, path } = t.sheet
+          const selected = t === tabs.active && key === tabs.activeKey
+          const i = tabs.list.indexOf(t)
+          const canClose = !!key || projectTabs
           return (
             <div
-              key={project}
+              key={JSON.stringify([project, key])}
+              data-box-tab={key || undefined}
+              title={key ? t.sheet.title + ' / ' + title : undefined}
               className={
                 'projectTab' +
-                (at === i ? ' before' : '') +
-                (i === tabs.list.length - 1 && at === i + 1 ? ' after' : '')
+                (!key && at === i ? ' before' : '') +
+                (index === views.length - 1 && at === i + 1 ? ' after' : '')
               }
               data-project={project}
               role="tab"
-              tabIndex={t === tabs.active ? 0 : -1}
-              aria-selected={t === tabs.active}
+              tabIndex={selected ? 0 : -1}
+              aria-selected={selected}
               aria-label={title}
               onPointerEnter={(e) => {
-                if (!e.buttons) hint(t, e.currentTarget.getBoundingClientRect().x)
+                if (!key && !e.buttons) hint(t, e.currentTarget.getBoundingClientRect().x)
               }}
               onPointerLeave={clear}
               onKeyDown={(e) => {
                 if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                   e.preventDefault()
-                  tabs.select(t)
+                  tabs.selectView(t, key)
                 }
               }}
               onPointerDown={(e) => {
@@ -142,7 +149,11 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                 if (tabs.busy || e.button === 2) return
                 e.preventDefault()
                 if (e.button === 1) {
-                  void tabs.close([t])
+                  canClose && tabs.closeView(t, key)
+                  return
+                }
+                if (key || !projectTabs) {
+                  tabs.selectView(t, key)
                   return
                 }
                 const r = e.currentTarget.getBoundingClientRect()
@@ -191,7 +202,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                 const d = drag.current
                 cancel()
                 if (!d || e.button !== 0) return
-                if (!d.moving) tabs.select(t)
+                if (!d.moving) tabs.selectView(t, key)
                 else if (desktop && outside(e.clientX, e.clientY))
                   void tabs.detach(t, [e.clientX, e.clientY, ...d.grip])
                 else tabs.reorder(t, insertion(e.clientX))
@@ -199,36 +210,44 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
               onContextMenu={(e) => {
                 clear()
                 e.preventDefault()
-                if (!tabs.busy) popup(tabs.context(t), { x: e.clientX, y: e.clientY })
+                if (!tabs.busy && canClose) popup(tabs.context(t, key), { x: e.clientX, y: e.clientY })
               }}
             >
-              {t.pinned && <Pin className="tabPin" size={12} fill="currentColor" />}
+              {key ? (
+                <Folder className="tabPin" size={14} />
+              ) : (
+                t.pinned && <Pin className="tabPin" size={12} fill="currentColor" />
+              )}
               <span>{title}</span>
               {dirty && (!webBuild || path) && <b>*</b>}
-              <button
-                className="closeTab"
-                aria-label={tr('Close tab')}
-                title={tr('Close tab')}
-                onPointerDown={(e) => {
-                  e.stopPropagation()
-                  e.preventDefault()
-                  if (e.button === 1) void tabs.close([t])
-                }}
-                onClick={() => void tabs.close([t])}
-              >
-                <X size={14} />
-              </button>
+              {canClose && (
+                <button
+                  className="closeTab"
+                  aria-label={tr('Close tab')}
+                  title={tr('Close tab')}
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    e.preventDefault()
+                    if (e.button === 1) canClose && tabs.closeView(t, key)
+                  }}
+                  onClick={() => canClose && tabs.closeView(t, key)}
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
           )
         })}
-        <button
-          className="plusTab"
-          title={tr('New tab') + '  Ctrl+T'}
-          aria-label={tr('New tab')}
-          onClick={() => tabs.create()}
-        >
-          <Plus size={16} />
-        </button>
+        {projectTabs && (
+          <button
+            className="plusTab"
+            title={tr('New tab') + '  Ctrl+T'}
+            aria-label={tr('New tab')}
+            onClick={() => tabs.create()}
+          >
+            <Plus size={16} />
+          </button>
+        )}
       </div>
       {at !== undefined && <span ref={slot} className="tabSlot" aria-hidden="true" />}
       {ghost && (
