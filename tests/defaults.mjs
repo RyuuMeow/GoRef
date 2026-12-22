@@ -8,6 +8,8 @@ export async function checkDefaults(page, dir, browser) {
   const tabs = page.locator('.tabStrip')
   await tabs.waitFor()
   await page.locator('.toolSetup').waitFor()
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
+  assert.equal(await page.locator('html').evaluate((e) => e.style.getPropertyValue('--mint')), '#005bba')
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.projectTab').count(), 1)
   const locale = await page.evaluate(async () =>

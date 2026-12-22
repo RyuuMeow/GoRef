@@ -70,7 +70,7 @@ async function run() {
       if (window === window.top && !localStorage.getItem('goref-preferences'))
         localStorage.setItem(
           'goref-preferences',
-          JSON.stringify({ tabs: false, language: 'zh-TW', stabilization: 0 }),
+          JSON.stringify({ tabs: false, language: 'zh-TW', stabilization: 0, boxOpen: 'page' }),
         )
     })
   }

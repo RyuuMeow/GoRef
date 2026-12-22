@@ -11,8 +11,6 @@ try {
     localStorage.setItem(
       'goref-preferences',
       JSON.stringify({
-        theme: 'dark',
-        accent: 'mint',
         ...previous,
         language: 'zh-TW',
         snapObjects: localStorage.getItem('goref-snap') === 'true',

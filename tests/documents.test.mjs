@@ -90,10 +90,10 @@ test('direct topic reparenting moves descendants intact and preserves the source
   )
 })
 
-test('Box double-click defaults to the current page, including unknown settings', () => {
+test('Box double-click expands below for missing or invalid preferences', () => {
   for (const mode of ['page', 'tab', 'expand']) assert.equal(appPrefs({ boxOpen: mode }).boxOpen, mode)
   for (const mode of [null, false, 'unknown', undefined])
-    assert.equal(appPrefs({ boxOpen: mode }).boxOpen, 'page')
+    assert.equal(appPrefs({ boxOpen: mode }).boxOpen, 'expand')
 })
 
 test('map grows around its stationary root and preserves manual scale through folds and reload', () => {

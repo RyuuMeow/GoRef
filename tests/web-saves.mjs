@@ -55,6 +55,8 @@ try {
   await page.goto('http://localhost/')
   await page.waitForSelector('.stage:not([inert]) .node.model', { timeout: 30000 })
   assert.equal(await page.locator('.node.model').count(), 3)
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
+  assert.equal(await page.locator('html').evaluate((e) => e.style.getPropertyValue('--mint')), '#005bba')
   assert.equal(await page.locator('.projectTab').count(), 1)
   assert.equal(await page.locator('.projectTab').getAttribute('aria-label'), '3D')
   assert.equal(await page.locator('main').getAttribute('data-draft'), 'clean')

@@ -61,7 +61,7 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 ## Working on a board
 
-- **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to enter its own canvas. <kbd>Alt</kbd> + <kbd>←</kbd> returns to your previous view. Under **Settings → Interaction**, choose whether double-clicking a Box switches pages, opens a tab or expands the Box below its folder. Right-click or long-press for all three. Expanded Boxes stay open until you double-click the folder again. Edit items in place, drag them in or out, or drag the open folder to move its whole canvas. Box tabs sit beside the project in the top tab bar. All these views share one undo history. Saving from any of them saves the entire project.
+- **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to expand its contents below the folder. Press <kbd>Enter</kbd> on a selected Box to switch to its canvas and <kbd>Alt</kbd> + <kbd>←</kbd> to return. Under **Settings → Interaction**, choose whether double-clicking a Box switches pages, opens a tab or expands the Box below its folder. Right-click or long-press for all three. Expanded Boxes stay open until you double-click the folder again. Edit items in place, drag them in or out, or drag the open folder to move its whole canvas. Box tabs sit beside the project in the top tab bar. All these views share one undo history. Saving from any of them saves the entire project.
 - **Compare projects.** Drag a tab out to a second display. Drag its title bar back to dock it. Copy a selection between these windows and paste at the pointer with its layout, editable text, and 3D views intact.
 - **Mark up a shot.** Draw with the pen, add arrows and text, or align edges, centers, and equal gaps with snapping guides. Annotations scale with the artwork.
 - **Review motion and sound.** Play clips on the canvas. Drag a playing waveform to seek or <kbd>Alt</kbd>-drag either end to trim. Paste a supported video link to embed its player.
@@ -72,7 +72,7 @@ GoRef shows smaller previews of large photos and models when zoomed out. Zoom in
 
 On first launch, choose **Art and design**, **Writing and planning**, or both and preview the toolbar. Both choices show Pen, Text, Erase strokes, Box, and Snap to objects by default. To change it later, open **Settings → Favorite tools**, right-click the toolbar, or press and hold it. Select and Pan stay visible. Hiding a tool also removes its quick-add entry from the canvas menu. Shortcuts, drag and drop, and object snapping keep working.
 
-Enable **Pan with Select when editing is locked** in interaction preferences to pan from an object or empty space while editing is locked. Clicking still selects, and unlocking restores normal dragging. This option defaults to off.
+The desktop and web apps start with the light theme and Lake blue accent. **Pan with Select when editing is locked** is on by default under **Settings → Interaction**. While locked, click to select or drag an object or empty space to pan. Unlock to move objects again.
 
 Choose a palette, Markdown note, mind map or Box, then click or tap to place it. Right-click, long-press the canvas or press Esc before placement to cancel and return to Select. The canvas context menu places it at the click or long-press location.
 

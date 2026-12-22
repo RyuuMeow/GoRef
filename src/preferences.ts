@@ -58,8 +58,8 @@ export const appDefault: AppPrefs = {
   snapObjects: false,
   snapGrid: false,
   editLocked: false,
-  panWhenLocked: false,
-  boxOpen: 'page',
+  panWhenLocked: true,
+  boxOpen: 'expand',
   locateOnClick: true,
   importAxis: 'auto',
   importSize: 420,
@@ -125,8 +125,9 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     snapObjects: v.snapObjects === true,
     snapGrid: v.snapGrid === true,
     editLocked: v.editLocked === true,
-    panWhenLocked: v.panWhenLocked === true,
-    boxOpen: v.boxOpen === 'tab' || v.boxOpen === 'expand' ? v.boxOpen : 'page',
+    panWhenLocked: typeof v.panWhenLocked === 'boolean' ? v.panWhenLocked : appDefault.panWhenLocked,
+    boxOpen:
+      v.boxOpen === 'page' || v.boxOpen === 'tab' || v.boxOpen === 'expand' ? v.boxOpen : appDefault.boxOpen,
     locateOnClick: v.locateOnClick !== false,
     importAxis:
       v.importAxis === 'width' || v.importAxis === 'height' || v.importAxis === 'long'
@@ -166,6 +167,8 @@ export function theme(v: AppPrefs) {
   const isLight = v.theme === 'system' ? light().matches : v.theme === 'light'
   const root = document.documentElement
   root.dataset.theme = isLight ? 'light' : 'dark'
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (bar) bar.content = isLight ? '#f4f5f7' : '#1e1f22'
   if (v.accent === 'mono') root.style.setProperty('--ink', isLight ? '#fff' : '#000')
   else root.style.removeProperty('--ink')
   root.style.setProperty('--mint', accents[v.accent][isLight ? 1 : 0])

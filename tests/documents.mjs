@@ -588,7 +588,8 @@ async function checkBoxDocument(web, kind) {
     await p.locator('.folderFront input').fill('分鏡與筆記')
     await key('Enter')
     const box = p.locator('.node.box')
-    await box.dblclick()
+    await box.click({ button: 'right' })
+    await p.getByRole('menuitem', { name: '進入 Box' }).click()
     const trail = p.locator('.boxTrail button').first()
     await trail.waitFor()
     const md = kind === 'markdown'
@@ -604,8 +605,7 @@ async function checkBoxDocument(web, kind) {
     const content = node.locator(md ? '.mdPage h1' : '.pdfPage canvas')
     await content.waitFor()
     await trail.click()
-    await box.click({ button: 'right' })
-    await p.getByRole('menuitem', { name: '向下展開' }).click()
+    await box.dblclick()
     await content.waitFor()
     await p.mouse.click(966, 630)
     if (md) {
