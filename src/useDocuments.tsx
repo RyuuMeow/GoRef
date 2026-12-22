@@ -26,6 +26,7 @@ import { Button } from './Media'
 import {
   type Topic,
   maxNote,
+  noteWidth,
   validTopics,
   updateMindMap,
   moveBranch,
@@ -260,7 +261,7 @@ export function useDocuments({
         ref={input}
         className="docEditor mdInput"
         aria-label={tr('Edit Markdown')}
-        style={{ ...style, fontSize: clamp(frame.w / 28, 14, 30) }}
+        style={{ ...style, fontSize: clamp((frame.w * 16) / noteWidth(a), 14, 30) }}
         autoFocus
         value={draft}
         maxLength={maxNote}

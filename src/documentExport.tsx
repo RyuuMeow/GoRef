@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { toCanvas } from 'html-to-image'
 import { MindMap } from './DocumentTile'
+import { noteWidth } from './documents'
 import { formatMarkdown } from './markdown'
 import type { Item } from './model'
 
@@ -20,8 +21,9 @@ export async function documentCanvas(a: Item, edge = 2048) {
   parent.style.cssText = 'position:fixed;top:0;left:-20000px;pointer-events:none'
   document.body.append(parent)
   parent.append(host)
-  host.style.width = '420px'
-  host.style.height = (420 * a.h) / a.w + 'px'
+  const layoutWidth = a.kind === 'markdown' ? noteWidth(a) : 420
+  host.style.width = layoutWidth + 'px'
+  host.style.height = (layoutWidth * a.h) / a.w + 'px'
   const root = createRoot(host)
   try {
     flushSync(() =>

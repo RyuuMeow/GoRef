@@ -48,6 +48,7 @@ export type Item = Rect & TextEffects & {
   reverseX?: boolean
   reverseY?: boolean
   topics?: import('./documents.ts').Topic[]
+  noteWidth?: number
   page?: number
   pages?: number
   text?: string

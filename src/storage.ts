@@ -118,7 +118,9 @@ export async function probe(
     const response = await fetch(src, { signal })
     if (!response.ok) throw Error(tr('Asset not found'))
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer())
-    return { ...a, asset: undefined, text, w: 420, h: 320 }
+    const { measureNote } = await import('./markdown')
+    signal?.throwIfAborted()
+    return { ...a, asset: undefined, text, ...measureNote(text) }
   }
   if (src && a.kind === 'pdf' && a.asset) {
     const { measurePDF } = await import('./pdf')

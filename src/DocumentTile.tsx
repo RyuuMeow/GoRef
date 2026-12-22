@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState, memo } from 'react'
 import { ChevronLeft, ChevronRight, FolderSync } from 'lucide-react'
 import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
-import { layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
+import { noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
 import { tr } from './i18n'
 import './documents.css'
 
@@ -242,15 +242,17 @@ export function DocumentTile({
   zoom: number
   relink?: () => void
 }) {
-  if (a.kind === 'markdown')
+  if (a.kind === 'markdown') {
+    const width = noteWidth(a)
     return (
       <div
         className="mdScale"
-        style={{ width: 420, height: (420 * a.h) / a.w, transform: 'scale(' + (a.w * zoom) / 420 + ')' }}
+        style={{ width, height: (width * a.h) / a.w, transform: 'scale(' + (a.w * zoom) / width + ')' }}
       >
         <Note text={a.text ?? ''} />
       </div>
     )
+  }
   if (a.kind === 'mindmap') return <MindMap nodes={a.topics!} />
   return <PdfTile a={a} url={url!} zoom={zoom} relink={relink} />
 }

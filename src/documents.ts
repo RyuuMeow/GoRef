@@ -36,8 +36,35 @@ export function validDocument(a: Item) {
     )
   if (a.asset) return false
   return a.kind === 'markdown'
-    ? typeof a.text === 'string' && a.text.length <= maxNote
+    ? typeof a.text === 'string' &&
+        a.text.length <= maxNote &&
+        (a.noteWidth === undefined ||
+          (Number.isFinite(a.noteWidth) && a.noteWidth >= 160 && a.noteWidth <= 8192))
     : validTopics(a.topics)
+}
+// The layout width controls wrapping. Scaling a card changes only its world
+// bounds, so notes saved before this field existed still render at 420px.
+export const noteWidth = (a: Item) => a.noteWidth ?? 420
+export function resizeNote(a: Item, edge: string, dx: number, dy: number): Item {
+  const width = noteWidth(a)
+  const scale = a.w / width
+  const next = Math.min(
+    8192,
+    Math.max(160, width + (edge.includes('w') ? -dx : edge.includes('e') ? dx : 0) / scale),
+  )
+  const w = next === width ? a.w : next * scale
+  const h =
+    edge.includes('n') || edge.includes('s')
+      ? Math.max(Math.min(a.h, 88 * scale), a.h + (edge.includes('n') ? -dy : dy))
+      : a.h
+  return {
+    ...a,
+    noteWidth: next,
+    x: edge.includes('w') ? a.x + a.w - w : a.x,
+    y: edge.includes('n') ? a.y + a.h - h : a.y,
+    w,
+    h,
+  }
 }
 export function isDocument(a: Item) {
   return a.kind === 'pdf' || a.kind === 'markdown' || a.kind === 'mindmap'

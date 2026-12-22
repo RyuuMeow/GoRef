@@ -233,6 +233,29 @@ async function verify(web) {
     await double(tide)
     await tab('Tide').waitFor()
     assert.equal(await childTabs.count(), 2)
+    const earlier = await tab('North').boundingBox()
+    const later = await tab('Tide').boundingBox()
+    const tabStart = { x: later.x + 22, y: later.y + 13 }
+    const tabEnd = { x: earlier.x + 5, y: earlier.y + 13 }
+    if (web) {
+      const cdp = await p.context().newCDPSession(p)
+      const touch = (type, ...touchPoints) =>
+        cdp.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints })
+      await touch('Start', tabStart)
+      await touch('Move', tabEnd)
+      await touch('End')
+      await cdp.detach()
+    } else {
+      await p.mouse.move(tabStart.x, tabStart.y)
+      await p.mouse.down()
+      await p.mouse.move(tabEnd.x, tabEnd.y, { steps: 4 })
+      await p.mouse.up()
+    }
+    assert.deepEqual(await childTabs.evaluateAll((tabs) => tabs.map((t) => t.ariaLabel)), ['Tide', 'North'])
+    await key('Control+3')
+    assert.equal(await tab('North').getAttribute('aria-selected'), 'true')
+    await key('Control+2')
+    assert.equal(await tab('Tide').getAttribute('aria-selected'), 'true')
     await key('Control+w')
     await tide.waitFor()
     await tab('North').hover()

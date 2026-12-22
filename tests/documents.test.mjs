@@ -14,6 +14,7 @@ import {
   removeBranch,
   toggleFormat,
   validDocument,
+  resizeNote,
   validTopics,
 } from '../src/documents.ts'
 
@@ -126,4 +127,20 @@ test('map grows around its stationary root and preserves manual scale through fo
   assert.equal(legacy.x, a.x + 12)
   assert.equal(legacy.y + legacy.h / 2, a.y + 100)
   assert.equal(restoreMapBounds(legacy), legacy)
+})
+
+test('Alt reshapes either note type without scaling the font or moving the opposite edge', () => {
+  for (const noteWidth of [undefined, 720]) {
+    const a = { kind: 'markdown', text: 'hi', x: 25, y: 15, w: (noteWidth ?? 420) / 2, h: 214, noteWidth }
+    const next = resizeNote(a, 'nw', -70, 32)
+    assert.equal(next.w, a.w + 70)
+    assert.equal(next.h, a.h - 32)
+    assert.equal(next.x + next.w, a.x + a.w)
+    assert.equal(next.y + next.h, a.y + a.h)
+    assert.equal(next.w / next.noteWidth, 0.5)
+    assert.equal(resizeNote(a, 'e', -500, 99).w, 80)
+    assert.equal(resizeNote(a, 's', -500, 99).w, a.w)
+    assert.equal(validDocument(next), true)
+    assert.equal(validDocument({ ...a, noteWidth: Infinity }), false)
+  }
 })

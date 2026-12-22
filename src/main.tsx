@@ -2,7 +2,7 @@ import { MindMap, usePdfReader } from './DocumentTile'
 import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
 import { toolGroups, type Pin } from './toolbar'
 import { useDocuments } from './useDocuments'
-import { initialMapSize, initialRootOffset, isDocument } from './documents'
+import { initialMapSize, initialRootOffset, isDocument, resizeNote } from './documents'
 import { Bold, Italic, Underline, Blend, Ellipsis } from 'lucide-react'
 import { appendHistory, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
@@ -110,7 +110,7 @@ import {
 import { TabTransfer } from './TabTransfer.tsx'
 import { inlineBoxes, type Expanded, type Drop } from './inlineBoxes'
 import './boxViews.css'
-import { Tabs, detached, type Sheet, type BoxViews } from './tabs.ts'
+import { Tabs, detached, type Sheet, type BoxViews, type BoxPosition } from './tabs.ts'
 import { TabBar } from './TabBar.tsx'
 import { beginStroke } from './ink.ts'
 import { extract } from './colors.ts'
@@ -222,7 +222,18 @@ function ColorDots({
 type Gesture = {
   button?: number
   edge?: string
-  type: 'crop' | 'orbit' | 'reshape' | 'shape' | 'pan' | 'box' | 'move' | 'resize' | 'pen' | 'erase'
+  type:
+    | 'crop'
+    | 'noteResize'
+    | 'orbit'
+    | 'reshape'
+    | 'shape'
+    | 'pan'
+    | 'box'
+    | 'move'
+    | 'resize'
+    | 'pen'
+    | 'erase'
   start: Point
   v: View
   items: Item[]
@@ -881,6 +892,7 @@ function App() {
   }, [modal])
   function guard(fn: () => void) {
     if (modal === 'confirm' || busy) return
+    if (tabs.hasLinks(tabs.active)) return void tabs.close([tabs.active], false, fn)
     picker?.close()
     if (draft) finishText()
     if (docs.active) docs.finish()
@@ -924,6 +936,10 @@ function App() {
     : undefined
   async function write(as = false, storage = mode, share = false, legacy = false) {
     if (busy || viewer) return false
+    if (tabs.linkedKey && !share) {
+      dismiss()
+      return tabs.saveOwner(as)
+    }
     if (browser && board.items.some((a) => a.asset?.missing)) {
       if (editLocked) notify('請先解除編輯鎖定，重新連結素材')
       else modalOpen('重新連結素材')
@@ -1569,8 +1585,16 @@ function App() {
     }
   }
   // The empty key is the original canvas. Only inactive tabs need a snapshot.
-  function showBoxTab(key: string, close?: string, next = board.items, select?: string[], parent?: string) {
+  function showBoxTab(
+    key: string,
+    close?: string,
+    next = board.items,
+    select?: string[],
+    parent?: string,
+    position?: BoxPosition,
+  ) {
     const positions = new Map(boxViews?.positions)
+    if (position) positions.set(key, position)
     const from = boxViews?.active ?? ''
     if (key === from && close === undefined) return
     if (close !== undefined) positions.delete(close)
@@ -1590,7 +1614,12 @@ function App() {
           ids,
         })
       const saved = positions.get(key)
-      const restore = saved && (!saved.scope || boxes.has(saved.scope)) && (!select || saved.scope === parent)
+      const restore =
+        saved &&
+        (!saved.scope ||
+          boxes.has(saved.scope) ||
+          (position && next.some((a) => a.kind === 'box' && a.id === saved.scope))) &&
+        (!select || saved.scope === parent)
       const target = restore ? saved.scope : key || parent
       const roots = next.filter((i) => i.parent === target)
       const list =
@@ -1624,7 +1653,10 @@ function App() {
   }, [boxes, boxViews])
   function openBox(a: Item, mode: BoxOpenMode = options.boxOpen) {
     if (viewer || mode === 'page') return enterBox(a.id)
-    if (mode === 'tab') return showBoxTab(a.id)
+    if (mode === 'tab') {
+      if (!tabs.focusBox(tabs.active, a.id)) showBoxTab(a.id)
+      return
+    }
     pick([a.id])
     const next = new Map(expanded)
     if (next.has(a.id)) next.delete(a.id)
@@ -2065,7 +2097,12 @@ function App() {
         items.find((a) => a.id === hit(e)) ??
         (target.closest('.corner,.shapeHandle') && selected.length === 1 ? one : undefined)
       const edge =
-        a && canCrop(a) && e.button === 0 ? target.dataset.edge || edgeAt(local(e), display(a, view)) : ''
+        a && (canCrop(a) || a.kind === 'markdown') && e.button === 0
+          ? target.dataset.edge ||
+            (a.kind === 'markdown' && target.dataset.corner !== undefined
+              ? ['nw', 'ne', 'sw', 'se'][+target.dataset.corner]
+              : edgeAt(local(e), display(a, view)))
+          : ''
       if (
         a &&
         (edge || (a.kind === 'model' && !a.asset?.missing)) &&
@@ -2077,7 +2114,7 @@ function App() {
         cancelClick()
         S([a.id])
         gesture.current = {
-          type: edge ? 'crop' : 'orbit',
+          type: a.kind === 'markdown' ? 'noteResize' : edge ? 'crop' : 'orbit',
           edge,
           button: e.button,
           start: local(e),
@@ -2275,6 +2312,11 @@ function App() {
     }
     drag(true)
     switch (g.type) {
+      case 'noteResize': {
+        const a = g.items.find((a) => a.id === g.ids[0])!
+        preview(merge(g.items, [resizeNote(a, g.edge!, dx / z, dy / z)]))
+        break
+      }
       case 'crop':
       case 'orbit': {
         const a = g.items.find((a) => a.id === g.ids[0])!
@@ -2402,6 +2444,13 @@ function App() {
       const next = moveResult(g, release ?? g.movePoint)
       if (next.target) moveInto(next.target)
       else change(next.items, undefined, next.drop)
+    } else if (g.type === 'noteResize' && g.moved && release && !cancel) {
+      const a = g.items.find((a) => a.id === g.ids[0])!
+      change(
+        merge(g.items, [
+          resizeNote(a, g.edge!, (release.x - g.start.x) / g.v.z, (release.y - g.start.y) / g.v.z),
+        ]),
+      )
     } else if (g.pen && !cancel) {
       if (release) g.pen.append(world(release, g.v))
       change([...g.items, g.pen.draw()])
@@ -2862,7 +2911,7 @@ function App() {
       if (gesture.current?.type === 'orbit' || gesture.current?.type === 'crop') end()
     },
     exit: () => {
-      if (tabs.enabled) {
+      if (tabs.enabled || tabs.hasLinks(tabs.active)) {
         void tabs.close([...tabs.list], true)
         return
       }
@@ -2877,6 +2926,10 @@ function App() {
       setAlt(false)
       setSpace(false)
       end(!!gesture.current?.right || (!!gesture.current?.video && !gesture.current.moved))
+      if ((tabs.linkedKey || tabs.hasLinks(tabs.active)) && !document.hasFocus()) {
+        if (docs.active) docs.finish()
+        if (draft) finishText()
+      }
     },
     wheel: (e) => {
       const scroll = (e.target as Element).closest('.docEditor,.mdPage')
@@ -3507,13 +3560,14 @@ function App() {
             !detached && !tabs.closed.length,
             'recent',
           ],
-          ...(desktop && !tabs.activeKey
+          ...(desktop
             ? [
                 [
                   tr(detached ? 'Merge into main window' : 'Move to separate window'),
-                  () => (detached ? tabs.merge() : void tabs.detach(tabs.active)),
+                  () =>
+                    detached ? tabs.merge() : void tabs.detach(tabs.active, undefined, false, tabs.activeKey),
                   'Ctrl+Shift+M',
-                  false,
+                  !tabs.activeKey && tabs.hasLinks(tabs.active),
                   detached ? 'mergeWindow' : 'newWindow',
                 ] as Command,
               ]
@@ -3732,8 +3786,28 @@ function App() {
   }
   tabs.bind(
     {
-      showBox: showBoxTab,
+      showBox: (key, position) => showBoxTab(key, undefined, board.items, undefined, undefined, position),
       closeBox: closeBoxTab,
+      syncDocument: (s) => {
+        // Never commit a preview built against a superseded board.
+        if (gesture.current && board !== s.board) end(true)
+        adjustment.current = null
+        B(s.board)
+        mark(s.saved)
+        setDoc(s.doc)
+        setPath(s.path)
+        setMode(s.mode)
+        markMode(s.savedMode)
+        setCanvas(s.canvas)
+        markCanvas(s.savedCanvas)
+        past.current = s.past
+        future.current = s.future
+        if (scope && !s.board.items.some((a) => a.id === scope)) setScope(tabs.linkedKey)
+        if (ids.length) {
+          const existing = new Set(s.board.items.map((a) => a.id))
+          S(ids.filter((id) => existing.has(id)))
+        }
+      },
       refresh: () => refreshTabs((x) => x + 1),
       options,
       recent: recentProjects,
@@ -4029,6 +4103,7 @@ function App() {
       V(fitCanvas(items, w, h, 1.28))
     }
   }, [viewer])
+  useLayoutEffect(() => tabs.sync())
   useEffect(() => tabs.connect(), [tabs])
   useEffect(() => {
     if (!tabs.booting) void tabs.mode(options.tabs)
@@ -4097,7 +4172,7 @@ function App() {
       {tr('Move out')}
     </button>
   )
-  const inBoxTab = !!folder && folder.id === boxViews?.active
+  const inBoxTab = !!folder && folder.id === (boxViews?.active || tabs.linkedKey)
   const drawn = selected.length > 0 && intersects(frame, screenRect) && tool === 'select' && !hidden
   return (
     <PlaybackContext.Provider value={playback}>
@@ -4169,7 +4244,7 @@ function App() {
               tabBar={tabs.bar ? <TabBar tabs={tabs} popup={menus.popup} /> : undefined}
               autoHide={options.autoHideTitlebar}
               keepVisible={renaming?.where === 'project' || tabs.dockAt !== undefined || tabDragVisible}
-              title={title}
+              title={tabs.linkedKey && folder ? folder.name + ' · ' + title : title}
               dirty={showDirty}
               fileMenu={fileMenu}
               activeMenu={menus.active}
@@ -4519,7 +4594,9 @@ function App() {
                 !space &&
                 tool === 'select' &&
                 onScreen.map((a) =>
-                  canCrop(a) && !a.locked && intersects(display(a, view), screenRect) ? (
+                  (canCrop(a) || a.kind === 'markdown') &&
+                  !a.locked &&
+                  intersects(display(a, view), screenRect) ? (
                     <CropEdges key={a.id} r={display(a, view)} id={a.id} />
                   ) : null,
                 )}

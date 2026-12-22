@@ -332,6 +332,92 @@ const run = async (web) => {
     await p.close()
   }
 }
+async function checkNoteSize(web) {
+  const p = await launch(web, false, true)
+  const save = () => download(p, () => p.keyboard.press('Control+s'))
+  try {
+    await p.locator('.empty').waitFor()
+    const node = p.locator('.node.markdown')
+    const scale = () =>
+      node.locator('.mdScale').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
+    const drag = async (dx, dy, edge) => {
+      if (edge) await p.keyboard.down('Alt')
+      const handle = edge ? p.locator('.cropEdges [data-edge="' + edge + '"]') : p.locator('.corner.c3')
+      const r = await handle.boundingBox()
+      const x = r.x + r.width / 2,
+        y = r.y + r.height / 2
+      await p.mouse.move(x, y)
+      await p.mouse.down()
+      await p.mouse.move(x + dx, y + dy, { steps: 5 })
+      await p.mouse.up()
+      if (edge) await p.keyboard.up('Alt')
+    }
+    await p.locator('input[type=file][multiple]').setInputFiles([
+      {
+        name: '短文.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('# 海岸\n\n筆記'),
+      },
+    ])
+    await node.locator('h1').waitFor()
+    let r = await node.boundingBox()
+    assert.equal(r.width, 720)
+    assert.equal(r.height, 144)
+    await drag(-160, 0, 'e')
+    let now = await node.boundingBox()
+    assert.equal(now.width, 560)
+    assert.equal(now.height, 144)
+    assert.equal(now.x, r.x)
+    assert.equal(await scale(), 1)
+    await drag(0, 86, 's')
+    now = await node.boundingBox()
+    assert.equal(now.width, 560)
+    assert.equal(now.height, 230)
+    const data = await save()
+    const [a] = parse(data).items
+    assert.equal(a.noteWidth, 560)
+    const reopened = await launch(!web, false, true)
+    await reopened
+      .locator('input[accept=".goref"]')
+      .setInputFiles([{ name: 'note.goref', mimeType: 'application/octet-stream', buffer: data }])
+    await reopened.locator('.mdPage h1').waitFor()
+    assert.equal(await reopened.locator('.mdScale').evaluate((el) => el.offsetWidth), 560)
+    await reopened.close()
+    await p.keyboard.press('Control+a')
+    await p.keyboard.press('Delete')
+    await p.locator('.empty').waitFor()
+    await p.locator('#menu1').click()
+    await p.getByRole('menuitem', { name: '其他工具' }).click()
+    await p.getByRole('menuitem', { name: '新增 Markdown' }).click()
+    await p.mouse.click(500, 380)
+    await p.locator('textarea.mdInput').fill('## New')
+    await p.getByRole('button', { name: '套用', exact: true }).first().click()
+    await node.locator('h2').waitFor()
+    await node.click()
+    r = await node.boundingBox()
+    assert.equal(r.width, 420)
+    assert.equal(r.height, 320)
+    await drag(-65, -42, 'nw')
+    now = await node.boundingBox()
+    assert.equal(now.width, 485)
+    assert.equal(now.height, 362)
+    assert.equal(now.x + now.width, r.x + r.width)
+    assert.equal(now.y + now.height, r.y + r.height)
+    assert.equal(await scale(), 1)
+    await drag(52, 42)
+    assert.ok((await scale()) > 1)
+    assert.equal(await node.locator('.mdScale').evaluate((el) => el.offsetWidth), 485)
+    await p.keyboard.press('Control+z')
+    assert.equal(await scale(), 1)
+    console.log(
+      'PASS',
+      web ? 'web' : 'desktop',
+      'import size, Alt width/height and corner resize, normal scale, undo and cross-build reopen',
+    )
+  } finally {
+    await p.close()
+  }
+}
 async function checkBoxDocument(web, kind) {
   const p = await launch(web, false, true)
   const key = (k) => p.keyboard.press(k)
@@ -361,7 +447,7 @@ async function checkBoxDocument(web, kind) {
     await box.click({ button: 'right' })
     await p.getByRole('menuitem', { name: '向下展開' }).click()
     await content.waitFor()
-    await p.mouse.click(899, 630)
+    await p.mouse.click(966, 630)
     if (md) {
       const note = node.locator('.mdPage')
       const thumb = () => note.evaluate((el) => getComputedStyle(el).scrollbarColor)
@@ -379,7 +465,7 @@ async function checkBoxDocument(web, kind) {
       await p.mouse.wheel(0, 112)
       await p.waitForFunction(() => document.querySelector('.mdPage').scrollTop > 0)
       const top = await note.evaluate((el) => el.scrollTop)
-      await p.mouse.click(899, 630)
+      await p.mouse.click(966, 630)
       assert.equal(await thumb(), idle)
       assert.equal(await note.evaluate((el) => el.scrollTop), top)
     }
@@ -531,6 +617,7 @@ async function checkTextAndPalette(web) {
 }
 try {
   for (const web of [true, false]) {
+    await checkNoteSize(web)
     for (const kind of ['markdown', 'pdf']) await checkBoxDocument(web, kind)
     await checkTextAndPalette(web)
     const data = await run(web)

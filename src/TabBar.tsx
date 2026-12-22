@@ -15,6 +15,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
   const strip = useRef<HTMLDivElement>(null)
   const drag = useRef<{
     t: Tab
+    key: string
     x: number
     y: number
     grip: Grip
@@ -117,7 +118,6 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
         {views.map(({ owner: t, key, title }, index) => {
           const { dirty, project, path } = t.sheet
           const selected = t === tabs.active && key === tabs.activeKey
-          const i = tabs.list.indexOf(t)
           const canClose = !!key || projectTabs
           return (
             <div
@@ -126,8 +126,8 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
               title={key ? t.sheet.title + ' / ' + title : undefined}
               className={
                 'projectTab' +
-                (!key && at === i ? ' before' : '') +
-                (index === views.length - 1 && at === i + 1 ? ' after' : '')
+                (at === index ? ' before' : '') +
+                (index === views.length - 1 && at === index + 1 ? ' after' : '')
               }
               data-project={project}
               role="tab"
@@ -152,13 +152,10 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                   canClose && tabs.closeView(t, key)
                   return
                 }
-                if (key || !projectTabs) {
-                  tabs.selectView(t, key)
-                  return
-                }
                 const r = e.currentTarget.getBoundingClientRect()
                 drag.current = {
                   t,
+                  key,
                   x: e.clientX,
                   y: e.clientY,
                   moving: false,
@@ -172,6 +169,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                 if (
                   !d ||
                   d.t !== t ||
+                  d.key !== key ||
                   !(e.buttons & 1) ||
                   (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5)
                 )
@@ -180,9 +178,10 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                   d.moving = true
                   tabs.dragging = true
                   tabs.editor.refresh()
-                  if (desktop) d.stop = dragPreview(t, d.grip, d.width)
+                  if (desktop) d.stop = dragPreview(t, d.grip, d.width, undefined, title)
                 }
-                const leaving = desktop && outside(e.clientX, e.clientY)
+                const leaving =
+                  desktop && !detached && (projectTabs || !!key) && outside(e.clientX, e.clientY)
                 if (leaving) {
                   indicator(undefined)
                   return
@@ -192,7 +191,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                 if (e.clientX > bar.getBoundingClientRect().right - 20) bar.scrollLeft += 16
                 const pins = tabs.list.filter((t) => t.pinned).length
                 const index = insertion(e.clientX)
-                indicator(t.pinned ? Math.min(pins, index) : Math.max(pins, index))
+                indicator(!key && t.pinned ? Math.min(pins, index) : Math.max(pins, index))
                 if (!desktop)
                   shadow({ x: e.clientX - d.grip[0] * d.width, y: e.clientY - d.grip[1] * 28, text: title })
               }}
@@ -203,9 +202,9 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
                 cancel()
                 if (!d || e.button !== 0) return
                 if (!d.moving) tabs.selectView(t, key)
-                else if (desktop && outside(e.clientX, e.clientY))
-                  void tabs.detach(t, [e.clientX, e.clientY, ...d.grip])
-                else tabs.reorder(t, insertion(e.clientX))
+                else if (desktop && !detached && (projectTabs || key) && outside(e.clientX, e.clientY))
+                  void tabs.detach(t, [e.clientX, e.clientY, ...d.grip], false, key)
+                else tabs.reorder(t, insertion(e.clientX), key)
               }}
               onContextMenu={(e) => {
                 clear()
