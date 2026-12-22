@@ -1,5 +1,46 @@
 export type HSV = { h: number; s: number; v: number }
 export type RGB = [number, number, number]
+export const colorFormats = ['HLS', 'HSV', 'RGB', 'HEX'] as const
+export type ColorFormat = (typeof colorFormats)[number]
+export const pinPath = 'M16 39C13 34 2 25 2 16a14 14 0 1 1 28 0c0 9-11 18-14 23Z'
+
+export function colorValues(hex: string): Record<ColorFormat, string> {
+  const { h, s, v } = hsvOf(hex)
+  const lightness = v * (1 - s / 2)
+  const saturation =
+    lightness === 0 || lightness === 1 ? 0 : (v - lightness) / Math.min(lightness, 1 - lightness)
+  const hue = (Math.round(h) % 360) + '°'
+  const percent = (x: number) => Math.round(100 * x) + '%'
+  return {
+    HLS: [hue, percent(lightness), percent(saturation)].join('  '),
+    HSV: [hue, percent(s), percent(v)].join('  '),
+    RGB: rgbOf(hex).join('  '),
+    HEX: hex.toUpperCase(),
+  }
+}
+
+export function colorName(hex: string) {
+  const { h, s, v } = hsvOf(hex)
+  if (v < 0.08) return 'Black'
+  if (v * s < 0.045) return v > 0.96 ? 'White' : v > 0.72 ? 'Light gray' : v < 0.34 ? 'Dark gray' : 'Gray'
+  if (h >= 15 && h < 48 && v < 0.67) return 'Brown'
+  if ((h >= 330 || h < 15) && v > 0.85 && s < 0.55) return 'Pink'
+  const names = [
+    'Red',
+    'Orange',
+    'Yellow',
+    'Lime',
+    'Green',
+    'Mint green',
+    'Cyan',
+    'Sky blue',
+    'Blue',
+    'Violet',
+    'Magenta',
+    'Pink',
+  ] as const
+  return names[Math.round(h / 30) % names.length]
+}
 
 export function parseHex(value: string, short = false) {
   const body = value.trim().replace(/^#/, '')

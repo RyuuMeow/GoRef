@@ -269,6 +269,7 @@ export function extras(
     }
     if (
       !a.src &&
+      !a.colorPin &&
       !a.asset?.missing &&
       !['audio', 'box', 'link', 'markdown', 'pdf', 'mindmap'].includes(a.kind)
     )

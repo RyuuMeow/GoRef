@@ -239,10 +239,12 @@ export function useTouch(input: Input) {
       e.preventDefault()
       return
     }
-    const drawing = input.tool !== 'select' && input.tool !== 'pan'
+    const drawing = input.tool !== 'select' && input.tool !== 'pan' && input.tool !== 'eyedropper'
     if (
       !input.viewer &&
-      ((drawing && !options.pencil) || el.closest('.corner,.shapeHandle,[data-crop-item]'))
+      (input.tool === 'eyedropper' ||
+        (drawing && !options.pencil) ||
+        el.closest('.corner,.shapeHandle,[data-crop-item]'))
     ) {
       g.mode = 'native'
       input.down(e)
@@ -353,6 +355,7 @@ export function useTouch(input: Input) {
     </>
   )
   return {
+    hold: options.hold,
     historyEnabled: options.history,
     handlers: {
       onPointerDown: down,

@@ -2,7 +2,7 @@
 //! mouse capture nor its coordinates change when we substitute the small tab.
 use crate::{
     err,
-    overlay::{text, Surface, Window},
+    overlay::{snapshot, text, Surface, Window},
     Result,
 };
 use serde::Deserialize;
@@ -15,7 +15,6 @@ use tauri::{ipc::Channel, Manager, WebviewWindow};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT, SIZE},
     Graphics::Gdi::*,
-    Storage::Xps::{PrintWindow, PW_CLIENTONLY},
     UI::{
         HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
         Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON},
@@ -178,30 +177,6 @@ impl Drop for Mask {
             }
         }
     }
-}
-
-// Capture only our own client, once per approach. No desktop pixels, no disk,
-// and no WebView resize/reflow while shrinking or reversing the animation.
-unsafe fn snapshot(hwnd: HWND) -> Option<Surface> {
-    let mut r = RECT::default();
-    if GetClientRect(hwnd, &mut r) == 0
-        || r.right <= 0
-        || r.bottom <= 0
-        || i64::from(r.right) * i64::from(r.bottom) > 16_777_216
-    {
-        return None;
-    }
-    let mut s = Surface::new(r.right, r.bottom).ok()?;
-    if PrintWindow(hwnd, s.dc, PW_RENDERFULLCONTENT | PW_CLIENTONLY) == 0 {
-        return None;
-    }
-    GdiFlush();
-    let pixels = s.pixels();
-    let color = pixels[0] & 0xffffff;
-    if pixels.iter().step_by(137).all(|c| c & 0xffffff == color) {
-        return None;
-    }
-    Some(s)
 }
 
 struct Preview {

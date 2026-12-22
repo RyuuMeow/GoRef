@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Box, Hand, Keyboard } from 'lucide-react'
+import { Box, Hand, Keyboard, Pipette } from 'lucide-react'
 import { tr } from './i18n'
 import { webBuild } from './platform'
 import './controlsGuide.css'
@@ -90,6 +90,11 @@ function Gestures() {
       <Gesture motion="crop">
         {tr('Hold an item, choose Crop and drag the edges. Tap outside to apply.')}
       </Gesture>
+      <h4>
+        <Pipette />
+        {tr('Eyedropper')}
+      </h4>
+      <Gesture motion="hold">{tr('Click to pin a color. Hold and drag to preview.')}</Gesture>
       <h4>
         <Box />
         {tr('Select a model and tap the cube for 3D mode')}

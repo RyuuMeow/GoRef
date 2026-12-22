@@ -2,6 +2,7 @@ import { originalPins, readPins, type Pin } from './toolbar.ts'
 import { tr, localized, setLanguage, parseLanguage, type LanguagePreference } from './i18n.ts'
 import { clamp, type CanvasPrefs, type Item, type Mode } from './model.ts'
 import { studioDefault } from './orbit.ts'
+import { colorFormats, type ColorFormat } from './paint.ts'
 export const accents = localized(() => ({
   mint: ['#89ebc7', '#007758', tr('Mint green')],
   blue: ['#8ec5ff', '#005bba', tr('Lake blue')],
@@ -25,6 +26,7 @@ export type AppPrefs = {
   blank: boolean
   wheel: number
   paletteSize: number
+  colorFormats: ColorFormat[]
   stabilization: number
   snapObjects: boolean
   snapGrid: boolean
@@ -56,6 +58,7 @@ export const appDefault: AppPrefs = {
   blank: false,
   wheel: 100,
   paletteSize: 6,
+  colorFormats: [...colorFormats],
   stabilization: 100,
   snapObjects: false,
   snapGrid: false,
@@ -110,8 +113,16 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
   }
 }
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
+  const formats = v.colorFormats
+  const toolbar = readPins(v.toolbar)
+  // Only upgrade the old, uncustomized toolbar. Once preferences have been
+  // saved with the eyedropper settings, hiding the tool remains permanent.
+  const oldDefault =
+    formats === undefined &&
+    toolbar.length === originalPins.length - 1 &&
+    originalPins.every((k) => k === 'eyedropper' || toolbar.includes(k))
   return {
-    toolbar: readPins(v.toolbar),
+    toolbar: oldDefault ? originalPins : toolbar,
     tabs: typeof v.tabs === 'boolean' ? v.tabs : appDefault.tabs,
     hideSingleTab: v.hideSingleTab === true,
     restoreTabs: v.restoreTabs !== false,
@@ -124,6 +135,9 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     blank: v.blank === true,
     wheel: number(v.wheel, 100, 50, 200),
     paletteSize: number(v.paletteSize, appDefault.paletteSize, 1, 64),
+    colorFormats: Array.isArray(formats)
+      ? colorFormats.filter((key) => formats.includes(key))
+      : appDefault.colorFormats,
     stabilization: number(v.stabilization, appDefault.stabilization, 0, 100),
     snapObjects: v.snapObjects === true,
     snapGrid: v.snapGrid === true,

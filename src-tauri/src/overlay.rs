@@ -7,6 +7,7 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
     Graphics::Gdi::*,
+    Storage::Xps::{PrintWindow, PW_CLIENTONLY},
     UI::WindowsAndMessaging::*,
 };
 pub(crate) struct Window(pub HWND);
@@ -44,6 +45,47 @@ impl Drop for Window {
     }
 }
 const ICONS: &[u8] = include_bytes!("../icons/lucide.mask");
+
+// Capture only our own client, without reading the desktop or changing window size.
+pub(crate) unsafe fn snapshot(hwnd: HWND) -> Option<Surface> {
+    let mut r = RECT::default();
+    if GetClientRect(hwnd, &mut r) == 0
+        || r.right <= 0
+        || r.bottom <= 0
+        || i64::from(r.right) * i64::from(r.bottom) > 16_777_216
+    {
+        return None;
+    }
+    let mut s = Surface::new(r.right, r.bottom).ok()?;
+    if PrintWindow(hwnd, s.dc, PW_RENDERFULLCONTENT | PW_CLIENTONLY) == 0 {
+        return None;
+    }
+    GdiFlush();
+    let pixels = s.pixels();
+    let color = pixels[0] & 0xffffff;
+    if pixels.iter().step_by(137).all(|c| c & 0xffffff == color) {
+        return None;
+    }
+    Some(s)
+}
+
+// Transfer one top-down BGRA frame in memory per eyedropper gesture.
+// Only editor windows can request their own pixels.
+#[tauri::command]
+pub async fn sample_window(window: tauri::WebviewWindow) -> Result<tauri::ipc::Response> {
+    if window.label() != "main" && !window.label().starts_with("sheet-") {
+        return Err("window".into());
+    }
+    let hwnd = window.hwnd().map_err(crate::err)?.0 as HWND;
+    let mut frame = unsafe { snapshot(hwnd) }.ok_or("capture")?;
+    let mut data = Vec::with_capacity(8 + (frame.w * frame.h) as usize * 4);
+    data.extend_from_slice(&frame.w.to_le_bytes());
+    data.extend_from_slice(&frame.h.to_le_bytes());
+    for pixel in frame.pixels() {
+        data.extend_from_slice(&pixel.to_le_bytes());
+    }
+    Ok(tauri::ipc::Response::new(data))
+}
 
 pub(crate) struct Surface {
     pub dc: HDC,

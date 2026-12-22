@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { chromium, webkit } from 'playwright-core'
+import sharp from 'sharp'
+
+const fixture = await sharp(
+  Buffer.from(
+    '<svg width="480" height="320" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="320" fill="#e85028"/><rect x="240" width="240" height="320" fill="#005bba"/></svg>',
+  ),
+)
+  .png()
+  .toBuffer()
+
+async function check(engine, web) {
+  const browser = await engine.launch(
+    engine === webkit
+      ? { executablePath: process.env.WEBKIT }
+      : process.env.CHROMIUM
+        ? { executablePath: process.env.CHROMIUM }
+        : { channel: 'msedge' },
+  )
+  const p = await browser.newPage({
+    viewport: { width: 1060, height: 768 },
+    hasTouch: web,
+    isMobile: web,
+    locale: 'zh-TW',
+    deviceScaleFactor: web ? 2 : 1,
+  })
+  const errors = []
+  const label = (web ? 'tablet-' : 'desktop-') + engine.name()
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.setDefaultTimeout(8500)
+  await p.addInitScript(
+    (web) =>
+      localStorage.setItem(
+        'goref-preferences',
+        JSON.stringify({ tabs: true, blank: true, theme: web ? 'light' : 'dark', language: 'zh-TW' }),
+      ),
+    web,
+  )
+  await p.route('http://localhost/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    return route.fulfill({ path: (web ? 'web/dist' : 'dist') + (path === '/' ? '/index.html' : path) })
+  })
+  const loc = (s) => p.locator(s)
+  const key = (k) => p.keyboard.press(k)
+  const shot = async (name) =>
+    process.env.SHOTS &&
+    p.screenshot({ path: process.env.SHOTS + '/' + label + '-' + name + '.png', scale: 'css' })
+  try {
+    await p.goto('http://localhost/')
+    await loc('.empty').waitFor()
+    await loc('input[type=file][multiple]')
+      .first()
+      .setInputFiles({ name: 'Two colors.png', mimeType: 'image/png', buffer: fixture })
+    const photo = loc('.node.image')
+    await photo.waitFor()
+    await p.waitForFunction(() => document.querySelector('.node.image img')?.naturalWidth)
+    const r = await photo.boundingBox()
+    const x = Math.round(r.x + r.width * 0.25),
+      y = Math.round(r.y + r.height * 0.5),
+      right = Math.round(r.x + r.width * 0.75)
+    const pin = loc('.colorPin')
+    const info = loc('.sampleView')
+    const hex = () => loc('.colorValue').last().locator('b').textContent()
+    const hold = web && engine === chromium ? await p.context().newCDPSession(p) : null
+    const event = (type, x, y) =>
+      hold.send('Input.dispatchTouchEvent', {
+        type: 'touch' + type,
+        touchPoints: type === 'End' ? [] : [{ id: 1, x, y }],
+      })
+    const start = async () => {
+      if (hold) await event('Start', x, y)
+      else {
+        await p.mouse.move(x, y)
+        await p.mouse.down()
+      }
+    }
+    const end = () => (hold ? event('End') : p.mouse.up())
+    await p
+      .getByRole('button', { name: /取色器/ })
+      .first()
+      .click()
+    await loc('.board.tool-eyedropper').waitFor()
+    await start()
+    await loc('.sampleLens').waitFor()
+    assert.equal(await hex(), '#E85028')
+    assert.equal(await loc('.colorValue').count(), 4)
+    const lens = await loc('.sampleLens').boundingBox()
+    const center = { x: Math.floor(lens.x + lens.width / 2), y: Math.floor(lens.y + lens.height / 2) }
+    const visible = await p.screenshot({ clip: { ...center, width: 1, height: 1 }, scale: 'css' })
+    const pixel = await sharp(visible).removeAlpha().raw().toBuffer()
+    assert.equal(pixel.toString('hex'), 'e85028')
+    assert.equal(
+      await loc('.colorInfo').evaluate((el) => getComputedStyle(el).backgroundColor),
+      web ? 'rgb(36, 38, 44)' : 'rgb(248, 249, 251)',
+    )
+    await shot('preview')
+    if (hold) await event('Move', right, y)
+    else await p.mouse.move(right, y)
+    await p.waitForFunction(() => document.querySelector('.colorInfo')?.innerText.includes('#005BBA'))
+    assert.deepEqual(
+      await loc('.sampleLens canvas').evaluate((el) =>
+        Array.from(el.getContext('2d').getImageData(6, 6, 1, 1).data),
+      ),
+      [0, 91, 186, 255],
+    )
+    await end()
+    await info.waitFor({ state: 'detached' })
+    assert.equal(await pin.count(), 0)
+    if (hold) {
+      await event('Start', x, y)
+      await hold.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      await p.waitForTimeout(500)
+      assert.equal(await info.count(), 0)
+      assert.equal(await pin.count(), 0)
+    }
+    if (web) await p.touchscreen.tap(x, y)
+    else await p.mouse.click(x, y)
+    await pin.waitFor()
+    assert.equal(await hex(), '#E85028')
+    const pos = await pin.boundingBox()
+    assert.ok(Math.abs(pos.x + pos.width / 2 - x) < 1 && Math.abs(pos.y + pos.height - y) < 1)
+    const bar = await loc('.quickWrap').boundingBox(),
+      card = await info.boundingBox()
+    assert.ok(
+      card.x >= bar.x + bar.width ||
+        card.x + card.width <= bar.x ||
+        card.y >= bar.y + bar.height ||
+        card.y + card.height <= bar.y,
+    )
+    await shot('pin')
+    await key('Delete')
+    await pin.waitFor({ state: 'detached' })
+    await key('Control+z')
+    await pin.waitFor()
+    await key('Control+y')
+    await pin.waitFor({ state: 'detached' })
+    if (web) {
+      await photo.click()
+      await p.getByRole('button', { name: '水平翻轉', exact: true }).click()
+      await photo.click({ button: 'right' })
+      await p.getByRole('menuitem', { name: '裁切', exact: true }).click()
+      const edge = await loc('.cropControl [data-edge=w]').boundingBox()
+      await p.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+      await p.mouse.down()
+      await p.mouse.move(edge.x + 60, edge.y + edge.height / 2, { steps: 4 })
+      await p.mouse.up()
+      await p.mouse.click(912, 124)
+      await loc('.node.image.flip .cropWindow img').waitFor()
+      await key('i')
+      await start()
+      await loc('.sampleLens').waitFor()
+      assert.equal(await hex(), '#005BBA')
+      await end()
+      await key('Escape')
+      await key('Control+z')
+      await loc('.cropWindow').waitFor({ state: 'detached' })
+      await key('Control+z')
+      await loc('.node.flip').waitFor({ state: 'detached' })
+    }
+    await photo.click()
+    await key('g')
+    await key('i')
+    await loc('.board.tool-eyedropper').waitFor()
+    const rgb = await sharp(await p.screenshot({ clip: { x, y, width: 1, height: 1 }, scale: 'css' }))
+      .removeAlpha()
+      .raw()
+      .toBuffer()
+    assert.equal(rgb[0], rgb[1])
+    assert.equal(rgb[1], rgb[2])
+    await start()
+    await loc('.sampleLens').waitFor()
+    const gray = await hex()
+    assert.match(gray, /^#(..)\1\1$/)
+    assert.ok(Math.abs(parseInt(gray.slice(1, 3), 16) - rgb[0]) <= 1, gray + ' vs ' + rgb.toString('hex'))
+    await shot('gray')
+    await end()
+    await info.waitFor({ state: 'detached' })
+    await key('Control+,')
+    await p.getByRole('button', { name: '操作偏好' }).click()
+    await p.getByRole('checkbox', { name: 'HSV' }).click()
+    await p.getByRole('checkbox', { name: 'HLS' }).click()
+    await shot('settings')
+    await key('Escape')
+    await key('i')
+    await p.mouse.click(x, y)
+    await pin.waitFor()
+    assert.equal(await hex(), gray)
+    assert.deepEqual(await loc('.colorValue span').allTextContents(), ['RGB', 'HEX'])
+    const [download] = await Promise.all([p.waitForEvent('download'), key('Control+s')])
+    const data = await readFile(await download.path())
+    const len = Number(data.readBigUInt64LE(data.length - 8))
+    const saved = JSON.parse(JSON.parse(data.subarray(-len - 8, -8)).board).items
+    assert.deepEqual(saved.find((a) => a.colorPin).palette, [gray.toLowerCase()])
+    assert.equal(saved.length, 2)
+    await key('Delete')
+    await pin.waitFor({ state: 'detached' })
+    await loc('input[accept=".goref"]').setInputFiles({
+      name: 'Pin.goref',
+      mimeType: 'application/octet-stream',
+      buffer: data,
+    })
+    await pin.waitFor()
+    await pin.click()
+    assert.equal(await hex(), gray)
+    assert.deepEqual(errors, [])
+    console.log('PASS', label, 'hold, preview, pin, delete, undo/redo, grayscale, preferences and save')
+  } catch (e) {
+    console.log(label, errors, (await loc('body').innerText()).slice(-230))
+    await shot('error')
+    throw e
+  } finally {
+    await browser.close()
+  }
+}
+if (!process.env.WEBKIT_ONLY) {
+  await check(chromium, true)
+  await check(chromium, false)
+}
+if (process.env.WEBKIT) await check(webkit, true)

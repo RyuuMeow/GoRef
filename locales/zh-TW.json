@@ -712,5 +712,19 @@
   "Done": "完成",
   "Edit mind map": "編輯心智圖",
   "Export copy for older versions (documents as images)…": "匯出舊版相容副本（文件轉為圖片）…",
-  "Documents need a newer GoRef. Save a new copy to keep the original.": "新版文件需要新版 GoRef 才能開啟。請另存新檔以保留原檔。"
+  "Documents need a newer GoRef. Save a new copy to keep the original.": "新版文件需要新版 GoRef 才能開啟。請另存新檔以保留原檔。",
+  "Eyedropper": "取色器",
+  "Eyedropper  I": "取色器  I",
+  "Eyedropper values": "取色器顯示數值",
+  "Color pin": "取色圖釘",
+  "Click to pin a color. Hold and drag to preview.": "點一下放置取色圖釘，長按拖移預覽顏色。",
+  "Cannot sample this area. Try a local image.": "無法在這裡取色，請試試本機圖片。",
+  "Unlock editing to place a color pin.": "解除編輯鎖定後才能放置圖釘。",
+  "Orange": "橙色",
+  "Yellow": "黃色",
+  "Lime": "黃綠色",
+  "Cyan": "青色",
+  "Magenta": "洋紅色",
+  "Pink": "粉紅色",
+  "Brown": "棕色"
 }

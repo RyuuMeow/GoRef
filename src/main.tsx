@@ -22,6 +22,7 @@ import { embedded, transferURL } from './links.ts'
 import { orbit, initialPose, defaultLight, aimLight, wheelPose } from './orbit.ts'
 import { snapGroup, snapMove, snapResize, snapReshape, type Guide } from './snap.ts'
 import { topLayers, orderedItems, layerCommand, moveLayers, type Slot, type LayerAction } from './layers.ts'
+import { ColorSampler, SampleView, type SamplerHandle } from './ColorSampler'
 import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
 import { TextEditor } from './TextEditor.tsx'
 import { FontChoice } from './Choice.tsx'
@@ -62,6 +63,7 @@ import {
   Hand,
   Type,
   Pencil,
+  Pipette,
   Eraser,
   Link2,
   Palette,
@@ -163,6 +165,7 @@ const tools: [Exclude<Tool, PlaceTool>, typeof Hand, string][] = localized(() =>
   ['pen', Pencil, tr('Pen  P')],
   ['text', Type, tr('Text  T')],
   ['erase', Eraser, tr('Erase strokes  E')],
+  ['eyedropper', Pipette, tr('Eyedropper  I')],
   ['rectangle', Square, tr('Rectangle  R')],
   ['line', Slash, tr('Line  L')],
   ['arrow', MoveUpRight, tr('Arrow  A')],
@@ -552,6 +555,7 @@ function App() {
     if (sort !== order.sort || reverse !== order.reverse) remember({ order: { sort, reverse } })
     if (cols !== canvas.cols || gap !== canvas.gap) updatePrefs({ cols, gap })
   }
+  const colorSampler = useRef<SamplerHandle>(null)
   const [tool, T] = useState<Tool>('select'),
     [space, setSpace] = useState(false)
   const [drawer, library] = useState(false),
@@ -618,10 +622,12 @@ function App() {
   const dirty = wasDirty || !!docs.changed
   const canCrop = (a: Item) =>
     !isDocument(a) &&
+    !a.colorPin &&
     !['box', 'audio', 'link'].includes(a.kind) &&
     !(a.kind === 'video' && embedded(source(a)))
   const hasTag = (a: Item) =>
     showNames &&
+    !a.colorPin &&
     !['text', 'shape', 'box'].includes(a.kind) &&
     !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
@@ -720,7 +726,7 @@ function App() {
     D(k)
   }
   function chooseTool(t: Tool) {
-    if (editLocked && t !== 'select' && t !== 'pan') return
+    if (editLocked && t !== 'select' && t !== 'pan' && t !== 'eyedropper') return
     dismiss()
     T(t)
     if (t !== 'select') S([])
@@ -1310,7 +1316,8 @@ function App() {
       redraw((n) => n + 1)
     } else change(merge(items, [next]), targetText.id + Object.keys(p)[0])
   }
-  const palette = selected.length === 1 && !one.locked && one.kind === 'palette' ? one.palette : undefined
+  const palette =
+    selected.length === 1 && !one.locked && one.kind === 'palette' && !one.colorPin ? one.palette : undefined
   function resizePalette(n: number) {
     if (!palette || !one) return
     n = clamp(n, 1, 64)
@@ -1748,7 +1755,8 @@ function App() {
   }
   const panWhenLocked = !viewer && editLocked && options.panWhenLocked && tool === 'select'
   const placing = tool === 'palette' || tool === 'markdown' || tool === 'mindmap' ? tool : undefined
-  const awaitingPlacement = !!placing || tool === 'box' || (tool === 'text' && !draft) || toolsStyle
+  const awaitingPlacement =
+    tool === 'eyedropper' || !!placing || tool === 'box' || (tool === 'text' && !draft) || toolsStyle
   const boxPreview = useRef<HTMLDivElement>(null)
   const packBox = useRef(false)
   function requestBox(pack = false) {
@@ -2134,6 +2142,14 @@ function App() {
   }
   function down(e: PE<HTMLDivElement>) {
     if (viewer || gesture.current || busy || modal || (e.target as HTMLElement).closest('.draft')) return
+    if (tool === 'eyedropper' && !space && e.button === 0) {
+      e.preventDefault()
+      dismiss()
+      cancelClick()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      colorSampler.current?.start(e.currentTarget, local(e), e.pointerType === 'touch')
+      return
+    }
     if (e.altKey && tool === 'select' && !space && !draft && !editLocked && e.button <= 2) {
       const target = e.target as HTMLElement
       const a =
@@ -2319,6 +2335,7 @@ function App() {
     const g = gesture.current,
       p = local(e)
     if (!g) {
+      if (colorSampler.current) return colorSampler.current.move(p)
       docs.moveTopic(p, e.clientX, e.clientY)
       return
     }
@@ -2454,6 +2471,7 @@ function App() {
     }
   }
   function end(cancel = false, release?: Point) {
+    if (!gesture.current && colorSampler.current) return colorSampler.current.end(cancel, release)
     if (docs.endTopic(cancel || !release)) return
     if (!gesture.current) return
     const g = gesture.current
@@ -2868,6 +2886,7 @@ function App() {
     const shortcuts: Record<string, Tool> = {
       v: 'select',
       h: 'pan',
+      i: 'eyedropper',
       p: 'pen',
       t: 'text',
       e: 'erase',
@@ -3136,6 +3155,19 @@ function App() {
     pick([a.id])
     if (kind !== 'palette') docs.start(a)
   }
+  function placeColorPin(hex: string, p: Point) {
+    if (editLocked) return notify(tr('Unlock editing to place a color pin.'))
+    const at = world(p, view)
+    const size = 32 / view.z
+    const pin = item(
+      'palette',
+      tr('Color pin') + ' ' + hex.toUpperCase(),
+      rect(at.x - size / 2, at.y - size * 1.25, size, size * 1.25),
+      { colorPin: true, palette: [hex] },
+    )
+    change([...items, pin], undefined, undefined, at)
+    pick([pin.id])
+  }
   const pinned = (k: string) => options.toolbar.includes(k as Pin)
   const imports = (p?: Point, filter: (k: Pin) => boolean = () => true): Command[] => {
     const rows: Array<[Pin, Command]> = [
@@ -3176,6 +3208,7 @@ function App() {
     pen: () => chooseTool('pen'),
     text: () => chooseTool('text'),
     erase: () => chooseTool('erase'),
+    eyedropper: () => chooseTool(tool === 'eyedropper' ? 'select' : 'eyedropper'),
     rectangle: () => chooseTool('rectangle'),
     line: () => chooseTool('line'),
     arrow: () => chooseTool('arrow'),
@@ -3198,7 +3231,7 @@ function App() {
     mindmap: tr('Add mind map'),
   }
   const coarse = browser?.useMatch('(any-pointer: coarse)')
-  const rowHeight = coarse ? clamp((innerHeight - 120) / 13, 28, 40) : innerHeight <= 470 ? 26 : 31
+  const rowHeight = coarse ? clamp((innerHeight - 120) / 14, 28, 40) : innerHeight <= 470 ? 26 : 31
   const room = Math.max(1, Math.floor((ah - 48) / (rowHeight + 1)) - 2)
   const visible = options.toolbar.slice(0, options.toolbar.length > room ? room - 1 : room)
   const overflow = options.toolbar.slice(visible.length)
@@ -3215,7 +3248,7 @@ function App() {
         tooltip[k],
         buttons[k],
         '',
-        k !== 'snap' && editLocked,
+        k !== 'snap' && k !== 'eyedropper' && editLocked,
         undefined,
         k === 'snap' ? options.snapObjects : tool === k,
       ]),
@@ -3721,7 +3754,7 @@ function App() {
           label.split('  ')[0],
           () => chooseTool(id),
           label.split('  ')[1],
-          editLocked,
+          editLocked && id !== 'eyedropper',
           id === 'box' ? 'newBox' : id,
         ])
     const more: Command[] = [...imports(undefined, (k) => k !== 'import' && !pinned(k)), ...drawing(false)]
@@ -4716,6 +4749,27 @@ function App() {
                 />
               )}
             </div>
+            {tool === 'eyedropper' && !space && !viewer && !busy && !modal && !picker && (
+              <ColorSampler
+                key={project + '/' + (folder?.id ?? '')}
+                ref={colorSampler}
+                width={aw}
+                height={ah}
+                formats={options.colorFormats}
+                hold={touch?.hold ?? 400}
+                place={placeColorPin}
+                notify={notify}
+              />
+            )}
+            {drawn && !active && selected.length === 1 && one.colorPin && one.palette && (
+              <SampleView
+                at={pt(frame.x + frame.w / 2, frame.y + frame.h)}
+                width={aw}
+                height={ah}
+                formats={options.colorFormats}
+                hex={one.palette[0]}
+              />
+            )}
             {!hidden && (
               <>
                 {folder && !inBoxTab && (
@@ -4779,7 +4833,7 @@ function App() {
                                 key={k}
                                 cls={k === 'snap' ? 'snapToggle' : ''}
                                 title={tooltip[k]}
-                                disabled={editLocked && k !== 'snap'}
+                                disabled={editLocked && k !== 'snap' && k !== 'eyedropper'}
                                 active={k === 'snap' ? options.snapObjects : !space && tool === k}
                                 onClick={buttons[k]}
                               >

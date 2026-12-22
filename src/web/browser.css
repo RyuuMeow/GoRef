@@ -301,7 +301,7 @@ main button.choice[aria-expanded='true'] svg {
   }
   .stage .rail button {
     width: 40px;
-    height: clamp(28px, calc((100dvh - 120px) / 13), 40px);
+    height: clamp(28px, calc((100dvh - 120px) / 14), 40px);
   }
   .quick .icon {
     width: 35px;

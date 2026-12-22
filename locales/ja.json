@@ -712,5 +712,19 @@
   "Done": "完了",
   "Edit mind map": "マインドマップを編集",
   "Export copy for older versions (documents as images)…": "旧版用に書き出す（文書は画像化）…",
-  "Documents need a newer GoRef. Save a new copy to keep the original.": "文書には新しい GoRef が必要です。元のファイルを残すため別名で保存してください。"
+  "Documents need a newer GoRef. Save a new copy to keep the original.": "文書には新しい GoRef が必要です。元のファイルを残すため別名で保存してください。",
+  "Eyedropper": "スポイト",
+  "Eyedropper  I": "スポイト  I",
+  "Eyedropper values": "スポイトの表示項目",
+  "Color pin": "カラーピン",
+  "Click to pin a color. Hold and drag to preview.": "クリックで色をピン留め、長押しとドラッグでプレビュー。",
+  "Cannot sample this area. Try a local image.": "この範囲からは色を取得できません。ローカル画像でお試しください。",
+  "Unlock editing to place a color pin.": "編集ロックを解除してピンを配置してください。",
+  "Orange": "オレンジ",
+  "Yellow": "黄色",
+  "Lime": "黄緑",
+  "Cyan": "シアン",
+  "Magenta": "マゼンタ",
+  "Pink": "ピンク",
+  "Brown": "茶色"
 }

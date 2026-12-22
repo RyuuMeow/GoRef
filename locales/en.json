@@ -712,5 +712,19 @@
   "Done": "Done",
   "Edit mind map": "Edit mind map",
   "Export copy for older versions (documents as images)…": "Export copy for older versions (documents as images)…",
-  "Documents need a newer GoRef. Save a new copy to keep the original.": "Documents need a newer GoRef. Save a new copy to keep the original."
+  "Documents need a newer GoRef. Save a new copy to keep the original.": "Documents need a newer GoRef. Save a new copy to keep the original.",
+  "Eyedropper": "Eyedropper",
+  "Eyedropper  I": "Eyedropper  I",
+  "Eyedropper values": "Eyedropper values",
+  "Color pin": "Color pin",
+  "Click to pin a color. Hold and drag to preview.": "Click to pin a color. Hold and drag to preview.",
+  "Cannot sample this area. Try a local image.": "Cannot sample this area. Try a local image.",
+  "Unlock editing to place a color pin.": "Unlock editing to place a color pin.",
+  "Orange": "Orange",
+  "Yellow": "Yellow",
+  "Lime": "Lime",
+  "Cyan": "Cyan",
+  "Magenta": "Magenta",
+  "Pink": "Pink",
+  "Brown": "Brown"
 }

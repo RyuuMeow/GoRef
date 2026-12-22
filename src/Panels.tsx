@@ -852,6 +852,7 @@ export function Help({ tabs }: { tabs: boolean }) {
           [tr('Zoom around cursor'), tr('Mouse wheel')],
           [tr('Select, pan'), 'V / H'],
           [tr('Pen, text, erase'), 'P / T / E'],
+          [tr('Eyedropper'), 'I'],
           [tr('Rectangle, line, arrow'), 'R / L / A'],
           [tr('Add Box, go up one level'), 'B / Alt ←'],
           [tr('Skip back or forward 5 seconds'), '← / →'],

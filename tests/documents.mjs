@@ -70,11 +70,11 @@ const run = async (web) => {
     const basic = ['畫筆', '文字', '擦除筆跡', 'Box', '吸附物件']
     const checkPreview = async (expected) => {
       await use('預覽工具列')
-      assert.equal(await el('.pinGroup button').count(), 13)
+      assert.equal(await el('.pinGroup button').count(), 14)
       const names = await checked.evaluateAll((buttons) => buttons.map((b) => b.ariaLabel))
       assert.deepEqual(names.sort(), [...basic, ...expected].sort())
     }
-    const art = ['矩形', '直線', '箭頭', '匯入素材', '色票']
+    const art = ['取色器', '矩形', '直線', '箭頭', '匯入素材', '色票']
     const writing = ['連結', 'Markdown', '心智圖']
     await choose('插畫與設計')
     await checkPreview(art)
@@ -737,7 +737,7 @@ async function checkGuideAndExtraction(web) {
     await key('F1')
     const guide = p.locator('.controlsGuide')
     await guide.locator('.keys').waitFor()
-    assert.equal(await guide.locator('.gesture svg').count(), 13)
+    assert.equal(await guide.locator('.gesture svg').count(), 14)
     assert.doesNotMatch(await p.locator('dialog').innerText(), /第三方授權|拖入檔案/)
     await shot(p, 'guide-' + web)
     await p.setViewportSize({ width: 768, height: 1024 })

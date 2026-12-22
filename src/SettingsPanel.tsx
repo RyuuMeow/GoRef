@@ -3,6 +3,7 @@ import { PanelLeft } from 'lucide-react'
 import { webBuild } from './platform.ts'
 import { Choice } from './Choice.tsx'
 import { Toggle } from './SettingsToggle.tsx'
+import { colorFormats } from './paint'
 import { About } from './Updates.tsx'
 import { tr, localized, parseLanguage, languages, systemLanguage } from './i18n.ts'
 import { invoke } from '@tauri-apps/api/core'
@@ -314,6 +315,7 @@ export function SettingsPanel({
       pauseTabs: true,
       wheel: appDefault.wheel,
       paletteSize: appDefault.paletteSize,
+      colorFormats: appDefault.colorFormats,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
       quick: appDefault.quick,
@@ -666,6 +668,30 @@ export function SettingsPanel({
               unit=""
               change={(paletteSize) => update({ paletteSize })}
             />
+            <Row name={tr('Eyedropper values')}>
+              <div className="sampleFormats" role="group" aria-label={tr('Eyedropper values')}>
+                {colorFormats.map((key) => {
+                  const selected = v.colorFormats.includes(key)
+                  return (
+                    <button
+                      key={key}
+                      role="checkbox"
+                      aria-checked={selected}
+                      onClick={() =>
+                        update({
+                          colorFormats: selected
+                            ? v.colorFormats.filter((k) => k !== key)
+                            : [...v.colorFormats, key],
+                        })
+                      }
+                    >
+                      <span>{selected && <Check />}</span>
+                      {key}
+                    </button>
+                  )
+                })}
+              </div>
+            </Row>
             <Range
               name={tr('Stroke stabilization')}
               value={v.stabilization}
