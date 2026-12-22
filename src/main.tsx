@@ -821,13 +821,17 @@ function App() {
   function arrangeNow(l: Layout, list = selected) {
     if (editLocked) return
     const movable = list === selected ? orderedItems(list, order.sort, order.reverse) : list
-    const next = arrange(movable, l, order.gap, order.cols)
-    if (next.length === 0) return notify(tr('Unlock this item first'))
-    change(merge(items, next))
+    const { changes, frames } = inline.layout(movable, l, order.gap, order.cols)
+    if (changes.length === 0) return notify(tr('Unlock this item first'))
+    // A second click on the same layout shouldn't add an empty undo step.
+    const next = merge(items, changes)
+    const axes = ['x', 'y', 'w', 'h'] as const
+    if (next.some((a, i) => a !== items[i] && axes.some((k) => Math.abs(a[k] - items[i][k]) > 1e-6)))
+      change(next)
     S(list.map((a) => a.id))
     dismiss()
-    const b = bounds(next.map((a) => display(a, view)))
-    if (b.x < 0 || b.y < 0 || b.x + b.w > aw || b.y + b.h > ah) focus(next, view.z)
+    const b = bounds(frames.map((a) => display(a, view)))
+    if (b.x < 0 || b.y < 0 || b.x + b.w > aw || b.y + b.h > ah) focus(frames, view.z)
   }
   function newProjectWindow() {
     if (tabs.enabled) return tabs.create(true)

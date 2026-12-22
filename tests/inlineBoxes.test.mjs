@@ -94,3 +94,49 @@ test('new items in the expanded area use the correct parent, including an empty 
   assert.deepEqual(find(result, 'new'), { ...added, x: 0, y: 0, parent: 'inner' })
   assert.equal(canvas.panels.size, 0)
 })
+
+test('all quick layouts move an expanded tree once and reserve space for nested panels', () => {
+  const { board, canvas, outer, other, expanded, contents } = sample()
+  for (const mode of ['justify', 'grid', 'masonry', 'row', 'column']) {
+    const { changes, frames } = canvas.layout([...canvas.level].reverse(), mode, 16, 0)
+    assert.deepEqual(
+      changes.map((a) => a.id),
+      ['closed', 'outer'],
+    )
+    const moved = find(changes, outer.id)
+    assert.equal(moved.w, outer.w)
+    assert.equal(moved.h, outer.h)
+    const updated = canvas.write(
+      board,
+      canvas.level.map((a) => find(changes, a.id) ?? a),
+    )
+    for (const a of board) if (a.parent) assert.equal(find(updated, a.id), a)
+    const rebuilt = inlineBoxes([moved, find(changes, other.id)], contents, expanded)
+    const frame = find(frames, outer.id)
+    const sibling = find(frames, other.id)
+    assert.ok(sibling.x + sibling.w + 16 <= frame.x || sibling.y + sibling.h + 16 <= frame.y)
+    for (const { area } of rebuilt.panels.values()) {
+      assert.ok(area.x >= frame.x && area.y >= frame.y)
+      assert.ok(area.x + area.w <= frame.x + frame.w && area.y + area.h <= frame.y + frame.h)
+    }
+    assert.deepEqual(rebuilt.layout([...rebuilt.level].reverse(), mode, 16, 0).frames, frames)
+  }
+})
+
+test('layout inside an open Box only reorders the selected siblings in that Box', () => {
+  const { board, outer, other, note, locked, contents, expanded } = sample()
+  const extra = { ...note, id: 'second', x: -95, y: 461 }
+  contents.set('inner', [note, extra])
+  const canvas = inlineBoxes([outer, other], contents, expanded)
+  const projected = find(canvas.level, note.id)
+  const sibling = find(canvas.level, extra.id)
+  const { changes } = canvas.layout([other, projected, sibling, find(canvas.level, locked.id)], 'row', 12, 0)
+  const saved = canvas.write(
+    [...board, extra],
+    canvas.level.map((a) => find(changes, a.id) ?? a),
+  )
+  assert.deepEqual(find(saved, other.id), other)
+  assert.equal(find(saved, locked.id), locked)
+  assert.deepEqual(find(saved, note.id), { ...note, x: -95 })
+  assert.deepEqual(find(saved, extra.id), { ...extra, x: -95 + 240 + 12, y: note.y })
+})

@@ -1,4 +1,4 @@
-import { bounds, pt, rect, type Item, type Point, type Rect } from './model.ts'
+import { arrange, bounds, pt, rect, type Item, type Layout, type Point, type Rect } from './model.ts'
 
 // Expanded canvases use the same world units as the board. Only their origin
 // changes. Freeze the initial bounds until collapse so repositioning a child
@@ -56,6 +56,50 @@ export function inlineBoxes(
   function rootsOnly(ids: Set<string>) {
     if (!panels.size) return ids
     return new Set([...ids].filter((id) => !within(projected!.get(id)?.parent, ids)))
+  }
+  function layout(list: Item[], mode: Layout, gap: number, cols: number) {
+    if (!panels.size) {
+      const changes = arrange(list, mode, gap, cols)
+      return { changes, frames: changes }
+    }
+
+    // Include the entire visible subtree in the space reserved for an open
+    // folder. A nested panel can extend beyond its parent's frozen bounds.
+    const occupied = new Map<string, Rect>()
+    if (mode !== 'equalW' && mode !== 'equalH') {
+      for (const { box, area } of stack) {
+        const frame = bounds([box, area, occupied.get(box.id) ?? area])
+        occupied.set(box.id, frame)
+        if (box.parent && panels.has(box.parent)) {
+          const prior = occupied.get(box.parent)
+          occupied.set(box.parent, prior ? bounds([prior, frame]) : frame)
+        }
+      }
+    }
+    // An ancestor carries its descendants. A selection inside a Box is
+    // arranged in its own canvas, never across the boundary of another Box.
+    const ids = rootsOnly(new Set(list.map((a) => a.id)))
+    const groups = new Map<string | undefined, Item[]>()
+    for (const a of list) {
+      if (!ids.has(a.id) || a.locked) continue
+      const group = groups.get(a.parent) ?? []
+      const frame = occupied.get(a.id)
+      group.push(frame ? { ...a, ...frame } : a)
+      groups.set(a.parent, group)
+    }
+    const changes: Item[] = []
+    const frames: Item[] = []
+    for (const group of groups.values()) {
+      for (const next of arrange(group, mode, gap, cols)) {
+        const frame = occupied.get(next.id)
+        const a = projected!.get(next.id)!
+        frames.push(next)
+        // Only commit the translation of the header. The panel and children
+        // follow it automatically and keep their original local coordinates.
+        changes.push(frame ? { ...a, x: a.x + (next.x - frame.x), y: a.y + (next.y - frame.y) } : next)
+      }
+    }
+    return { changes, frames }
   }
   function at(p: Point, exclude?: Set<string>) {
     for (const { box, area } of stack) {
@@ -127,5 +171,5 @@ export function inlineBoxes(
         })
     return { items, frames }
   }
-  return { level, panels, at, within, rootsOnly, local, write, preview }
+  return { level, panels, at, within, rootsOnly, layout, local, write, preview }
 }
