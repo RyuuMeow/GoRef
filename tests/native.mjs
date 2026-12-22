@@ -7,6 +7,8 @@ import { camera, studioBoard } from './fixture.mjs'
 import { checkFeatures } from './features.mjs'
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
 import path from 'node:path'
 import { readFile, mkdtemp, writeFile, rename, mkdir, unlink } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -140,6 +142,16 @@ if (!crossPaste && !audioTest && !materials && !fixture && !studio && !demo) {
   await writeFile(path.join(dir, 'recent-projects.json'), JSON.stringify([last]))
   await writeFile(path.join(dir, 'settings-position.json'), '[90,70]')
 }
+// Some Windows runners do not write DevToolsActivePort into the supplied
+// profile. Request a loopback-only port for this isolated WebView2 test.
+async function testPort() {
+  const server = createServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address()
+  await new Promise((resolve) => server.close(resolve))
+  return port
+}
+const localPort = linkedBox ? await testPort() : 0
 const app = spawn(
   path.resolve('src-tauri/target/release/goref.exe'),
   crossPaste || audioTest || materials || fixture || studio || demo ? [doc] : [],
@@ -149,7 +161,8 @@ const app = spawn(
       ...process.env,
       LOCALAPPDATA: dir,
       WEBVIEW2_USER_DATA_FOLDER: dir,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1',
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
+        '--remote-debugging-port=' + localPort + ' --remote-debugging-address=127.0.0.1',
     },
   },
 )
@@ -158,7 +171,15 @@ try {
   let port
   for (let i = 0; i < 60 && !port; i++) {
     await delay(250)
+    assert.equal(app.exitCode, null, 'GoRef stopped during startup')
     try {
+      if (localPort) {
+        const res = await fetch('http://127.0.0.1:' + localPort + '/json/version', {
+          signal: AbortSignal.timeout(1000),
+        })
+        if (res.ok && (await res.json()).webSocketDebuggerUrl) port = localPort
+        continue
+      }
       port = Number(
         (await readFile(path.join(dir, 'EBWebView', 'DevToolsActivePort'), 'utf8')).split('\n')[0],
       )
@@ -234,8 +255,9 @@ try {
     throw Error('獨立儲存視窗未顯示')
   }
   if (linkedBox) {
-    await page.locator('.toolSetup').waitFor()
-    await page.keyboard.press('Escape')
+    // Restoring a recent file normally bypasses onboarding.
+    if (await page.locator('.toolSetup').isVisible()) await page.keyboard.press('Escape')
+    await page.locator('.stage:not([inert]) .node.image').first().waitFor()
     await page.evaluate(() => {
       const key = 'goref-preferences'
       const value = JSON.stringify({ language: 'zh-TW', tabs: true, boxOpen: 'tab', autoUpdate: false })
