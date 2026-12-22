@@ -1,8 +1,34 @@
+import { bounds, rect, type Item, type Point } from './model.ts'
+
 export type HSV = { h: number; s: number; v: number }
 export type RGB = [number, number, number]
 export const colorFormats = ['HLS', 'HSV', 'RGB', 'HEX'] as const
 export type ColorFormat = (typeof colorFormats)[number]
 export const pinPath = 'M16 39C13 34 2 25 2 16a14 14 0 1 1 28 0c0 9-11 18-14 23Z'
+export const pinWidth = 32
+export const pinHeight = 40
+export const cardWidth = 176
+export const cardHeight = (rows: number) => (rows ? 75 + rows * 23 : 60)
+const pinGap = 10
+
+// Choose a side once. Moving or zooming the board must never flip the card.
+export function pinCorner(p: Point, width: number, height: number, rows: number): Item['pinCorner'] {
+  const left = p.x + pinWidth / 2 + pinGap + cardWidth + 8 > width
+  // Keep a newly placed card clear of the bottom zoom controls.
+  const above = p.y - pinHeight + cardHeight(rows) + 56 > height
+  return above ? (left ? 'above-left' : 'above-right') : left ? 'below-left' : 'below-right'
+}
+
+export function pinCard(a: Item, rows: number) {
+  const scale = a.w / pinWidth
+  const x = a.pinCorner?.endsWith('left') ? -(cardWidth + pinGap) : pinWidth + pinGap
+  const y = a.pinCorner?.startsWith('above') ? pinHeight - cardHeight(rows) : 0
+  return rect(a.x + x * scale, a.y + y * scale, cardWidth * scale, cardHeight(rows) * scale)
+}
+
+export function pinBounds(a: Item, rows: number = colorFormats.length) {
+  return bounds([a, pinCard(a, rows)])
+}
 
 export function colorValues(hex: string): Record<ColorFormat, string> {
   const { h, s, v } = hsvOf(hex)

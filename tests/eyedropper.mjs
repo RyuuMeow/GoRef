@@ -82,6 +82,26 @@ async function check(engine, web) {
       .first()
       .click()
     await loc('.board.tool-eyedropper').waitFor()
+    // A right drag pans from either an image or the bare board. Releasing it
+    // must leave the sampler armed, without a pin, preview or context menu.
+    const rightDrag = async (sx, sy, dx, dy) => {
+      const before = await photo.boundingBox()
+      await p.mouse.move(sx, sy)
+      await p.mouse.down({ button: 'right' })
+      await p.mouse.move(sx + dx, sy + dy, { steps: 4 })
+      assert.equal(await loc('.board.tool-eyedropper.panning').count(), 1)
+      await p.mouse.up({ button: 'right' })
+      const after = await photo.boundingBox()
+      assert.ok(Math.abs(after.x - before.x - dx) < 1 && Math.abs(after.y - before.y - dy) < 1)
+      assert.equal(await loc('.board.tool-eyedropper:not(.panning)').count(), 1)
+      assert.equal(await loc('.sampleView,.colorPin,[role=menu]').count(), 0)
+    }
+    await rightDrag(x, y, 48, 32)
+    await rightDrag(240, 175, -48, -32)
+    await p.mouse.click(x, y, { button: 'right' })
+    await loc('.board.tool-select').waitFor()
+    assert.equal(await loc('.sampleView,.colorPin,[role=menu]').count(), 0)
+    await key('i')
     await start()
     await loc('.sampleLens').waitFor()
     assert.equal(await hex(), '#E85028')
@@ -121,8 +141,16 @@ async function check(engine, web) {
     assert.equal(await hex(), '#E85028')
     const pos = await pin.boundingBox()
     assert.ok(Math.abs(pos.x + pos.width / 2 - x) < 1 && Math.abs(pos.y + pos.height - y) < 1)
+    assert.equal(await pin.locator('path').evaluate((el) => getComputedStyle(el).stroke), 'none')
     const bar = await loc('.quickWrap').boundingBox(),
       card = await info.boundingBox()
+    assert.ok(Math.abs(card.x - pos.x - pos.width - 10) < 1)
+    assert.ok(
+      await info.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(rect.x + 30, rect.y + 30))
+      }),
+    )
     assert.ok(
       card.x >= bar.x + bar.width ||
         card.x + card.width <= bar.x ||
@@ -130,6 +158,29 @@ async function check(engine, web) {
         card.y + card.height <= bar.y,
     )
     await shot('pin')
+    await p.mouse.click(875, 175)
+    assert.equal(await loc('.frame').count(), 0)
+    assert.equal(await hex(), '#E85028')
+    const zoomOut = loc('.zoom button[aria-label="縮小"]')
+    await zoomOut.click()
+    await zoomOut.click()
+    const small = await pin.boundingBox()
+    const smallCard = await info.boundingBox()
+    const scale = small.width / pos.width
+    assert.ok(Math.abs(scale - 1 / 1.2 ** 2) < 0.01)
+    assert.ok(Math.abs(smallCard.width - card.width * scale) < 1)
+    assert.ok(Math.abs(smallCard.x - small.x - small.width - 10 * scale) < 1)
+    await loc('.zoom .percent').click()
+    await pin.click()
+    const corner = await loc('.frame .c3').boundingBox()
+    await p.mouse.move(corner.x + 5, corner.y + 5)
+    await p.mouse.down()
+    await p.mouse.move(corner.x + 21, corner.y + 25, { steps: 4 })
+    await p.mouse.up()
+    const resized = await pin.boundingBox()
+    const resizedCard = await info.boundingBox()
+    assert.ok(resized.width > pos.width * 1.4)
+    assert.ok(Math.abs(resized.width / pos.width - resizedCard.width / card.width) < 0.01)
     await key('Delete')
     await pin.waitFor({ state: 'detached' })
     await key('Control+z')
@@ -202,10 +253,29 @@ async function check(engine, web) {
       buffer: data,
     })
     await pin.waitFor()
-    await pin.click()
     assert.equal(await hex(), gray)
+    await zoomOut.click()
+    await zoomOut.click()
+    await key('i')
+    await p.mouse.click(968, 647)
+    await pin.nth(1).waitFor()
+    assert.equal(await loc('.pinInfo').count(), 2)
+    const second = await pin.nth(1).boundingBox()
+    const secondCard = await info.nth(1).boundingBox()
+    assert.ok(Math.abs(second.width - 32) < 1 && Math.abs(second.height - 40) < 1)
+    assert.ok(secondCard.x + secondCard.width < second.x && secondCard.y < second.y)
+    await loc('.zoom .percent').click()
+    const enlarged = await pin.nth(1).boundingBox()
+    const enlargedCard = await info.nth(1).boundingBox()
+    assert.ok(enlarged.width > second.width)
+    assert.ok(Math.abs(enlarged.width / second.width - enlargedCard.width / secondCard.width) < 0.01)
+    assert.ok(enlargedCard.x + enlargedCard.width < enlarged.x)
     assert.deepEqual(errors, [])
-    console.log('PASS', label, 'hold, preview, pin, delete, undo/redo, grayscale, preferences and save')
+    console.log(
+      'PASS',
+      label,
+      'right pan, preview, persistent pin cards, zoom, undo/redo, grayscale and save',
+    )
   } catch (e) {
     console.log(label, errors, (await loc('body').innerText()).slice(-230))
     await shot('error')

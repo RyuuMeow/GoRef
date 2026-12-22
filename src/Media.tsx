@@ -315,7 +315,7 @@ export function Content({
   if (a.colorPin && a.palette)
     return (
       <svg className="colorPin" viewBox="0 0 32 40" aria-label={a.palette[0].toUpperCase()}>
-        <path d={pinPath} fill="white" stroke="#16191e" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d={pinPath} fill="white" />
         <circle cx="16" cy="16" r="11" fill={a.palette[0]} stroke="#16191e40" />
       </svg>
     )

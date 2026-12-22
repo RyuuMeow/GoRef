@@ -68,6 +68,7 @@ export type Item = Rect & TextEffects & {
   palette?: string[]
   // A sampled pin is a single swatch, readable as a palette by older versions.
   colorPin?: boolean
+  pinCorner?: 'above-left' | 'above-right' | 'below-left' | 'below-right'
   spareColors?: string[]
   clips?: Clip[]
   duration?: number

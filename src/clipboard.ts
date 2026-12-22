@@ -49,10 +49,6 @@ export function raster(tree: Item[]) {
       ctx.scale(full.w / 32, full.h / 40)
       ctx.fillStyle = 'white'
       ctx.fill(pin)
-      ctx.strokeStyle = '#16191e'
-      ctx.lineWidth = 1.5
-      ctx.lineJoin = 'round'
-      ctx.stroke(pin)
       ctx.beginPath()
       ctx.arc(16, 16, 11, 0, 2 * Math.PI)
       ctx.fillStyle = a.palette[0]

@@ -1,4 +1,5 @@
 import type { Board, Item, Rect, View } from './model.ts'
+import { pinBounds } from './paint.ts'
 
 // Work in the uncropped frame. A small crop can still show a 1:1 portion of a large image.
 export function previewPixels(item: Item, zoom: number, density: number) {
@@ -61,14 +62,15 @@ export function viewportIndex(layers: Item[]) {
   const cells = new Map<string, number[]>()
   const fixed: number[] = []
   const cell = (n: number) => Math.floor(n / 512)
-  layers.forEach((a, i) => {
+  layers.forEach((item, i) => {
+    const a = item.colorPin ? pinBounds(item) : item
     const x0 = cell(a.x),
       x1 = cell(a.x + a.w),
       y0 = cell(a.y),
       y1 = cell(a.y + a.h)
     if (
-      a.kind === 'video' ||
-      a.kind === 'audio' ||
+      item.kind === 'video' ||
+      item.kind === 'audio' ||
       (x1 - x0 + 1) * (y1 - y0 + 1) > 16 ||
       ![x0, x1, y0, y1].every(Number.isSafeInteger)
     ) {

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { tr } from './i18n'
-import { colorName, colorValues, type ColorFormat } from './paint'
-import { clamp, type Point } from './model'
+import { cardHeight, cardWidth, colorName, colorValues, pinCard, type ColorFormat } from './paint'
+import { clamp, type Item, type Point } from './model'
 import { cells, samplePixels, type ReadPixels } from './samplePixels'
 import './colorSampler.css'
 
@@ -27,7 +27,7 @@ type Gesture = {
 }
 type Sample = ReturnType<ReadPixels> & { at: Point; touch: boolean }
 
-export function ColorInfo({ hex, formats }: { hex: string; formats: ColorFormat[] }) {
+function ColorInfo({ hex, formats }: { hex: string; formats: ColorFormat[] }) {
   const values = colorValues(hex)
   return (
     <div className="colorInfo">
@@ -45,7 +45,23 @@ export function ColorInfo({ hex, formats }: { hex: string; formats: ColorFormat[
   )
 }
 
-export function SampleView({
+export function PinInfo({ a, zoom, formats }: { a: Item; zoom: number; formats: ColorFormat[] }) {
+  const card = pinCard(a, formats.length)
+  return (
+    <div
+      className="sampleView pinInfo"
+      style={{
+        left: (card.x - a.x) * zoom,
+        top: (card.y - a.y) * zoom,
+        transform: 'scale(' + (card.w * zoom) / cardWidth + ')',
+      }}
+    >
+      <ColorInfo hex={a.palette![0]} formats={formats} />
+    </div>
+  )
+}
+
+function SampleView({
   at,
   width,
   height,
@@ -53,18 +69,15 @@ export function SampleView({
   hex,
   image,
   touch,
-}: Options & { at: Point; hex: string; image?: ImageData; touch?: boolean }) {
+}: Options & Sample) {
   const lens = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
-    if (image) lens.current?.getContext('2d')?.putImageData(image, 0, 0)
+    lens.current?.getContext('2d')?.putImageData(image, 0, 0)
   }, [image])
   const diameter = 143
-  const cardWidth = 176
-  const cardHeight = formats.length ? 75 + formats.length * 23 : 60
-  const h = Math.max(image ? diameter : 0, cardHeight)
-  const w = (image ? diameter + 12 : 0) + cardWidth
-  // Leave the selection QuickBar and its delete button clear of the pin card.
-  const gap = !image ? 114 : touch ? 48 : 23
+  const h = Math.max(diameter, cardHeight(formats.length))
+  const w = diameter + 12 + cardWidth
+  const gap = touch ? 48 : 23
   const above = at.y > h + gap + 8
   const side = !touch && (width - at.x > w + gap + 8 || at.x > w + gap + 8)
   const reverse = side && width - at.x <= w + gap + 8
@@ -80,12 +93,10 @@ export function SampleView({
         flexDirection: reverse ? 'row-reverse' : 'row',
       }}
     >
-      {image && (
-        <div className="sampleLens" style={{ width: diameter, height: diameter }}>
-          <canvas ref={lens} width={cells} height={cells} />
-          <span />
-        </div>
-      )}
+      <div className="sampleLens" style={{ width: diameter, height: diameter }}>
+        <canvas ref={lens} width={cells} height={cells} />
+        <span />
+      </div>
       <ColorInfo hex={hex} formats={formats} />
     </div>
   )

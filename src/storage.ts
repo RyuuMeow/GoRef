@@ -317,6 +317,8 @@ function parse(info: Loaded) {
       (a.spareColors &&
         (!Array.isArray(a.spareColors) || a.spareColors.some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) ||
       (a.colorPin !== undefined && (a.colorPin !== true || a.kind !== 'palette' || a.palette?.length !== 1)) ||
+      (a.pinCorner !== undefined &&
+        (!a.colorPin || !['above-left', 'above-right', 'below-left', 'below-right'].includes(a.pinCorner))) ||
       (a.palette && (!Array.isArray(a.palette) || a.palette.some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) ||
       (a.clips &&
         (!Array.isArray(a.clips) ||

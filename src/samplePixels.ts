@@ -49,7 +49,7 @@ function photoLayers(board: HTMLElement, rect: DOMRect, ratio: number) {
   // Match the pixel-snapped image edges used by the browser at fractional zoom.
   const snap = (n: number) => Math.round(n * ratio) / ratio
   const photos = new Map<Element, (ctx: CanvasRenderingContext2D) => void>()
-  const covered = Array.from(board.querySelectorAll('.nameTag'), (el) => el.getBoundingClientRect())
+  const covered = Array.from(board.querySelectorAll('.nameTag,.pinInfo'), (el) => el.getBoundingClientRect())
   const nodes = Array.from(
     board.querySelectorAll<HTMLElement>('.canvasPlane > .node,.canvasPlane > .inlineBox'),
   ).sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex))

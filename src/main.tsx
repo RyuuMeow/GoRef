@@ -22,7 +22,8 @@ import { embedded, transferURL } from './links.ts'
 import { orbit, initialPose, defaultLight, aimLight, wheelPose } from './orbit.ts'
 import { snapGroup, snapMove, snapResize, snapReshape, type Guide } from './snap.ts'
 import { topLayers, orderedItems, layerCommand, moveLayers, type Slot, type LayerAction } from './layers.ts'
-import { ColorSampler, SampleView, type SamplerHandle } from './ColorSampler'
+import { ColorSampler, type SamplerHandle } from './ColorSampler'
+import { pinBounds, pinCorner, pinHeight, pinWidth } from './paint'
 import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
 import { TextEditor } from './TextEditor.tsx'
 import { FontChoice } from './Choice.tsx'
@@ -632,12 +633,16 @@ function App() {
     !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
   const [quickRevision, repositionQuick] = useReducer((n: number) => n + 1, 0)
+  const quickFrame =
+    !draft && selected.length === 1 && one.colorPin
+      ? display(pinBounds(one, options.colorFormats.length), view)
+      : frame
   const quickAt = pt(
     frame.x + frame.w / 2,
-    frame.y >= (aboveTags ? 76 : 52)
-      ? frame.y - (aboveTags ? 69 : 46)
-      : frame.y + frame.h + 8 <= ah - 44
-        ? frame.y + frame.h + 8
+    quickFrame.y >= (aboveTags ? 76 : 52)
+      ? quickFrame.y - (aboveTags ? 69 : 46)
+      : quickFrame.y + quickFrame.h + 8 <= ah - 44
+        ? quickFrame.y + quickFrame.h + 8
         : 6,
   )
   const showDirty = dirty && (!browser || !!path)
@@ -2189,7 +2194,8 @@ function App() {
     if (e.button === 2) {
       e.preventDefault()
       cancelClick()
-      if (awaitingPlacement) {
+      // The eyedropper waits for release to distinguish a click from a pan.
+      if (awaitingPlacement && tool !== 'eyedropper') {
         chooseTool('select')
         return
       }
@@ -2477,7 +2483,10 @@ function App() {
     const g = gesture.current
     if (g.moveFrame !== undefined) cancelAnimationFrame(g.moveFrame)
     if (cancel && browser && g.type === 'box') S(g.ids)
-    if (!cancel && !g.moved && g.right) {
+    const rightClick = !cancel && !g.moved && g.right
+    if (rightClick && tool === 'eyedropper') {
+      chooseTool('select')
+    } else if (rightClick) {
       const a = g.items.find((i) => i.id === g.target)
       // Only the hit target chooses the menu. A blank click preserves selection.
       if (a) {
@@ -3158,12 +3167,14 @@ function App() {
   function placeColorPin(hex: string, p: Point) {
     if (editLocked) return notify(tr('Unlock editing to place a color pin.'))
     const at = world(p, view)
-    const size = 32 / view.z
+    // The pin starts at the same screen size, then scales with the board.
+    const w = pinWidth / view.z
+    const h = pinHeight / view.z
     const pin = item(
       'palette',
       tr('Color pin') + ' ' + hex.toUpperCase(),
-      rect(at.x - size / 2, at.y - size * 1.25, size, size * 1.25),
-      { colorPin: true, palette: [hex] },
+      rect(at.x - w / 2, at.y - h, w, h),
+      { colorPin: true, palette: [hex], pinCorner: pinCorner(p, aw, ah, options.colorFormats.length) },
     )
     change([...items, pin], undefined, undefined, at)
     pick([pin.id])
@@ -4557,7 +4568,7 @@ function App() {
                         const a =
                           !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
                         if (!viewer && !s && draft?.id === a.id) return null
-                        const r = display(a, plane)
+                        const r = display(a.colorPin ? pinBounds(a, options.colorFormats.length) : a, plane)
                         if (
                           a.kind !== 'video' &&
                           a.kind !== 'audio' &&
@@ -4570,6 +4581,7 @@ function App() {
                           <CanvasNode
                             key={(s?.project ?? project) + ':' + a.id}
                             a={playheads.pdfView(a)}
+                            pinFormats={a.colorPin ? options.colorFormats : undefined}
                             topicEditor={
                               a.kind === 'mindmap' && one?.id === a.id ? docs.topicEditor : undefined
                             }
@@ -4759,15 +4771,6 @@ function App() {
                 hold={touch?.hold ?? 400}
                 place={placeColorPin}
                 notify={notify}
-              />
-            )}
-            {drawn && !active && selected.length === 1 && one.colorPin && one.palette && (
-              <SampleView
-                at={pt(frame.x + frame.w / 2, frame.y + frame.h)}
-                width={aw}
-                height={ah}
-                formats={options.colorFormats}
-                hex={one.palette[0]}
               />
             )}
             {!hidden && (
