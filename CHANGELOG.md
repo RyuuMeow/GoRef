@@ -1,5 +1,16 @@
 # GoRef changelog
 
+## 1.11.1
+
+GoRef 1.11.1 fixes a Box layout issue when switching tabs on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+- With editing locked, Boxes now stay expanded or collapsed as you left them when you switch between projects or return through a linked Box tab.
+- Unlocking restores each project's original layout. Saving from a linked tab keeps temporary changes made while browsing out of the project file.
+
+### Windows downloads
+
+Choose `GoRef_1.11.1_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.11.1_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.11.0
 
 GoRef 1.11.0 brings PDFs, editable Markdown notes and mind maps to Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
