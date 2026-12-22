@@ -40,6 +40,17 @@ test('saved nested Boxes restore their frozen layout and keep closed descendants
   assert.equal(visibleItems(saved).length, 2)
   assert.equal(visibleItems(board).length, 2)
 })
+test('fitting a locked tab uses its temporary layout without changing saved Box bounds', () => {
+  const { board, expanded, canvas } = sample()
+  const visible = visibleItems(board, undefined, expanded)
+  assert.equal(visible.length, canvas.level.length)
+  for (const item of canvas.level) assert.deepEqual(find(visible, item.id), item)
+  assert.equal(expandedBoxes(board).size, 0)
+  const saved = board.map((a) => ({ ...a, expandedBounds: expanded.get(a.id) }))
+  assert.equal(visibleItems(saved, undefined, new Map()).length, 2)
+  assert.equal(visibleItems(saved, 'outer', new Map()).length, 2)
+  assert.deepEqual(expandedBoxes(saved), expanded)
+})
 test('nested editing maps back to local coordinates without modifying a hidden sibling or locked item', () => {
   const { board, canvas, note, locked, hidden } = sample()
   const { level } = canvas

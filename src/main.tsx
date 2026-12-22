@@ -491,8 +491,11 @@ function App() {
   reading.current = viewer
   const editLocked = viewer || options.editLocked
   useEffect(() => {
-    if (!editLocked) expandLocked(undefined)
-  }, [editLocked])
+    if (!editLocked) {
+      tabs.clearLockedExpansion()
+      expandLocked(undefined)
+    }
+  }, [editLocked, tabs])
   function toggleEditLock() {
     dismiss()
     if (!editLocked) {
@@ -1735,7 +1738,7 @@ function App() {
     isFit.current = true
     V(
       fitCanvas(
-        visibleItems(next, parent),
+        visibleItems(next, parent, lockedExpansion),
         aw,
         ah,
         1.28,
@@ -3954,7 +3957,8 @@ function App() {
         future.current = s.future
         S(s.ids)
         setBoxViews(s.boxViews)
-        expandLocked(undefined)
+        const open = editLocked ? s.lockedExpansion : undefined
+        expandLocked(open)
         setScope(s.scope)
         returnViews.current = s.back
         library(s.drawer)
@@ -3963,14 +3967,14 @@ function App() {
         V(
           browser && viewer && s.fit
             ? browser.fitReading(
-                visibleItems(s.board.items, s.scope),
+                visibleItems(s.board.items, s.scope, open),
                 aw,
                 ah,
                 1.28,
               )
             : s.fit && (aw !== s.w || ah !== s.h)
               ? fit(
-                  visibleItems(s.board.items, s.scope),
+                  visibleItems(s.board.items, s.scope, open),
                   aw,
                   ah,
                   1.28,
@@ -3997,6 +4001,7 @@ function App() {
       scope,
       back: returnViews.current,
       boxViews,
+      lockedExpansion,
       drawer,
       w: aw,
       h: ah,

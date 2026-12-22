@@ -159,6 +159,24 @@ async function verify(web) {
     assert.equal(await loc('.node[data-parent]').count(), 3)
     assert.equal(await box.getAttribute('aria-expanded'), 'true')
     await shot('inline')
+    // Saving from a linked view must keep the editable layout even when the
+    // owner temporarily collapsed the Box while browsing.
+    await click(loc('.editLock'))
+    await double(box)
+    await panel.waitFor({ state: 'detached' })
+    if (web) await click(loc('.projectTab:not([data-box-tab])').last())
+    else await click(loc('.plusTab'))
+    await box.waitFor({ state: 'detached' })
+    await click(tab('North'))
+    await tide.waitFor()
+    assert.ok((await save()).find((a) => a.id === north.id).expandedBounds)
+    await click(main)
+    await box.waitFor()
+    assert.equal(await box.getAttribute('aria-expanded'), 'false')
+    await click(loc('.editLock'))
+    await panel.waitFor()
+    assert.equal(await box.getAttribute('aria-expanded'), 'true')
+    assert.equal(await loc('.node[data-parent]').count(), 3)
     const drag = async (el, dx, dy) => {
       const r = await el.boundingBox()
       const x = r.x + r.width / 2,
