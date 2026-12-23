@@ -7,7 +7,7 @@ import { InlineName } from './InlineName.tsx'
 import { MindMap, type MapProps } from './DocumentTile'
 import { BoxFace, Content } from './Media.tsx'
 import { PinInfo } from './ColorSampler'
-import type { ColorFormat } from './paint'
+import type { ColorFormat, PinLabel } from './paint'
 
 export type NodeActions = {
   notify: (message: string) => void
@@ -21,6 +21,7 @@ export type NodeActions = {
 
 type Props = {
   a: Item
+  pinLabel?: PinLabel
   pinFormats?: ColorFormat[]
   topicEditor?: Omit<MapProps, 'nodes'>
   zoom: number
@@ -46,6 +47,7 @@ type Props = {
 // content while the pointer handlers read the current board and selection.
 export const CanvasNode = memo(function CanvasNode({
   a,
+  pinLabel,
   pinFormats,
   topicEditor,
   zoom,
@@ -65,6 +67,7 @@ export const CanvasNode = memo(function CanvasNode({
   nearby,
   actions,
 }: Props) {
+  const box = pinLabel ?? a
   const scaled = a.kind === 'ink' || a.kind === 'shape'
   return (
     <div
@@ -94,10 +97,10 @@ export const CanvasNode = memo(function CanvasNode({
       }
       style={{
         zIndex: layer,
-        left: a.x * zoom,
-        top: a.y * zoom,
-        width: scaled ? a.w : a.w * zoom,
-        height: scaled ? a.h : a.h * zoom,
+        left: box.x * zoom,
+        top: box.y * zoom,
+        width: scaled ? a.w : box.w * zoom,
+        height: scaled ? a.h : box.h * zoom,
         transform: scaled ? 'scale(' + zoom + ')' : undefined,
         transformOrigin: scaled ? '0 0' : undefined,
       }}
@@ -107,7 +110,7 @@ export const CanvasNode = memo(function CanvasNode({
       }}
     >
       <CropView crop={a.kind === 'video' ? undefined : a.crop}>
-        {a.kind === 'box' ? (
+        {pinLabel ? null : a.kind === 'box' ? (
           <BoxFace a={a} expanded={expanded} zoom={zoom} contents={contents ?? []} target={target}>
             {renaming ? (
               <InlineName
@@ -137,8 +140,8 @@ export const CanvasNode = memo(function CanvasNode({
           />
         )}
       </CropView>
-      {pinFormats && a.palette && (
-        <PinInfo a={a} zoom={zoom} formats={pinFormats} notify={actions.current.notify} />
+      {pinLabel && pinFormats && a.palette && (
+        <PinInfo a={a} card={pinLabel} zoom={zoom} formats={pinFormats} notify={actions.current.notify} />
       )}
     </div>
   )

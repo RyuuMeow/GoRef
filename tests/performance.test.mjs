@@ -82,11 +82,11 @@ test('indexed pan matches brute force with large items, negative positions, play
   assert.ok(index({ x: 0, y: 0, z: 1 }, screen).length < 150)
 })
 
-test('a pin stays mounted when only its floating color card is in the viewport', () => {
+test('a pin stays mounted when only its color label is in the viewport', () => {
   const pin = { kind: 'palette', colorPin: true, x: 400, y: 0, w: 32, h: 40 }
   const far = Array.from({ length: 300 }, (_, i) => ({ x: 2000 + i * 50, y: 0, w: 10, h: 10 }))
   const index = viewportIndex([pin, ...far])
-  assert.deepEqual(index({ x: 0, y: 0, z: 1 }, { x: 540, y: 90, w: 48, h: 50 }), [pin])
+  assert.deepEqual(index({ x: 0, y: 0, z: 1 }, { x: 540, y: -90, w: 48, h: 50 }), [pin])
 })
 
 test('dense board snaps preserve long guides, equal gaps and box hit order', () => {

@@ -135,7 +135,7 @@ export function fit(items: Rect[], width: number, height: number, limit = 16) {
 }
 // A floating library can sit anywhere. Compare the four unobstructed
 // rectangles by achievable scale, using the full target bounds only once.
-export function fitAround(items: Item[], w: number, h: number, limit: number, panel?: Rect): View {
+export function fitAround(items: Rect[], w: number, h: number, limit: number, panel?: Rect): View {
   if (!panel || !items.length) return fit(items, w, h, limit)
   const b = bounds(items)
   const right = clamp(panel.x + panel.w, 0, w),

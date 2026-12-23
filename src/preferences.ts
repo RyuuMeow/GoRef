@@ -67,7 +67,7 @@ export const appDefault: AppPrefs = {
   wheel: 100,
   paletteSize: 6,
   shortcuts: {},
-  colorFormats: [...colorFormats],
+  colorFormats: ['HSV'],
   stabilization: 100,
   snapObjects: false,
   snapGrid: false,

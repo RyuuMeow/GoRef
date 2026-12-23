@@ -878,6 +878,7 @@ export function Help({ tabs }: { tabs: boolean }) {
       <div className="keys">
         {[
           [tr('Pan canvas'), tr('Right drag / Middle mouse / Space + drag')],
+          [tr('Return to Select or Pan'), tr('Right-click')],
           [tr('Zoom around cursor'), tr('Mouse wheel')],
           [tr('Select, pan'), keys('select', 'pan')],
           [tr('Pen, text, erase'), keys('pen', 'text', 'erase')],

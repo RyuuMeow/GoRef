@@ -27,7 +27,7 @@ import { orbit, initialPose, defaultLight, aimLight, wheelPose } from './orbit.t
 import { snapGroup, snapMove, snapResize, snapReshape, type Guide } from './snap.ts'
 import { topLayers, orderedItems, layerCommand, moveLayers, type Slot, type LayerAction } from './layers.ts'
 import { ColorSampler, startPinDrag, type SamplerHandle } from './ColorSampler'
-import { pinBounds, pinCorner, pinHeight, pinWidth } from './paint'
+import { pinLayout, pinCorner, pinHeight, pinWidth } from './paint'
 import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
 import { TextEditor } from './TextEditor.tsx'
 import { FontChoice } from './Choice.tsx'
@@ -255,7 +255,8 @@ type Gesture = {
   clickIds?: string[]
   boxLabel?: Item
   video?: HTMLElement
-  right?: boolean
+  copyRow?: HTMLButtonElement
+  rightClickUntil?: number
   target?: string
   pinDrag?: ReturnType<typeof startPinDrag>
   movePoint?: Point
@@ -458,6 +459,12 @@ function App() {
   const [options, setOptions] = useState(readApp)
   const hint = (action: Shortcut) => binding(options.shortcuts, action)
   const titleFor = (action: Shortcut, label: string) => keyTitle(options.shortcuts, action, label)
+  const baseLabels = useMemo(() => pinLayout(level, options.colorFormats), [level, options.colorFormats])
+  const pinLabels = useMemo(
+    () => (temp ? pinLayout(items, options.colorFormats, baseLabels) : baseLabels),
+    [temp, items, options.colorFormats, baseLabels],
+  )
+  const itemFrame = (a: Item) => pinLabels.get(a.id) ?? a
   const pendingGuide = useRef<boolean | undefined>(undefined)
   if (pendingGuide.current === undefined) {
     try {
@@ -579,6 +586,10 @@ function App() {
   const colorSampler = useRef<SamplerHandle>(null)
   const [tool, T] = useState<Tool>('select'),
     [space, setSpace] = useState(false)
+  const navigationTool = useRef<'select' | 'pan'>('select')
+  useLayoutEffect(() => {
+    if (tool === 'select' || tool === 'pan') navigationTool.current = tool
+  }, [tool])
   const [drawer, library] = useState(false),
     [focused, hide] = useState(false)
   const hidden = focused || viewer
@@ -613,7 +624,7 @@ function App() {
     ah = size.h,
     mid = pt(aw / 2, ah / 2)
   layoutRef.current = level
-  const frame = draft ? display(draft, view) : bounds(selected.map((a) => display(a, view)))
+  const frame = draft ? display(draft, view) : bounds(selected.map((a) => display(itemFrame(a), view)))
   const docs = useDocuments({
     selected: !editLocked && selected.length === 1 && !draft ? playheads.pdfView(one) : undefined,
     frame,
@@ -653,16 +664,12 @@ function App() {
     !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
   const [quickRevision, repositionQuick] = useReducer((n: number) => n + 1, 0)
-  const quickFrame =
-    !draft && selected.length === 1 && one.colorPin
-      ? display(pinBounds(one, options.colorFormats.length), view)
-      : frame
   const quickAt = pt(
     frame.x + frame.w / 2,
-    quickFrame.y >= (aboveTags ? 76 : 52)
-      ? quickFrame.y - (aboveTags ? 69 : 46)
-      : quickFrame.y + quickFrame.h + 8 <= ah - 44
-        ? quickFrame.y + quickFrame.h + 8
+    frame.y >= (aboveTags ? 76 : 52)
+      ? frame.y - (aboveTags ? 69 : 46)
+      : frame.y + frame.h + 8 <= ah - 44
+        ? frame.y + frame.h + 8
         : 6,
   )
   const showDirty = dirty && (!browser || !!path)
@@ -828,10 +835,11 @@ function App() {
     const host = area.current
     if (browser && reading.current) return browser.fitReading(list, w, h, limit)
     const panel = host?.parentElement?.querySelector('.library')
-    if (!host || !panel) return fit(list, w, h, limit)
+    const visible = pinLabels.size ? list.map(itemFrame) : list
+    if (!host || !panel) return fit(visible, w, h, limit)
     const origin = host.getBoundingClientRect(),
       r = panel.getBoundingClientRect()
-    return fitAround(list, w, h, limit, rect(r.left - origin.left, r.top - origin.top, r.width, r.height))
+    return fitAround(visible, w, h, limit, rect(r.left - origin.left, r.top - origin.top, r.width, r.height))
   }
   function focus(list = items, limit = 16) {
     repositionQuick()
@@ -857,7 +865,7 @@ function App() {
     if (fitSelection) return focus(objects)
     // Single click centers the selection without changing the current scale.
     const target = fitCanvas(objects, aw, ah, 16)
-    const p = center(bounds(objects))
+    const p = center(bounds(objects.map(itemFrame)))
     const c = screen(p, target)
     isFit.current = false
     repositionQuick()
@@ -2157,7 +2165,7 @@ function App() {
         ids,
         items: level,
         add: [],
-        snap: snapGroup(level, ids),
+        snap: snapGroup(level, ids, pinLabels),
       }
     }
     cancelClick()
@@ -2166,7 +2174,8 @@ function App() {
     return true
   }
   function down(e: PE<HTMLDivElement>) {
-    if (viewer || gesture.current || busy || modal || (e.target as HTMLElement).closest('.draft')) return
+    if (viewer || gesture.current || busy || modal) return
+    if (e.button !== 2 && (e.target as HTMLElement).closest('.draft')) return
     if (tool === 'eyedropper' && !space && e.button === 0) {
       e.preventDefault()
       dismiss()
@@ -2214,12 +2223,7 @@ function App() {
     if (e.button === 2) {
       e.preventDefault()
       cancelClick()
-      // The eyedropper waits for release to distinguish a click from a pan.
-      if (awaitingPlacement && tool !== 'eyedropper') {
-        chooseTool('select')
-        return
-      }
-      if (draft) finishText()
+      // Decide on release so a right drag always pans without cancelling the tool.
       dismiss()
       const start = local(e)
       gesture.current = {
@@ -2229,7 +2233,7 @@ function App() {
         items: level,
         ids,
         add: [],
-        right: true,
+        rightClickUntil: performance.now() + 350,
         target: hit(e) ?? ((e.target as HTMLElement).closest('.frame,.shapeHandle') ? ids[0] : undefined),
         alternate: e.altKey,
       }
@@ -2242,7 +2246,8 @@ function App() {
       else placeBox(local(e))
       return
     }
-    if ((e.target as HTMLElement).closest('button,textarea,input,.seek')) return
+    const row = (e.target as Element).closest<HTMLButtonElement>('.pinInfo button.colorValue')
+    if (!row && (e.target as HTMLElement).closest('button,textarea,input,.seek')) return
     if (draft) {
       finishText()
       return
@@ -2266,6 +2271,11 @@ function App() {
       ids,
       items: level,
       add: add ? ids : [],
+    }
+    if (row && e.button === 0 && !space && tool === 'select' && !add) {
+      // Capture on the node below. Only a completed click activates the button.
+      e.preventDefault()
+      g.copyRow = row
     }
     if (e.button === 1 || space || tool === 'pan') {
       g.type = 'pan'
@@ -2321,7 +2331,8 @@ function App() {
       S(g.ids)
       g.type = 'move'
     } else S(g.add)
-    if (g.type === 'move' || g.type === 'resize' || g.type === 'reshape') g.snap = snapGroup(g.items, g.ids)
+    if (g.type === 'move' || g.type === 'resize' || g.type === 'reshape')
+      g.snap = snapGroup(g.items, g.ids, pinLabels)
     gesture.current = g
     // A pan can unmount the node under the original pointer.
     const capture =
@@ -2371,7 +2382,7 @@ function App() {
       dy = p.y - g.start.y,
       z = g.v.z
     const selectPan = g.type === 'pan' && g.clickIds !== undefined
-    const threshold = g.right ? 5 : g.type === 'move' || selectPan ? 4 : 2
+    const threshold = g.rightClickUntil ? 5 : g.type === 'move' || selectPan ? 4 : 2
     if (g.type !== 'pen' && !g.moved && Math.hypot(dx, dy) < threshold) return
     if (!g.moved) {
       cancelClick()
@@ -2476,7 +2487,9 @@ function App() {
           ...new Set([
             ...g.add,
             ...grouped(
-              g.items.filter((a) => marqueeHits(a, selection)),
+              g.items.filter((a) =>
+                a.colorPin ? intersects(itemFrame(a), selection) : marqueeHits(a, selection),
+              ),
               e.altKey,
             ),
           ]),
@@ -2510,9 +2523,11 @@ function App() {
     const g = gesture.current
     if (g.moveFrame !== undefined) cancelAnimationFrame(g.moveFrame)
     if (cancel && browser && g.type === 'box') S(g.ids)
-    const rightClick = !cancel && !g.moved && g.right
-    if (rightClick && tool === 'eyedropper') {
-      chooseTool('select')
+    const rightClick =
+      !cancel && !g.moved && g.rightClickUntil !== undefined && performance.now() <= g.rightClickUntil
+    if (rightClick && tool !== 'select' && tool !== 'pan') {
+      if (draft) finishText()
+      chooseTool(navigationTool.current)
     } else if (rightClick) {
       const a = g.items.find((i) => i.id === g.target)
       // Only the hit target chooses the menu. A blank click preserves selection.
@@ -2525,6 +2540,7 @@ function App() {
     }
     if (!cancel && !g.moved && g.clickIds) {
       S(g.clickIds)
+      if (release) g.copyRow?.click()
       if (g.video) pendingClick(g.video)
       if (g.boxLabel && !g.boxLabel.locked && !editLocked) {
         const { id, name } = g.boxLabel
@@ -3075,7 +3091,7 @@ function App() {
     blur: () => {
       setAlt(false)
       setSpace(false)
-      end(!!gesture.current?.right || (!!gesture.current?.video && !gesture.current.moved))
+      end(!!gesture.current?.rightClickUntil || (!!gesture.current?.video && !gesture.current.moved))
       if ((tabs.linkedKey || tabs.hasLinks(tabs.active)) && !document.hasFocus()) {
         if (docs.active) docs.finish()
         if (draft) finishText()
@@ -3271,7 +3287,7 @@ function App() {
       'palette',
       tr('Color pin') + ' ' + hex.toUpperCase(),
       rect(at.x - w / 2, at.y - h, w, h),
-      { colorPin: true, palette: [hex], pinCorner: pinCorner(p, aw, ah, options.colorFormats.length) },
+      { colorPin: true, palette: [hex], pinCorner: pinCorner(p, aw, ah, options.colorFormats, hex) },
     )
     change([...items, pin], undefined, undefined, at)
     pick([pin.id])
@@ -4264,7 +4280,7 @@ function App() {
         ids,
         items: level,
         add: [],
-        snap: type === 'move' ? snapGroup(level, ids) : undefined,
+        snap: type === 'move' ? snapGroup(level, ids, pinLabels) : undefined,
       }
     },
     hold: (id, p) => {
@@ -4395,7 +4411,10 @@ function App() {
   const border = Math.ceil(pitch)
   const region = planeRegion(view, screenRect, panning)
   const planeClip = useMemo(() => region, [region.x, region.y, region.w, region.h])
-  const indexLevel = useMemo(() => (temp ? undefined : viewportIndex(layers)), [layers, temp])
+  const indexLevel = useMemo(
+    () => (temp ? undefined : viewportIndex(layers, pinLabels)),
+    [layers, temp, pinLabels],
+  )
   const pinSelection = active && gesture.current?.type !== 'pan' && idSet.size > 0
   const onScreen = useMemo(
     () =>
@@ -4433,7 +4452,7 @@ function App() {
           ).map((original) => {
             const a = !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
             if (!viewer && !s && draft?.id === a.id) return null
-            const r = display(a.colorPin ? pinBounds(a, options.colorFormats.length) : a, plane)
+            const r = display(itemFrame(a), plane)
             if (
               a.kind !== 'video' &&
               a.kind !== 'audio' &&
@@ -4446,6 +4465,7 @@ function App() {
               <CanvasNode
                 key={(s?.project ?? project) + ':' + a.id}
                 a={playheads.pdfView(a)}
+                pinLabel={pinLabels.get(a.id)}
                 pinFormats={a.colorPin ? options.colorFormats : undefined}
                 topicEditor={a.kind === 'mindmap' && one?.id === a.id ? topicEditor : undefined}
                 zoom={layoutZoom}
@@ -4491,6 +4511,7 @@ function App() {
       planeClip,
       layoutZoom,
       options.colorFormats,
+      pinLabels,
       canvasEdit?.preview,
       canvasEdit?.mode,
       viewer,
@@ -4828,13 +4849,15 @@ function App() {
                   if (!editing && (!hasTag(a) || hidden || draft?.id === a.id)) return null
                   const r = display(a, plane)
                   if (!editing && (r.w < 48 || !intersects(r, planeClip))) return null
-                  if (!editing && frames.size && !(active && idSet.has(a.id))) {
-                    // Name tags are a separate screen-space layer. Avoid painting
-                    // covered siblings' labels on top of the expanded canvas.
+                  if (!editing && (frames.size || pinLabels.size) && !(active && idSet.has(a.id))) {
+                    // Name tags live above the board. Keep them off expanded
+                    // canvases and the interactive values of color pins.
                     const depth = (a.parent && frames.get(a.parent)?.depth) || 0
                     const tag = rect(a.x, a.y - 20 / view.z, Math.min(a.w, 225 / view.z), 20 / view.z)
                     for (const frame of frames.values())
                       if (frame.depth > depth && intersects(tag, frame.area)) return null
+                    for (const label of pinLabels.values())
+                      if (intersects(tag, label)) return null
                   }
                   const x = editing ? clamp(r.x + view.x, 4, aw - 190) - view.x : r.x
                   const y = editing ? clamp(r.y + view.y - 24, 1, ah - 26) - view.y : r.y - 20
