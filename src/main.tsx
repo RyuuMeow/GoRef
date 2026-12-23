@@ -1,3 +1,5 @@
+import { ShortcutContext } from './ShortcutContext'
+import { actionFor, binding, keyTitle, type Action as Shortcut } from './shortcuts'
 import { ToolRail } from './ToolRail'
 import { MindMap, usePdfReader } from './DocumentTile'
 import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
@@ -454,6 +456,8 @@ function App() {
   // Box containers always sit behind artwork. Ordering tools work inside each band.
   const layers = useMemo(() => topLayers(items).reverse(), [items])
   const [options, setOptions] = useState(readApp)
+  const hint = (action: Shortcut) => binding(options.shortcuts, action)
+  const titleFor = (action: Shortcut, label: string) => keyTitle(options.shortcuts, action, label)
   const pendingGuide = useRef<boolean | undefined>(undefined)
   if (pendingGuide.current === undefined) {
     try {
@@ -2728,6 +2732,14 @@ function App() {
       else if (k === '-') zoomBy(0.8)
       return
     }
+    const typing =
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement ||
+      e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLElement && e.target.isContentEditable)
+    const command = actionFor(options.shortcuts, e)
+    const action = (typing || draft || docs.active || picker) && !ctrl && !e.altKey ? undefined : command
+    const saving = action === 'save' || action === 'saveAs'
     // Never allow WebView refresh to replace an unsaved canvas.
     if ((ctrl && k === 'r') || k === 'f11' || (desktop && k === 'f5')) e.preventDefault()
     if (e.key === 'Alt' && !e.repeat) setAlt(true)
@@ -2736,10 +2748,10 @@ function App() {
         e.preventDefault()
         picker.close(true)
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if (saving) {
         e.preventDefault()
         picker.close()
-        requestAnimationFrame(() => state.current.save())
+        requestAnimationFrame(() => state.current.save(action === 'saveAs'))
       }
       return
     }
@@ -2748,25 +2760,33 @@ function App() {
       end(true)
       return
     }
-    if (!modal && ctrl && !e.altKey && !e.shiftKey && k === 'w' && boxViews?.active) {
+    if (!modal && action === 'closeTab' && boxViews?.active) {
       e.preventDefault()
       closeBoxTab(boxViews.active)
       return
     }
     if (!modal && docs.active) {
-      if (ctrl && k === 's') {
+      if (saving) {
         e.preventDefault()
         docs.finish()
-        requestAnimationFrame(() => state.current.save())
+        requestAnimationFrame(() => state.current.save(action === 'saveAs'))
         return
       }
-      if (docs.key(e)) return
+      if (docs.key(e, command)) return
     }
     if (tabAnswer) {
       if (k === 'escape') answerClose('cancel')
       return
     }
-    if (ctrl && !modal && !e.altKey && tabs.shortcut(k, e.shiftKey)) {
+    const tabKey = action === 'closeTab' ? 'w' : action === 'newTab' || action === 'reopen' ? 't' : ''
+    const fixedTab =
+      ctrl &&
+      !e.altKey &&
+      (['tab', 'pageup', 'pagedown'].includes(k) || /^[1-9]$/.test(k) || (e.shiftKey && k === 'm'))
+    if (
+      !modal &&
+      ((tabKey && tabs.shortcut(tabKey, action === 'reopen')) || (fixedTab && tabs.shortcut(k, e.shiftKey)))
+    ) {
       e.preventDefault()
       return
     }
@@ -2775,12 +2795,12 @@ function App() {
       return
     }
     if (desktop && k === 'f5') return
-    if (k === 'f1') {
+    if (action === 'help') {
       e.preventDefault()
       if (!draft && !modal) modalOpen('help')
       return
     }
-    if (ctrl && k === 'l' && drawer && !modal && !draft && !busy) {
+    if (action === 'library' && drawer && !modal && !draft && !busy) {
       e.preventDefault()
       toggleLibrary()
       return
@@ -2795,10 +2815,10 @@ function App() {
       formatText({ [flag]: !textStyle[flag] })
       return
     }
-    if (draft && ctrl && k === 's') {
+    if (draft && saving) {
       e.preventDefault()
       finishText()
-      requestAnimationFrame(() => state.current.save())
+      requestAnimationFrame(() => state.current.save(action === 'saveAs'))
       return
     }
     if (k === 'escape') {
@@ -2833,24 +2853,90 @@ function App() {
       T('select')
       return
     }
-    if (
-      busy ||
-      modal ||
-      draft ||
-      gesture.current ||
-      e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLTextAreaElement ||
-      e.target instanceof HTMLSelectElement
-    )
-      return
-    if (ctrl && k === 'r') {
-      if (!e.repeat && !e.altKey && !e.shiftKey) toggleEditLock()
+    if (busy || modal || draft || gesture.current || typing) return
+    if (action) {
+      e.preventDefault()
+      if (e.repeat && !['smaller', 'larger', 'zoomIn', 'zoomOut', 'undo', 'redo'].includes(action)) return
+      switch (action) {
+        case 'select':
+        case 'pan':
+        case 'eyedropper':
+          chooseTool(action)
+          break
+        case 'smaller':
+        case 'larger':
+          if (!editLocked && !palette) formatWheel?.(action === 'larger' ? 1 : -1)
+          break
+        case 'lock':
+          toggleEditLock()
+          break
+        case 'capture':
+          if (selected.length === 1) bakeStill(one)
+          break
+        case 'library':
+          toggleLibrary()
+          break
+        case 'settings':
+          settings()
+          break
+        case 'selectAll':
+          pick(items.map((a) => a.id))
+          break
+        case 'save':
+        case 'saveAs':
+          void write(action === 'saveAs')
+          break
+        case 'open':
+          requestOpen()
+          break
+        case 'newProject':
+          blankProject()
+          break
+        case 'undo':
+        case 'redo':
+          history(action === 'redo')
+          break
+        case 'duplicate':
+        case 'group':
+          act(action)
+          break
+        case 'zoomIn':
+        case 'zoomOut':
+          zoomBy(action === 'zoomIn' ? 1.2 : 1 / 1.2)
+          break
+        case 'actual':
+          zoomBy(1 / view.z)
+          break
+        case 'focusMode':
+          hide(!hidden)
+          dismiss()
+          break
+        case 'rename':
+          if (selected.length === 1) act('rename')
+          break
+        case 'grayscale':
+          if (selected.some((a) => a.kind === 'image')) act('gray')
+          break
+        case 'remove':
+          act('delete')
+          break
+        case 'focus':
+        case 'fitAll':
+          focus(action === 'focus' && selected.length ? selected : items)
+          break
+        case 'newTab':
+        case 'reopen':
+        case 'closeTab':
+          break // tab mode is disabled
+        default:
+          buttons[action]()
+      }
       return
     }
     if (ctrl) {
-      if (k === 'b' && e.shiftKey && selected.length === 1) {
+      if (k === 'n' && e.shiftKey && !e.altKey) {
         e.preventDefault()
-        if (!e.repeat) bakeStill(one)
+        if (!e.repeat) newProjectWindow()
         return
       }
       if (k === 'c' && one) {
@@ -2867,24 +2953,6 @@ function App() {
         }, 120)
         return
       }
-      if (!['a', 's', 'y', 'o', 'n', 'd', 'z', 'k', 'g', 'i', '=', '-', '0', 'l', ','].includes(k)) return
-      e.preventDefault()
-      if (k === 'l') toggleLibrary()
-      if (k === ',') settings()
-      if (k === 'a') pick(items.map((a) => a.id))
-      if (k === 's') void write(e.shiftKey)
-      if (k === 'o') requestOpen()
-      if (k === 'n' && !e.repeat) {
-        if (e.shiftKey) newProjectWindow()
-        else blankProject()
-      }
-      if (k === 'z' || k === 'y') history(k === 'y' || e.shiftKey)
-      if (k === 'd') act('duplicate')
-      if (k === 'k') link()
-      if (k === 'g') act('group')
-      if (k === 'i') void importFiles()
-      if (k === '=' || k === '-') zoomBy(k === '=' ? 1.2 : 1 / 1.2)
-      if (k === '0') zoomBy(1 / view.z)
       return
     }
     if (e.altKey && ['f', 'i', 'e', 's', 'a', 'v'].includes(k)) {
@@ -2907,40 +2975,12 @@ function App() {
       setSpace(true)
       e.preventDefault()
     }
-    if ((k === 'tab' || k === 'f11') && !e.altKey) {
-      e.preventDefault()
-      if (!e.repeat) {
-        hide(!hidden)
-        dismiss()
-      }
-      return
-    }
     if (e.altKey && k === 'arrowleft' && folder) {
       e.preventDefault()
       enterBox(folder.parent)
       return
     }
-    if (k === 'b') requestBox()
-    if (k === 'f2' && selected.length === 1) {
-      e.preventDefault()
-      act('rename')
-    }
-    if (k === 'g' && selected.some((a) => a.kind === 'image')) act('gray')
-    if (k === 'delete' || k === 'backspace') act('delete')
-    if (k === 'f' || k === '0') focus(k === 'f' && selected.length ? selected : items)
     if (k === 'enter' && one) selected.length > 1 ? focus(selected) : inspect(one.id)
-    const shortcuts: Record<string, Tool> = {
-      v: 'select',
-      h: 'pan',
-      i: 'eyedropper',
-      p: 'pen',
-      t: 'text',
-      e: 'erase',
-      r: 'rectangle',
-      l: 'line',
-      a: 'arrow',
-    }
-    if (shortcuts[k]) chooseTool(shortcuts[k])
     if (
       !e.shiftKey &&
       !e.altKey &&
@@ -2973,7 +3013,7 @@ function App() {
   const state = useRef({
     applyUpdate: (_version: string) => {},
     drop,
-    save: () => {},
+    save: (_as = false) => {},
     exit: () => {},
     wheel: (_e: WheelEvent) => {},
     key: keys,
@@ -3008,12 +3048,12 @@ function App() {
       else guard(() => void installRelease(version))
     },
     drop,
-    save: () => {
+    save: (as = false) => {
       if (draft || docs.active) {
         if (docs.active) docs.finish()
         if (draft) finishText()
-        requestAnimationFrame(() => state.current.save())
-      } else void write()
+        requestAnimationFrame(() => state.current.save(as))
+      } else void write(as)
     },
     dirty,
     altUp: () => {
@@ -3241,9 +3281,9 @@ function App() {
     const rows: Array<[Pin, Command]> = [
       [
         'import',
-        [tr('Import assets…'), () => void importFiles(undefined, p), 'Ctrl+I', editLocked, 'picture'],
+        [tr('Import assets…'), () => void importFiles(undefined, p), hint('import'), editLocked, 'picture'],
       ],
-      ['link', [tr('Add URL…'), () => link('', p), 'Ctrl+K', editLocked, 'link']],
+      ['link', [tr('Add URL…'), () => link('', p), hint('link'), editLocked, 'link']],
     ]
     if (browser)
       rows.push([
@@ -3260,13 +3300,28 @@ function App() {
         ],
       ])
     rows.push(
-      ['palette', [tr('Add palette'), () => placeObject('palette', p), '', editLocked, 'colors']],
-      ['box', [tr('Add Box…'), () => requestBox(), 'B', editLocked, 'newBox']],
-      ['markdown', [tr('Add Markdown'), () => placeObject('markdown', p), '', editLocked, 'text']],
-      ['mindmap', [tr('Add mind map'), () => placeObject('mindmap', p), '', editLocked, 'tools']],
+      [
+        'palette',
+        [tr('Add palette'), () => placeObject('palette', p), hint('palette'), editLocked, 'colors'],
+      ],
+      ['box', [tr('Add Box…'), () => requestBox(), hint('box'), editLocked, 'newBox']],
+      [
+        'markdown',
+        [tr('Add Markdown'), () => placeObject('markdown', p), hint('markdown'), editLocked, 'text'],
+      ],
+      [
+        'mindmap',
+        [tr('Add mind map'), () => placeObject('mindmap', p), hint('mindmap'), editLocked, 'tools'],
+      ],
       [
         'text',
-        [tr('Add text'), () => (p ? beginText(world(p, view)) : chooseTool('text')), 'T', editLocked, 'text'],
+        [
+          tr('Add text'),
+          () => (p ? beginText(world(p, view)) : chooseTool('text')),
+          hint('text'),
+          editLocked,
+          'text',
+        ],
       ],
     )
     return rows.filter(([key]) => filter(key)).map(([, row]) => row)
@@ -3312,9 +3367,9 @@ function App() {
     const r = railRef.current!.getBoundingClientRect()
     menus.popup(
       overflow.map((k) => [
-        tooltip[k],
+        tooltip[k].split('  ')[0],
         buttons[k],
-        '',
+        hint(k),
         k !== 'snap' && k !== 'eyedropper' && editLocked,
         undefined,
         k === 'snap' ? options.snapObjects : tool === k,
@@ -3322,37 +3377,43 @@ function App() {
       { x: rightRail ? r.left - 236 : r.right + 4, y: r.bottom - 32 },
     )
   }
-  const undo: Command = [tr('Undo'), () => history(), 'Ctrl+Z', editLocked || !past.current.length, 'undo']
+  const undo: Command = [
+    tr('Undo'),
+    () => history(),
+    hint('undo'),
+    editLocked || !past.current.length,
+    'undo',
+  ]
   const redo: Command = [
     tr('Redo'),
     () => history(true),
-    'Ctrl+Y',
+    hint('redo'),
     editLocked || !future.current.length,
     'redo',
   ]
-  const selectAll: Command = [tr('Select all'), all, 'Ctrl+A', !items.length, 'selectAll']
+  const selectAll: Command = [tr('Select all'), all, hint('selectAll'), !items.length, 'selectAll']
   const duplicate: Command = [
     tr('Duplicate'),
     () => act('duplicate'),
-    'Ctrl+D',
+    hint('duplicate'),
     editLocked || !one,
     'duplicate',
   ]
   const group: Command = [
     one?.group && selected.every((a) => a.group === one.group) ? tr('Ungroup') : tr('Create group'),
     () => act('group'),
-    'Ctrl+G',
+    hint('group'),
     editLocked || hasLocked || (selected.length < 2 && !one?.group),
     one?.group && selected.every((a) => a.group === one.group) ? 'ungroup' : 'group',
   ]
   const remove: Command = [
     tr('Delete'),
     () => act('delete'),
-    'Del',
+    hint('remove'),
     editLocked || !one || selected.every((a) => a.locked),
     'trash',
   ]
-  const lockRow: Command = [tr('Lock editing'), toggleEditLock, 'Ctrl+R', false, 'lock', editLocked]
+  const lockRow: Command = [tr('Lock editing'), toggleEditLock, hint('lock'), false, 'lock', editLocked]
   const copyRow: Command = [tr('Copy'), copySelection, 'Ctrl+C', !one, 'duplicate']
   const pasteRow = (p?: Point): Command => [
     tr('Paste objects'),
@@ -3375,19 +3436,19 @@ function App() {
     lockRow,
   ]
   const fitRows: Command[] = [
-    [tr('Fit selection'), fitSelected, 'F', !one, 'fit'],
-    [tr('Fit all'), () => focus(), '0', !items.length, 'view'],
-    [tr('Actual size'), () => zoomBy(1 / view.z), 'Ctrl+0', false, 'zoom'],
+    [tr('Fit selection'), fitSelected, hint('focus'), !one, 'fit'],
+    [tr('Fit all'), () => focus(), hint('fitAll'), !items.length, 'view'],
+    [tr('Actual size'), () => zoomBy(1 / view.z), hint('actual'), false, 'zoom'],
     lockRow,
   ]
   const libraryRow: Command = [
     drawer ? tr('Close asset library') : tr('Asset library'),
     toggleLibrary,
-    'Ctrl+L',
+    hint('library'),
     false,
     'layers',
   ]
-  const prefRow: Command = [tr('Settings…'), settings, 'Ctrl+,', false, 'settings']
+  const prefRow: Command = [tr('Settings…'), settings, hint('settings'), false, 'settings']
   const canvasGrid: Command = [
     tr('Background grid'),
     (
@@ -3419,7 +3480,7 @@ function App() {
   const { showCanvasControls, snapGrid } = options
   const viewRows: Command[] = [
     ...fitRows,
-    [tr('Snap to objects'), snapAction, '', false, undefined, options.snapObjects],
+    [tr('Snap to objects'), snapAction, hint('snap'), false, undefined, options.snapObjects],
     [tr('Snap to grid'), toggleGridSnap, '', false, 'grid', snapGrid],
     null,
     libraryRow,
@@ -3432,7 +3493,13 @@ function App() {
       undefined,
       showCanvasControls,
     ],
-    [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), 'Tab', false, 'view'],
+    [
+      hidden ? tr('Exit focus mode') : tr('Focus mode'),
+      () => hide(!hidden),
+      hint('focusMode'),
+      false,
+      'view',
+    ],
     canvasGrid,
     ...(tabs.enabled && !detached
       ? [
@@ -3587,14 +3654,14 @@ function App() {
       rows.push(
         [tr('Previous page'), () => go(pdf.page! - 1), '', one.locked || pdf.page === 1],
         [tr('Next page'), () => go(pdf.page! + 1), '', one.locked || pdf.page === one.pages],
-        [tr('Capture page as image'), () => bakeStill(one), 'Ctrl+Shift+B', false, 'picture'],
+        [tr('Capture page as image'), () => bakeStill(one), hint('capture'), false, 'picture'],
       )
     }
     if (single && (one.kind === 'video' || one.kind === 'model'))
       rows.push([
         one.kind === 'model' ? tr('Bake to image') : tr('Bake current frame to an image'),
         () => bakeStill(one),
-        'Ctrl+Shift+B',
+        hint('capture'),
         !!one.asset?.missing || !!one.audioOnly || embedded(source(one)),
         'picture',
       ])
@@ -3643,7 +3710,7 @@ function App() {
         [
           tr('Grayscale preview'),
           () => act('gray'),
-          'G',
+          hint('grayscale'),
           false,
           'gray',
           selected.filter((a) => !a.locked && a.kind === 'image').every((a) => a.grayscale),
@@ -3660,7 +3727,7 @@ function App() {
     rows.push([tr('Move to Box'), destinations, '', false, 'into'])
     rows.push(
       [tr('Lock object'), () => act('lock'), '', false, 'lock'],
-      ...(single ? [[tr('Rename'), () => act('rename'), 'F2', false, 'rename'] as Command] : []),
+      ...(single ? [[tr('Rename'), () => act('rename'), hint('rename'), false, 'rename'] as Command] : []),
       ...(single && validURL(one.src ?? '')
         ? [
             [
@@ -3710,11 +3777,11 @@ function App() {
     const tabRows: Command[] = !tabs.enabled
       ? []
       : [
-          [tr('New tab'), () => tabs.create(), 'Ctrl+T', false, 'add'],
+          [tr('New tab'), () => tabs.create(), hint('newTab'), false, 'add'],
           [
             tr('Reopen closed tab'),
             () => tabs.reopen(),
-            'Ctrl+Shift+T',
+            hint('reopen'),
             !detached && !tabs.closed.length,
             'recent',
           ],
@@ -3730,19 +3797,27 @@ function App() {
                 ] as Command,
               ]
             : []),
-          [tr('Close tab'), () => tabs.closeView(tabs.active, tabs.activeKey), 'Ctrl+W', false, 'close'],
+          [
+            tr('Close tab'),
+            () => tabs.closeView(tabs.active, tabs.activeKey),
+            hint('closeTab'),
+            false,
+            'close',
+          ],
           null,
         ]
     const fileRows: Command[] = [
       ...tabRows,
-      ...(!tabs.enabled ? [[tr('New blank project'), blankProject, 'Ctrl+N', false, 'add'] as Command] : []),
+      ...(!tabs.enabled
+        ? [[tr('New blank project'), blankProject, hint('newProject'), false, 'add'] as Command]
+        : []),
       ...(desktop
         ? [[tr('New project in new window'), newProjectWindow, 'Ctrl+Shift+N', false, 'newWindow'] as Command]
         : []),
-      [tr('Open project…'), () => requestOpen(), 'Ctrl+O', false, 'folder'],
+      [tr('Open project…'), () => requestOpen(), hint('open'), false, 'folder'],
       ...(projects ? projects.rows : [[tr('Open recent'), recentRows, '', false, 'recent'] as Command]),
-      [tr('Save'), () => void write(), 'Ctrl+S', false, 'save'],
-      [tr('Save as…'), () => void write(true), 'Ctrl+Shift+S', false, 'saveAs'],
+      [tr('Save'), () => void write(), hint('save'), false, 'save'],
+      [tr('Save as…'), () => void write(true), hint('saveAs'), false, 'saveAs'],
       [tr('Export project for sharing…'), () => void write(false, 'copy', true), '', false, 'share'],
       ...(board.items.some(isDocument)
         ? [
@@ -3758,7 +3833,7 @@ function App() {
       [tr('Rename project…'), rename, '', editLocked, 'edit'],
       null,
       prefRow,
-      [tr('Controls guide'), () => modalOpen('help'), 'F1', false, 'help'],
+      [tr('Controls guide'), () => modalOpen('help'), hint('help'), false, 'help'],
       ...(desktop
         ? [null, [tr('Quit GoRef'), () => state.current.exit(), 'Alt+F4', false, 'close'] as Command]
         : []),
@@ -3831,7 +3906,7 @@ function App() {
         .map(([id, , label]) => [
           label.split('  ')[0],
           () => chooseTool(id),
-          label.split('  ')[1],
+          hint(id),
           editLocked && id !== 'eyedropper',
           id === 'box' ? 'newBox' : id,
         ])
@@ -3862,7 +3937,7 @@ function App() {
       .map(([id, , label]) => [
         label.split('  ')[0],
         () => chooseTool(id),
-        label.split('  ')[1],
+        hint(id),
         false,
         id === 'box' ? 'newBox' : id,
         id === tool,
@@ -3903,7 +3978,7 @@ function App() {
             [
               ...fitRows.slice(1),
               namesRow,
-              [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), 'Tab'],
+              [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), hint('focusMode')],
             ],
             '',
             false,
@@ -4440,7 +4515,7 @@ function App() {
       language,
     ],
   )
-  return (
+  const ui = (
     <PlaybackContext.Provider value={playback}>
       <StudioContext.Provider value={previewPrefs}>
         <main
@@ -4916,7 +4991,7 @@ function App() {
                   {tools.slice(0, 2).map(([k, Icon, title]) => (
                     <Button
                       key={k}
-                      title={title}
+                      title={titleFor(k, title)}
                       active={space ? k === 'pan' : tool === k}
                       onClick={() => chooseTool(k)}
                     >
@@ -4935,7 +5010,7 @@ function App() {
                               <Button
                                 key={k}
                                 cls={k === 'snap' ? 'snapToggle' : ''}
-                                title={tooltip[k]}
+                                title={titleFor(k, tooltip[k])}
                                 disabled={editLocked && k !== 'snap' && k !== 'eyedropper'}
                                 active={k === 'snap' ? options.snapObjects : !space && tool === k}
                                 onClick={buttons[k]}
@@ -4976,21 +5051,21 @@ function App() {
                     <div className={showCanvasControls ? 'panel zoom' : 'floatingToggles'}>
                       {showCanvasControls && (
                         <>
-                          <Button title={tr('Zoom out')} onClick={() => zoomBy(1 / 1.2)}>
+                          <Button title={titleFor('zoomOut', tr('Zoom out'))} onClick={() => zoomBy(1 / 1.2)}>
                             <Minus />
                           </Button>
                           <button
-                            title={tr('Reset to 100%')}
+                            title={titleFor('actual', tr('Reset to 100%'))}
                             className="percent"
                             onClick={() => zoomBy(1 / view.z)}
                           >
                             {Math.round(view.z * 100)}%
                           </button>
-                          <Button title={tr('Zoom in')} onClick={() => zoomBy(1.2)}>
+                          <Button title={titleFor('zoomIn', tr('Zoom in'))} onClick={() => zoomBy(1.2)}>
                             <Plus />
                           </Button>
                           <i />
-                          <Button title={tr('Fit all  0')} onClick={() => focus()}>
+                          <Button title={titleFor('fitAll', tr('Fit all  0'))} onClick={() => focus()}>
                             <Scan />
                           </Button>
                         </>
@@ -5009,7 +5084,10 @@ function App() {
                         <Button
                           cls={showCanvasControls ? 'editLock' : 'editLock panel'}
                           active={editLocked}
-                          title={(editLocked ? tr('Unlock editing') : tr('Lock editing')) + '  Ctrl+R'}
+                          title={titleFor(
+                            'lock',
+                            (editLocked ? tr('Unlock editing') : tr('Lock editing')) + '  Ctrl+R',
+                          )}
                           onClick={toggleEditLock}
                         >
                           {editLocked ? <Lock /> : <LockOpen />}
@@ -5017,7 +5095,11 @@ function App() {
                       )}
                     </div>
                     {showCanvasControls && (
-                      <Button title={tr('Settings  Ctrl ,')} cls="panel" onClick={settings}>
+                      <Button
+                        title={titleFor('settings', tr('Settings  Ctrl ,'))}
+                        cls="panel"
+                        onClick={settings}
+                      >
                         <Settings2 />
                       </Button>
                     )}
@@ -5097,7 +5179,7 @@ function App() {
             {hidden && !viewer && (
               <button
                 className="restore panel"
-                title={tr('Exit focus mode  Tab')}
+                title={titleFor('focusMode', tr('Exit focus mode  Tab'))}
                 onClick={() => hide(false)}
               >
                 <Focus />
@@ -5300,7 +5382,12 @@ function App() {
               <div className="panel" role="status">
                 {savePercent === undefined ? <span className="spin" /> : null}
                 {conversion?.status ?? busy}
-                {conversion && <CloseButton title={tr('Cancel conversion')} onClick={() => conversion.controller.abort()} />}
+                {conversion && (
+                  <CloseButton
+                    title={tr('Cancel conversion')}
+                    onClick={() => conversion.controller.abort()}
+                  />
+                )}
                 {savePercent !== undefined && (
                   <>
                     <div
@@ -5328,6 +5415,7 @@ function App() {
       </StudioContext.Provider>
     </PlaybackContext.Provider>
   )
+  return <ShortcutContext.Provider value={options.shortcuts}>{ui}</ShortcutContext.Provider>
 }
 const root = createRoot(document.getElementById('root')!)
 function renderWindow() {

@@ -845,5 +845,18 @@
   "Signal tower": "Signal tower",
   "Light and structure": "Light and structure",
   "Waves": "Waves",
-  "Coastal palette": "Coastal palette"
+  "Coastal palette": "Coastal palette",
+  "Keyboard shortcuts": "Keyboard shortcuts",
+  "Decrease tool size": "Decrease tool size",
+  "Increase tool size": "Increase tool size",
+  "Group or ungroup": "Group or ungroup",
+  "Capture as image": "Capture as image",
+  "Search commands or keys": "Search commands or keys",
+  "No matching commands": "No matching commands",
+  "Press keys · Esc to cancel": "Press keys · Esc to cancel",
+  "Unassigned": "Unassigned",
+  "Clear shortcut": "Clear shortcut",
+  "Reset shortcut": "Reset shortcut",
+  "{key} is assigned to {command}": "{key} is assigned to {command}",
+  "This key is reserved. Try another combination.": "This key is reserved. Try another combination."
 }

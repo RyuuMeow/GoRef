@@ -1,3 +1,4 @@
+import { useShortcuts } from './ShortcutContext'
 import { webBuild } from './platform.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Pin, X, Folder } from 'lucide-react'
@@ -12,6 +13,7 @@ import './tabs.css'
 const outside = (x: number, y: number) => y > 88 || y < 0 || x < 0 || x >= innerWidth
 
 export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p: Point) => void }) {
+  const shortcuts = useShortcuts()
   const strip = useRef<HTMLDivElement>(null)
   const drag = useRef<{
     t: Tab
@@ -240,7 +242,7 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
         {projectTabs && (
           <button
             className="plusTab"
-            title={tr('New tab') + '  Ctrl+T'}
+            title={shortcuts.title('newTab', tr('New tab') + '  Ctrl+T')}
             aria-label={tr('New tab')}
             onClick={() => tabs.create()}
           >

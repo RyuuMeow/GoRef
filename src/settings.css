@@ -656,3 +656,87 @@ button.switch[aria-checked='true'] span {
   background: var(--field);
   border: 1px solid var(--edge);
 }
+.shortcutSearch {
+  display: flex;
+  align-items: center;
+  position: sticky;
+  top: -13px;
+  background: var(--surface);
+  padding-block: 5px;
+  z-index: 1;
+}
+.shortcutSearch svg {
+  position: absolute;
+  left: 9px;
+  color: var(--sub);
+}
+.shortcutSearch input {
+  padding: 6px 9px 6px 31px;
+  border-radius: 5px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--fieldEdge);
+}
+.shortcutList:first-of-type h4 {
+  margin-top: 0;
+  padding-top: 2px;
+  border: none;
+}
+.shortcutList h4 {
+  margin-bottom: 6px;
+}
+.shortcutRow {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) minmax(90px, auto) 25px 25px;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 0;
+  font-size: 13px;
+  scroll-margin-top: 48px;
+}
+.shortcutRow button {
+  min-height: 26px;
+  padding: 3px;
+  color: var(--sub);
+  border-radius: 5px;
+}
+.shortcutRow button:disabled {
+  opacity: 0.26;
+}
+.shortcutRow button svg {
+  width: 14px;
+  height: 14px;
+}
+.shortcutRow .shortcutKey {
+  justify-content: flex-end;
+  gap: 4px;
+  color: var(--text);
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.shortcutKey kbd {
+  color: var(--text);
+  border: 1px solid var(--fieldEdge);
+  padding: 2px 7px;
+  border-radius: 4px;
+  min-width: 26px;
+  font: inherit;
+  background: var(--field);
+}
+.shortcutKey span {
+  color: var(--sub);
+}
+.shortcutKey[aria-pressed='true'] {
+  color: var(--mint);
+  background: var(--selected);
+  outline: 1px solid var(--mint);
+  padding-inline: 7px;
+}
+.shortcutRow small {
+  grid-column: 1 / -1;
+  text-align: right;
+  color: color-mix(in srgb, var(--text) 28%, #eb564b);
+  font-size: 12px;
+}
