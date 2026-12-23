@@ -1,13 +1,24 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import {
+  forwardRef,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
+import { Check, Copy } from 'lucide-react'
 import { tr } from './i18n'
+import { PreviewZoom } from './Picture'
+import { textZoom } from './rich'
 import { cardHeight, cardWidth, colorName, colorValues, pinCard, type ColorFormat } from './paint'
 import { clamp, type Item, type Point } from './model'
-import { cells, samplePixels, type ReadPixels } from './samplePixels'
+import { cells, samplePixels, type Pixel } from './samplePixels'
 import './colorSampler.css'
 
 type Options = { formats: ColorFormat[]; width: number; height: number }
 type Props = Options & {
-  hold: number
   place: (hex: string, at: Point) => void
   notify: (text: string) => void
 }
@@ -23,53 +34,105 @@ type Gesture = {
   touch: boolean
   timer: number
   released: boolean
-  read?: ReadPixels
+  read: ReturnType<typeof samplePixels>
 }
-type Sample = ReturnType<ReadPixels> & { at: Point; touch: boolean }
+type Sample = Pixel & { at: Point; touch: boolean }
 
-function ColorInfo({ hex, formats }: { hex: string; formats: ColorFormat[] }) {
+type ColorInfoProps = {
+  hex: string
+  formats: ColorFormat[]
+  style?: CSSProperties
+  notify?: Props['notify']
+}
+
+function ColorInfo({ hex, formats, style, notify }: ColorInfoProps) {
   const values = colorValues(hex)
+  const [copied, setCopied] = useState<ColorFormat>()
+  const timer = useRef<number>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  async function copy(key: ColorFormat) {
+    try {
+      await navigator.clipboard.writeText(values[key])
+      clearTimeout(timer.current)
+      setCopied(key)
+      timer.current = window.setTimeout(() => setCopied(undefined), 1200)
+    } catch {
+      notify?.(tr('Could not write to clipboard'))
+    }
+  }
+
   return (
-    <div className="colorInfo">
+    <div className="colorInfo" style={style}>
       <div className="colorHeading">
         <span style={{ backgroundColor: hex }} />
         <strong>{tr(colorName(hex))}</strong>
       </div>
-      {formats.map((key) => (
-        <div className="colorValue" key={key}>
-          <span>{key}</span>
-          <b>{values[key]}</b>
-        </div>
-      ))}
+      {formats.map((key) => {
+        const Icon = copied === key ? Check : Copy
+        const content = (
+          <>
+            <span>{key}</span>
+            {notify && <Icon aria-hidden="true" />}
+            <b>{values[key]}</b>
+          </>
+        )
+        return notify ? (
+          <button
+            type="button"
+            className="colorValue"
+            key={key}
+            data-copied={copied === key || undefined}
+            aria-label={tr('Copy') + ' ' + key + ' ' + values[key]}
+            onClick={() => void copy(key)}
+          >
+            {content}
+          </button>
+        ) : (
+          <div className="colorValue" key={key}>
+            {content}
+          </div>
+        )
+      })}
     </div>
   )
 }
 
-export function PinInfo({ a, zoom, formats }: { a: Item; zoom: number; formats: ColorFormat[] }) {
+export function PinInfo({
+  a,
+  zoom,
+  formats,
+  notify,
+}: {
+  a: Item
+  zoom: number
+  formats: ColorFormat[]
+  notify: Props['notify']
+}) {
   const card = pinCard(a, formats.length)
+  const scale = card.w / cardWidth
+  const live = useContext(PreviewZoom) ?? zoom
   return (
     <div
       className="sampleView pinInfo"
       style={{
         left: (card.x - a.x) * zoom,
         top: (card.y - a.y) * zoom,
-        transform: 'scale(' + (card.w * zoom) / cardWidth + ')',
+        width: card.w * zoom,
+        height: card.h * zoom,
       }}
     >
-      <ColorInfo hex={a.palette![0]} formats={formats} />
+      <ColorInfo
+        hex={a.palette![0]}
+        formats={formats}
+        style={textZoom(scale * zoom, scale * live)}
+        notify={notify}
+      />
     </div>
   )
 }
 
-function SampleView({
-  at,
-  width,
-  height,
-  formats,
-  hex,
-  image,
-  touch,
-}: Options & Sample) {
+function SampleView({ at, width, height, formats, hex, image, touch }: Options & Sample) {
   const lens = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     lens.current?.getContext('2d')?.putImageData(image, 0, 0)
@@ -132,10 +195,11 @@ export const ColorSampler = forwardRef<SamplerHandle, Props>(function ColorSampl
     clear()
     props.notify(tr('Cannot sample this area. Try a local image.'))
   }
-  function render(g: Gesture) {
-    if (!g.read || current.current !== g) return
+  async function render(g: Gesture) {
+    const at = g.at
     try {
-      const pixel = g.read(g.at)
+      const pixel = await g.read(at)
+      if (current.current !== g || at !== g.at) return
       if (g.released) {
         clear()
         place.current(pixel.hex, g.at)
@@ -143,28 +207,31 @@ export const ColorSampler = forwardRef<SamplerHandle, Props>(function ColorSampl
         show({ ...pixel, at: g.at, touch: g.touch })
       }
     } catch {
-      failed()
+      if (current.current === g && at === g.at) failed()
     }
   }
   useImperativeHandle(ref, () => ({
     start(board, at, touch) {
       clear()
-      const g: Gesture = { at, start: at, active: false, released: false, touch, timer: 0 }
+      const g: Gesture = {
+        at,
+        start: at,
+        active: false,
+        released: false,
+        touch,
+        timer: 0,
+        read: samplePixels(board),
+      }
       current.current = g
-      g.timer = window.setTimeout(() => {
-        g.active = true
-        render(g)
-      }, props.hold)
-      void samplePixels(board).then(
-        (read) => {
-          if (current.current !== g) return
-          g.read = read
-          if (g.released || g.active) render(g)
-        },
+      g.timer = window.setTimeout(
         () => {
-          if (current.current === g) failed()
+          g.active = true
+          render(g)
         },
+        touch ? 180 : 120,
       )
+      // Read on press. Only the loupe waits for a hold, never a click.
+      void render(g)
     },
     move(at) {
       const g = current.current

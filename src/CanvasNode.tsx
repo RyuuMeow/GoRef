@@ -136,7 +136,9 @@ export const CanvasNode = memo(function CanvasNode({
           />
         )}
       </CropView>
-      {pinFormats && a.palette && <PinInfo a={a} zoom={zoom} formats={pinFormats} />}
+      {pinFormats && a.palette && (
+        <PinInfo a={a} zoom={zoom} formats={pinFormats} notify={actions.current.notify} />
+      )}
     </div>
   )
 })

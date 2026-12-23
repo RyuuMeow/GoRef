@@ -98,12 +98,37 @@
   color: var(--muted);
 }
 .colorValue b {
-  white-space: pre;
+  white-space: nowrap;
+  word-spacing: 0.1em;
   color: var(--primary);
   font:
     500 12px/1.4 Consolas,
     'SFMono-Regular',
     monospace;
+}
+.colorInfo button.colorValue {
+  /* Reserve the icon column even at rest, including for 3-digit HSV values. */
+  display: grid;
+  grid-template-columns: 1fr 20px max-content;
+  gap: 0;
+  text-align: left;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.colorInfo button.colorValue:is(:hover, :focus-visible, [data-copied]) {
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  color: var(--primary);
+}
+.colorValue svg {
+  justify-self: center;
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+}
+.colorValue:is(:hover, :focus-visible, [data-copied]) svg {
+  opacity: 1;
 }
 .colorPin {
   display: block;
@@ -115,8 +140,7 @@
   overflow: visible;
 }
 .sampleView.pinInfo {
-  width: max-content;
-  transform-origin: top left;
+  display: block;
   pointer-events: auto;
 }
 .sampleFormats {

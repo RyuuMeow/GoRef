@@ -4768,7 +4768,6 @@ function App() {
                 width={aw}
                 height={ah}
                 formats={options.colorFormats}
-                hold={touch?.hold ?? 400}
                 place={placeColorPin}
                 notify={notify}
               />

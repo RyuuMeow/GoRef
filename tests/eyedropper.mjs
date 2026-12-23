@@ -5,7 +5,7 @@ import sharp from 'sharp'
 
 const fixture = await sharp(
   Buffer.from(
-    '<svg width="480" height="320" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="320" fill="#e85028"/><rect x="240" width="240" height="320" fill="#005bba"/></svg>',
+    '<svg width="480" height="320" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="320" fill="#ff00ff"/><rect x="240" width="240" height="320" fill="#005bba"/></svg>',
   ),
 )
   .png()
@@ -104,13 +104,14 @@ async function check(engine, web) {
     await key('i')
     await start()
     await loc('.sampleLens').waitFor()
-    assert.equal(await hex(), '#E85028')
+    assert.equal(await hex(), '#FF00FF')
+    assert.equal(await loc('.sampleLens ~ .colorInfo button').count(), 0)
     assert.equal(await loc('.colorValue').count(), 4)
     const lens = await loc('.sampleLens').boundingBox()
     const center = { x: Math.floor(lens.x + lens.width / 2), y: Math.floor(lens.y + lens.height / 2) }
     const visible = await p.screenshot({ clip: { ...center, width: 1, height: 1 }, scale: 'css' })
     const pixel = await sharp(visible).removeAlpha().raw().toBuffer()
-    assert.equal(pixel.toString('hex'), 'e85028')
+    assert.equal(pixel.toString('hex'), 'ff00ff')
     assert.equal(
       await loc('.colorInfo').evaluate((el) => getComputedStyle(el).backgroundColor),
       web ? 'rgb(36, 38, 44)' : 'rgb(248, 249, 251)',
@@ -138,7 +139,7 @@ async function check(engine, web) {
     if (web) await p.touchscreen.tap(x, y)
     else await p.mouse.click(x, y)
     await pin.waitFor()
-    assert.equal(await hex(), '#E85028')
+    assert.equal(await hex(), '#FF00FF')
     const pos = await pin.boundingBox()
     assert.ok(Math.abs(pos.x + pos.width / 2 - x) < 1 && Math.abs(pos.y + pos.height - y) < 1)
     assert.equal(await pin.locator('path').evaluate((el) => getComputedStyle(el).stroke), 'none')
@@ -160,7 +161,44 @@ async function check(engine, web) {
     await shot('pin')
     await p.mouse.click(875, 175)
     assert.equal(await loc('.frame').count(), 0)
-    assert.equal(await hex(), '#E85028')
+    assert.equal(await hex(), '#FF00FF')
+    // Copy from any part of the row, without selecting or moving the pin.
+    await p.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (value) => (window.copiedValue = value) },
+      })
+    })
+    const rows = info.locator('button.colorValue')
+    assert.equal(await rows.count(), 4)
+    // Magenta uses the full width of all three HSV components.
+    assert.equal(await rows.nth(1).locator('b').textContent(), '300°  100%  100%')
+    for (const row of await rows.all()) {
+      const value = row.locator('b')
+      const icon = row.locator('svg')
+      const before = await value.boundingBox()
+      const name = await row.locator('span').boundingBox()
+      const slot = await icon.boundingBox()
+      assert.equal(await icon.evaluate((el) => getComputedStyle(el).opacity), '0')
+      assert.ok(slot.x > name.x + name.width && slot.x + slot.width < before.x)
+      if (!web) {
+        await row.hover()
+        await p.waitForFunction((el) => getComputedStyle(el).opacity === '1', await icon.elementHandle())
+        assert.deepEqual(await value.boundingBox(), before)
+        assert.deepEqual(await row.locator('span').boundingBox(), name)
+        assert.deepEqual(await icon.boundingBox(), slot)
+      }
+      if (web) await row.tap({ position: { x: 9, y: 10 } })
+      else await row.click()
+      await row.locator('.lucide-check').waitFor()
+      assert.equal(await p.evaluate(() => window.copiedValue), await value.textContent())
+      assert.deepEqual(await value.boundingBox(), before)
+      assert.deepEqual(await row.locator('span').boundingBox(), name)
+      assert.deepEqual(await icon.boundingBox(), slot)
+    }
+    await p.evaluate(() => delete navigator.clipboard)
+    assert.equal(await loc('.frame').count(), 0)
+    assert.deepEqual(await pin.boundingBox(), pos)
     const zoomOut = loc('.zoom button[aria-label="縮小"]')
     await zoomOut.click()
     await zoomOut.click()
@@ -245,6 +283,7 @@ async function check(engine, web) {
     const saved = JSON.parse(JSON.parse(data.subarray(-len - 8, -8)).board).items
     assert.deepEqual(saved.find((a) => a.colorPin).palette, [gray.toLowerCase()])
     assert.equal(saved.length, 2)
+    await p.waitForFunction(() => !document.querySelector('.busy,.stage[inert]'))
     await key('Delete')
     await pin.waitFor({ state: 'detached' })
     await loc('input[accept=".goref"]').setInputFiles({
@@ -268,13 +307,18 @@ async function check(engine, web) {
     const enlarged = await pin.nth(1).boundingBox()
     const enlargedCard = await info.nth(1).boundingBox()
     assert.ok(enlarged.width > second.width)
+    const textScale = await info
+      .nth(1)
+      .locator('.colorInfo')
+      .evaluate((el) => parseFloat(getComputedStyle(el).zoom))
+    assert.ok(Math.abs(textScale - enlarged.width / second.width) < 0.01)
     assert.ok(Math.abs(enlarged.width / second.width - enlargedCard.width / secondCard.width) < 0.01)
     assert.ok(enlargedCard.x + enlargedCard.width < enlarged.x)
     assert.deepEqual(errors, [])
     console.log(
       'PASS',
       label,
-      'right pan, preview, persistent pin cards, zoom, undo/redo, grayscale and save',
+      'right pan, preview, pin cards, copy without reflow, zoom, undo/redo, grayscale and save',
     )
   } catch (e) {
     console.log(label, errors, (await loc('body').innerText()).slice(-230))

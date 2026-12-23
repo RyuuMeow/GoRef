@@ -355,7 +355,6 @@ export function useTouch(input: Input) {
     </>
   )
   return {
-    hold: options.hold,
     historyEnabled: options.history,
     handlers: {
       onPointerDown: down,
