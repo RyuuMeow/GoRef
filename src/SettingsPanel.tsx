@@ -1,3 +1,4 @@
+import { ShortcutSettings } from './ShortcutSettings'
 import { FavoriteSettings } from './ToolSetup'
 import { PanelLeft, PanelRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { webBuild } from './platform.ts'
@@ -9,6 +10,7 @@ import { tr, localized, parseLanguage, languages, systemLanguage } from './i18n.
 import { invoke } from '@tauri-apps/api/core'
 import { useState, useEffect, type ReactNode } from 'react'
 import {
+  Keyboard,
   Info,
   Files,
   Grid2X2,
@@ -48,6 +50,7 @@ const sections = localized(
       [tr('Media & performance'), Gauge],
       [tr('About'), Info],
       [tr('Favorite tools'), PanelLeft],
+      [tr('Keyboard shortcuts'), Keyboard],
     ] as const,
 )
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -325,6 +328,7 @@ export function SettingsPanel({
       colorFormats: appDefault.colorFormats,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
+      continuousTools: appDefault.continuousTools,
       quick: appDefault.quick,
       panWhenLocked: appDefault.panWhenLocked,
       boxOpen: appDefault.boxOpen,
@@ -361,11 +365,11 @@ export function SettingsPanel({
         <div className="projectControls" inert={v.editLocked && page < 3}>
           <div className="prefsTitle">
             <h2>{sections[page][0]}</h2>
-            {page < 6 && (
+            {(page < 6 || page === 8) && (
               <Button
                 title={page === 0 ? tr('Reset layout defaults') : tr('Reset this page to defaults')}
                 onClick={() => {
-                  update(reset[page])
+                  update(page === 8 ? { shortcuts: {} } : reset[page])
                   if (page === 5) graphics(true)
                 }}
               >
@@ -560,6 +564,7 @@ export function SettingsPanel({
             </div>
           </>
         )}
+        {page === 8 && <ShortcutSettings value={v.shortcuts} change={(shortcuts) => update({ shortcuts })} />}
         {page === 7 && <FavoriteSettings value={v.toolbar} change={(toolbar) => update({ toolbar })} />}
         {page === 6 && <About auto={v.autoUpdate} change={(autoUpdate) => update({ autoUpdate })} />}
         {page === 5 && (
@@ -696,6 +701,11 @@ export function SettingsPanel({
               </>
             )}
             <h4>{tr('Canvas and tools')}</h4>
+            <Toggle
+              name={tr('Keep tools active after use')}
+              on={v.continuousTools}
+              change={(continuousTools) => update({ continuousTools })}
+            />
             <Range
               name={tr('Scroll zoom speed')}
               value={v.wheel}

@@ -21,7 +21,7 @@ async function check(engine, web) {
   )
   const p = await browser.newPage({
     viewport: { width: 1060, height: 768 },
-    hasTouch: web,
+    hasTouch: true,
     isMobile: web,
     locale: 'zh-TW',
     deviceScaleFactor: web ? 2 : 1,
@@ -34,7 +34,15 @@ async function check(engine, web) {
     (web) =>
       localStorage.setItem(
         'goref-preferences',
-        JSON.stringify({ tabs: true, blank: true, theme: web ? 'light' : 'dark', language: 'zh-TW' }),
+        JSON.stringify({
+          shortcuts: { palette: 'U', markdown: 'M', mindmap: 'Q' },
+          colorFormats: ['HLS', 'HSV', 'RGB', 'HEX'],
+          tabs: true,
+          blank: true,
+          continuousTools: false,
+          theme: web ? 'light' : 'dark',
+          language: 'zh-TW',
+        }),
       ),
     web,
   )
@@ -60,7 +68,11 @@ async function check(engine, web) {
     const x = Math.round(r.x + r.width * 0.25),
       y = Math.round(r.y + r.height * 0.5),
       right = Math.round(r.x + r.width * 0.75)
-    const pin = loc('.colorPin')
+    const pin = loc('.capsulePin circle')
+    const clickDot = async () => {
+      const r = await pin.boundingBox()
+      await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2)
+    }
     const info = loc('.sampleView')
     const hex = () => loc('.colorValue').last().locator('b').textContent()
     const hold = web && engine === chromium ? await p.context().newCDPSession(p) : null
@@ -101,20 +113,75 @@ async function check(engine, web) {
     await p.mouse.click(x, y, { button: 'right' })
     await loc('.board.tool-select').waitFor()
     assert.equal(await loc('.sampleView,.colorPin,[role=menu]').count(), 0)
+    // Plain right drag always pans. A click instead goes back to the last
+    // navigation tool, even across multiple drawing/placement tools.
+    await key('h')
+    for (const [keyName, tool] of [
+      ['p', 'pen'],
+      ['t', 'text'],
+      ['e', 'erase'],
+      ['r', 'rectangle'],
+      ['l', 'line'],
+      ['a', 'arrow'],
+      ['b', 'box'],
+      ['m', 'markdown'],
+      ['q', 'mindmap'],
+      ['u', 'palette'],
+      ['i', 'eyedropper'],
+    ]) {
+      await key(keyName)
+      await loc('.board.tool-' + tool).waitFor()
+      const before = await photo.boundingBox()
+      await p.mouse.move(x, y)
+      await p.mouse.down({ button: 'right' })
+      await p.mouse.move(x + 23, y + 12, { steps: 3 })
+      await loc('.board.panning').waitFor()
+      await p.mouse.up({ button: 'right' })
+      assert.equal(await loc('.board.tool-' + tool).count(), 1)
+      assert.equal(await loc('[role=menu]').count(), 0)
+      const after = await photo.boundingBox()
+      assert.ok(Math.abs(after.x - before.x - 23) < 1 && Math.abs(after.y - before.y - 12) < 1)
+      await p.mouse.down({ button: 'right' })
+      await p.mouse.move(x, y, { steps: 3 })
+      await p.mouse.up({ button: 'right' })
+      await p.mouse.click(x, y, { button: 'right' })
+      await loc('.board.tool-pan').waitFor()
+      assert.equal(await loc('[role=menu]').count(), 0)
+    }
+    await key('v')
+    await key('p')
+    await key('i')
+    await p.mouse.down({ button: 'right' })
+    await p.waitForTimeout(420)
+    await p.mouse.up({ button: 'right' })
+    assert.equal(await loc('.board.tool-eyedropper').count(), 1)
+    await p.mouse.click(x, y, { button: 'right' })
+    await loc('.board.tool-select').waitFor()
     await key('i')
     await start()
     await loc('.sampleLens').waitFor()
     assert.equal(await hex(), '#FF00FF')
     assert.equal(await loc('.sampleLens ~ .colorInfo button').count(), 0)
     assert.equal(await loc('.colorValue').count(), 4)
+    assert.ok(
+      await loc('.liveSample .colorValue').evaluateAll((rows) =>
+        rows.every((row) => {
+          const rect = row.getBoundingClientRect()
+          return [...row.children].every((el) => {
+            const { left, right } = el.getBoundingClientRect()
+            return getComputedStyle(el).fontSize === '14px' && left >= rect.left - 1 && right <= rect.right + 1
+          })
+        }),
+      ),
+    )
     const lens = await loc('.sampleLens').boundingBox()
     const center = { x: Math.floor(lens.x + lens.width / 2), y: Math.floor(lens.y + lens.height / 2) }
     const visible = await p.screenshot({ clip: { ...center, width: 1, height: 1 }, scale: 'css' })
     const pixel = await sharp(visible).removeAlpha().raw().toBuffer()
     assert.equal(pixel.toString('hex'), 'ff00ff')
     assert.equal(
-      await loc('.colorInfo').evaluate((el) => getComputedStyle(el).backgroundColor),
-      web ? 'rgb(36, 38, 44)' : 'rgb(248, 249, 251)',
+      await loc('.sampleOutline path').evaluate((el) => getComputedStyle(el).fill),
+      web ? 'rgb(255, 255, 255)' : 'rgb(248, 249, 251)',
     )
     await shot('preview')
     if (hold) await event('Move', right, y)
@@ -141,11 +208,18 @@ async function check(engine, web) {
     await pin.waitFor()
     assert.equal(await hex(), '#FF00FF')
     const pos = await pin.boundingBox()
-    assert.ok(Math.abs(pos.x + pos.width / 2 - x) < 1 && Math.abs(pos.y + pos.height - y) < 1)
-    assert.equal(await pin.locator('path').evaluate((el) => getComputedStyle(el).stroke), 'none')
+    assert.ok(Math.abs(pos.x + pos.width / 2 - x) < 1 && Math.abs(pos.y + pos.height / 2 + 24 - y) < 1)
+    assert.equal(await loc('.pinLeader,.colorPin').count(), 0)
     const bar = await loc('.quickWrap').boundingBox(),
       card = await info.boundingBox()
-    assert.ok(Math.abs(card.x - pos.x - pos.width - 10) < 1)
+    const checkFrame = async () => {
+      const frame = await loc('.frame').boundingBox()
+      const label = await info.boundingBox()
+      for (const k of ['x', 'y', 'width', 'height'])
+        assert.ok(Math.abs(frame[k] - label[k]) < 1, JSON.stringify({ frame, label }))
+    }
+    await checkFrame()
+    assert.ok(Math.abs(card.x + 16 - x) < 1 && Math.abs(card.y + card.height - y) < 1)
     assert.ok(
       await info.evaluate((el) => {
         const rect = el.getBoundingClientRect()
@@ -162,11 +236,12 @@ async function check(engine, web) {
     await p.mouse.click(875, 175)
     assert.equal(await loc('.frame').count(), 0)
     assert.equal(await hex(), '#FF00FF')
-    // Copy from any part of the row, without selecting or moving the pin.
+    // Clicking any value selects the full pin and copies that value exactly once.
     await p.evaluate(() => {
+      window.copies = []
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
-        value: { writeText: async (value) => (window.copiedValue = value) },
+        value: { writeText: async (value) => window.copies.push(value) },
       })
     })
     const rows = info.locator('button.colorValue')
@@ -189,21 +264,42 @@ async function check(engine, web) {
         assert.deepEqual(await row.locator('span').boundingBox(), name)
         assert.deepEqual(await icon.boundingBox(), slot)
       }
-      if (web) await row.tap({ position: { x: 9, y: 10 } })
+      if (web || i === 1) await row.tap({ position: { x: 9, y: 10 } })
       else await row.click()
       await row.locator('.lucide-check').waitFor()
-      assert.equal(await p.evaluate(() => window.copiedValue), expected[i])
+      assert.equal(await p.evaluate(() => window.copies.at(-1)), expected[i])
       assert.deepEqual(await value.boundingBox(), before)
       assert.deepEqual(await row.locator('span').boundingBox(), name)
       assert.deepEqual(await icon.boundingBox(), slot)
     }
+    await checkFrame()
+    assert.deepEqual(await p.evaluate(() => window.copies), expected)
+    assert.deepEqual(await pin.boundingBox(), pos)
+    const value = await rows.nth(1).locator('b').boundingBox()
+    const sx = value.x + 15,
+      sy = value.y + value.height / 2
+    if (hold) {
+      await event('Start', sx, sy)
+      await event('Move', sx + right - x, sy)
+    } else {
+      await p.mouse.move(sx, sy)
+      await p.mouse.down()
+      await p.mouse.move(sx + right - x, sy, { steps: 5 })
+    }
+    await p.waitForFunction(
+      () => document.querySelector('.capsulePin')?.getAttribute('aria-label') === '#005BBA',
+    )
+    await end()
+    await checkFrame()
+    assert.deepEqual(await p.evaluate(() => window.copies), expected)
+    assert.ok(Math.abs((await pin.boundingBox()).x - pos.x - right + x) < 1)
+    await key('Control+z')
     await p.evaluate(() => delete navigator.clipboard)
-    assert.equal(await loc('.frame').count(), 0)
     assert.deepEqual(await pin.boundingBox(), pos)
     // Grab off-center. The tip samples live, not the pointer or the pin itself.
     const grabX = x - 6,
       grabY = y - 24
-    await pin.click()
+    await clickDot()
     const dragPin = async (to) => {
       if (hold) {
         await event('Start', grabX, grabY)
@@ -216,7 +312,7 @@ async function check(engine, web) {
     }
     const waitColor = (expected) =>
       p.waitForFunction(
-        (color) => document.querySelector('.colorPin')?.getAttribute('aria-label') === color,
+        (color) => document.querySelector('.capsulePin')?.getAttribute('aria-label') === color,
         expected,
       )
     await dragPin(Math.round(r.x + r.width / 2) + 3)
@@ -243,16 +339,18 @@ async function check(engine, web) {
     const scale = small.width / pos.width
     assert.ok(Math.abs(scale - 1 / 1.2 ** 2) < 0.01)
     assert.ok(Math.abs(smallCard.width - card.width * scale) < 1)
-    assert.ok(Math.abs(smallCard.x - small.x - small.width - 10 * scale) < 1)
+    assert.ok(Math.abs(smallCard.x + 16 * scale - small.x - small.width / 2) < 1)
     await loc('.zoom .percent').click()
-    await pin.click()
+    await clickDot()
     const corner = await loc('.frame .c3').boundingBox()
     await p.mouse.move(corner.x + 5, corner.y + 5)
     await p.mouse.down()
-    await p.mouse.move(corner.x + 21, corner.y + 25, { steps: 4 })
+    await p.mouse.move(corner.x + 5 + card.width / 2, corner.y + 5 + card.height / 2, { steps: 4 })
     await p.mouse.up()
     const resized = await pin.boundingBox()
     const resizedCard = await info.boundingBox()
+    await checkFrame()
+    assert.ok(Math.abs(resizedCard.x - card.x) < 1 && Math.abs(resizedCard.y - card.y) < 1)
     assert.ok(resized.width > pos.width * 1.4)
     assert.ok(Math.abs(resized.width / pos.width - resizedCard.width / card.width) < 0.01)
     await key('Delete')
@@ -337,8 +435,9 @@ async function check(engine, web) {
     assert.equal(await loc('.pinInfo').count(), 2)
     const second = await pin.nth(1).boundingBox()
     const secondCard = await info.nth(1).boundingBox()
-    assert.ok(Math.abs(second.width - 32) < 1 && Math.abs(second.height - 40) < 1)
-    assert.ok(secondCard.x + secondCard.width < second.x && secondCard.y < second.y)
+    assert.ok(Math.abs(second.width - pos.width) < 1 && Math.abs(second.height - pos.height) < 1)
+    assert.ok(Math.abs(secondCard.x + secondCard.width - second.x - second.width / 2 - 16) < 1)
+    assert.ok(Math.abs(secondCard.y + secondCard.height - 647) < 1)
     await loc('.zoom .percent').click()
     const enlarged = await pin.nth(1).boundingBox()
     const enlargedCard = await info.nth(1).boundingBox()
@@ -349,7 +448,9 @@ async function check(engine, web) {
       .evaluate((el) => parseFloat(getComputedStyle(el).zoom))
     assert.ok(Math.abs(textScale - enlarged.width / second.width) < 0.01)
     assert.ok(Math.abs(enlarged.width / second.width - enlargedCard.width / secondCard.width) < 0.01)
-    assert.ok(enlargedCard.x + enlargedCard.width < enlarged.x)
+    assert.ok(
+      enlargedCard.x < enlarged.x && enlargedCard.x + enlargedCard.width > enlarged.x + enlarged.width,
+    )
     assert.deepEqual(errors, [])
     console.log(
       'PASS',

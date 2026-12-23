@@ -297,6 +297,7 @@ async function webFrame(
         return false
       }
       if (node.matches('.node,.inlineBox,.nameTag') && !include.has(node)) return false
+      if (node.matches('.videoStill') && !node.parentElement?.classList.contains('showStill')) return false
       if (node instanceof HTMLVideoElement && node.readyState < 2) return false
       if (
         node instanceof HTMLIFrameElement ||

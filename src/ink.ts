@@ -7,7 +7,10 @@ import type { StrokePrefs } from './toolPrefs.ts'
 // their arc lengths so straight lines and the two endpoints stay in place.
 export function stabilize(path: Point[], amount: number, zoom: number) {
   if (amount <= 0 || path.length < 3) return path
-  const radius = (12 * (amount / 100) ** 1.5) / zoom
+  return smoothPath(path, (12 * (amount / 100) ** 1.5) / zoom)
+}
+
+export function smoothPath(path: Point[], radius: number) {
   const result = path.slice()
   const spans = new Float64Array(path.length)
   for (const step of [1, -1]) {
@@ -52,23 +55,28 @@ export function beginStroke(first: Point, brush: StrokePrefs, amount: number, zo
     if (p.x !== last.x || p.y !== last.y) path.push(p)
   }
   function draw(): Item {
-    const points = stabilize(path, amount, zoom)
-    let l = first.x,
-      r = l,
-      t = first.y,
-      b = t
-    for (const p of points) {
-      l = Math.min(l, p.x)
-      r = Math.max(r, p.x)
-      t = Math.min(t, p.y)
-      b = Math.max(b, p.y)
-    }
-    const size = brush.weight
-    const bounds = rect(l - size / 2, t - size / 2, r - l + size, b - t + size)
-    const local = points.map((p) => pt(p.x - bounds.x, p.y - bounds.y))
-    // Round caps on a zero-length segment make a tap a visible dot.
-    if (local.length === 1) local.push(local[0])
-    return { ...base, ...bounds, points: local }
+    return inkWithPath(base, stabilize(path, amount, zoom))
   }
   return { append, draw }
+}
+
+// Keep the stroke id and style, even when the refined points have new bounds.
+export function inkWithPath(base: Item, points: Point[]): Item {
+  const first = points[0]
+  let l = first.x,
+    r = l,
+    t = first.y,
+    b = t
+  for (const p of points) {
+    l = Math.min(l, p.x)
+    r = Math.max(r, p.x)
+    t = Math.min(t, p.y)
+    b = Math.max(b, p.y)
+  }
+  const size = base.weight!
+  const bounds = rect(l - size / 2, t - size / 2, r - l + size, b - t + size)
+  const local = points.map((p) => pt(p.x - bounds.x, p.y - bounds.y))
+  // Round caps on a zero-length segment make a tap a visible dot.
+  if (local.length === 1) local.push(local[0])
+  return { ...base, ...bounds, points: local }
 }

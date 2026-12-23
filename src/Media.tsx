@@ -1,7 +1,9 @@
 import { DocumentTile } from './DocumentTile'
 import { isDocument } from './documents'
 import { FileText, FilePenLine, Network } from 'lucide-react'
-import { coverPixels } from './performance.ts'
+import { coverPixels, previewPixels } from './performance.ts'
+import { Panning, queueWake, useLibraryPoster, useVideoStill } from './videoStill'
+import { flushSync } from 'react-dom'
 import { Picture, PreviewZoom } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
@@ -278,6 +280,7 @@ type MediaProps = {
   live?: boolean
   thumbnail?: boolean
   nearby?: boolean
+  selected?: boolean
   relink?: () => void
   recolor?: (i: number, anchor: HTMLElement) => void
 }
@@ -288,6 +291,7 @@ export function Content({
   notify,
   thumbnail = false,
   nearby = true,
+  selected = false,
   recolor,
   relink,
   audioEdit,
@@ -437,11 +441,12 @@ export function Content({
     return yt ? (
       <img draggable={false} alt={a.name} src={ytPoster(yt)} />
     ) : (
-      <video muted playsInline src={src} preload="metadata" onError={() => setFailed(true)} />
+      <LibraryVideo key={src} src={src} local={!!a.asset} fail={() => setFailed(true)} />
     )
   return (
     <InlineVideo
       nearby={nearby}
+      selected={selected}
       key={src}
       a={a}
       zoom={zoom}
@@ -449,6 +454,20 @@ export function Content({
       yt={yt}
       notify={notify}
       fail={() => setFailed(true)}
+    />
+  )
+}
+
+function LibraryVideo({ src, local, fail }: { src?: string; local: boolean; fail: () => void }) {
+  const ready = useLibraryPoster(local ? src : undefined)
+  return (
+    <video
+      muted
+      playsInline
+      src={src}
+      preload="metadata"
+      onLoadedData={(e) => ready(e.currentTarget)}
+      onError={fail}
     />
   )
 }
@@ -572,6 +591,7 @@ export function skipPlaying(selected: Set<string>, seconds: number) {
 }
 function InlineVideo({
   nearby,
+  selected,
   a,
   zoom,
   src,
@@ -580,6 +600,7 @@ function InlineVideo({
   fail,
 }: {
   nearby: boolean
+  selected: boolean
   a: Item
   zoom: number
   src: string
@@ -587,7 +608,13 @@ function InlineVideo({
   notify: (s: string) => void
   fail: () => void
 }) {
-  const crop = a.crop ? { position: 'absolute' as const, ...cropStyle(a.crop) } : undefined
+  const full = a.crop && cropStyle(a.crop)
+  const crop = full && {
+    position: 'absolute' as const,
+    ...full,
+    minWidth: `round(up, ${full.width}, 1px)`,
+    minHeight: `round(up, ${full.height}, 1px)`,
+  }
   const { loopVideo } = useContext(PlaybackContext)
   const loop = useRef(loopVideo)
   loop.current = loopVideo
@@ -610,34 +637,65 @@ function InlineVideo({
   const [preview, scrub] = useState<number | null>(null)
   const [started, start] = useState(false)
   const [readyToSeek, allowSeek] = useState(false)
-  // Give a pan time to settle. Only suspend paused file-backed clips, never
-  // a playing video, external player or media opted into background playback.
-  const idle = !!a.asset && !yt && !nearby && !playing && !loopVideo && !a.audioOnly
+  const panning = useContext(Panning)
+  const localVideo = !!a.asset && !yt && !a.audioOnly
+  const still = useVideoStill(localVideo, localVideo && nearby && !started && !playing ? src : undefined)
+  const pixels = previewPixels(a, zoom, devicePixelRatio)
+  function frameReady(video: HTMLVideoElement) {
+    if (localVideo && !restoring.current && !dragging.current) still.ready(video, pixels)
+  }
+  // A sleeping clip can cross the viewport repeatedly in a single pan.
+  // Wake gradually on release. Selection, playback and evicted frames
+  // take the immediate path.
+  const idle = localVideo && !nearby && !playing && !loopVideo
   const [asleep, suspend] = useState(idle)
+  const deferWake = asleep && still.saved && !selected && !playing && !loopVideo
+  const returnedByPan = useRef(false)
+  const thumbnail = pixels <= 320
   useEffect(() => {
-    if (!idle) {
-      suspend(false)
+    if (idle || !deferWake) {
+      returnedByPan.current = false
       return
     }
+    if (panning) {
+      returnedByPan.current = true
+      return
+    }
+    // Overview tiles already have enough pixels. Keep their decoders
+    // unloaded until hover, selection, playback or a closer look.
+    if (returnedByPan.current && thumbnail) return
+    return queueWake(() => suspend(false))
+  }, [idle, deferWake, panning, thumbnail])
+  useEffect(() => {
+    if (!idle) {
+      if (!deferWake) suspend(false)
+      return
+    }
+    if (asleep) return
     const timer = setTimeout(() => {
       const video = movie.current
       if (!video?.paused || video.seeking || dragging.current || restoring.current) return
       syncMovie(video, true)
       initialTime.current = video.currentTime
       restoring.current = initialTime.current > 0
+      still.suspend()
       suspend(true)
     }, 900)
     return () => clearTimeout(timer)
-  }, [idle])
-  const videoUrl = asleep && idle ? undefined : src
+  }, [idle, asleep, deferWake])
+  const videoUrl = asleep && (idle || deferWake) ? undefined : src
+  const showStill = still.restoring || (!playing && still.saved && (panning || still.poster))
   useEffect(() => {
     if (!videoUrl) movie.current?.load()
   }, [videoUrl])
   function canSeek(video: HTMLVideoElement) {
+    // play/progress may arrive before metadata on a cold start. Reading
+    // seekable this early can leave WebKit reporting a near-zero duration.
+    if (video.readyState < HTMLMediaElement.HAVE_METADATA) return
     const r = video.seekable
     allowSeek(r.length > 0 && r.end(r.length - 1) > r.start(0))
     if (Number.isFinite(video.duration)) setLength(video.duration)
-    if (!restoring.current || video.readyState < 1) return
+    if (!restoring.current) return
     if (!Number.isFinite(video.duration) || video.duration <= 0) return
     const time = resumeAt(initialTime.current, video.duration)
     let available = time === 0
@@ -790,6 +848,7 @@ function InlineVideo({
         play(true)
       } else send(playing ? 'pauseVideo' : 'playVideo')
     } else {
+      if (!videoUrl) flushSync(() => suspend(false))
       const video = movie.current
       if (video?.paused)
         void video.play().catch(() => notify(tr('Cannot play this video. Check its format or source.')))
@@ -805,6 +864,10 @@ function InlineVideo({
     if (yt) {
       target.current = { sec, until: performance.now() + 1600 }
       send('seekTo', sec, true)
+    } else if (!videoUrl) {
+      initialTime.current = sec
+      restoring.current = true
+      suspend(false)
     } else if (movie.current) movie.current.currentTime = sec
     tick(sec)
     start(true)
@@ -818,10 +881,14 @@ function InlineVideo({
   }
   return (
     <div
+      onPointerEnter={() => {
+        if (deferWake && !panning && nearby) suspend(false)
+      }}
       className={
         'inlineVideo ' +
         (started ? 'started ' : '') +
         (playing ? 'running ' : '') +
+        (showStill ? 'showStill ' : '') +
         (preview !== null ? 'scrub' : '')
       }
     >
@@ -869,20 +936,45 @@ function InlineVideo({
           }}
           key={allowCors ? 'readable' : 'stream'}
           onLoadedMetadata={(e) => canSeek(e.currentTarget)}
-          onCanPlay={(e) => canSeek(e.currentTarget)}
+          onLoadedData={(e) => frameReady(e.currentTarget)}
+          onCanPlay={(e) => {
+            canSeek(e.currentTarget)
+            frameReady(e.currentTarget)
+          }}
           onProgress={(e) => canSeek(e.currentTarget)}
           onDurationChange={(e) => canSeek(e.currentTarget)}
-          onSeeked={(e) => syncMovie(e.currentTarget, true)}
+          onSeeking={(e) => {
+            start(true)
+            still.seeking(e.currentTarget)
+          }}
+          onSeeked={(e) => {
+            syncMovie(e.currentTarget, true)
+            frameReady(e.currentTarget)
+          }}
           onTimeUpdate={(e) => syncMovie(e.currentTarget)}
           onPlay={(e) => {
+            start(true)
+            if (!still.restoring) still.clear()
             canSeek(e.currentTarget)
             play(true)
           }}
+          onPlaying={() => still.clear()}
           onPause={(e) => {
             syncMovie(e.currentTarget, true)
+            frameReady(e.currentTarget)
             play(false)
           }}
           onEnded={() => playhead.update(0, true)}
+        />
+      )}
+      {localVideo && (
+        <canvas
+          ref={still.canvas}
+          className="videoStill"
+          aria-hidden="true"
+          width={0}
+          height={0}
+          style={crop}
         />
       )}
       {!playing && (

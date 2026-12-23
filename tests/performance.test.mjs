@@ -5,6 +5,7 @@ import {
   coverPixels,
   imageEdge,
   modelEdge,
+  planeRegion,
   previewPixels,
   viewportIndex,
 } from '../src/performance.ts'
@@ -46,6 +47,20 @@ test('retain normal undo depth while bounding large snapshot lists', () => {
   assert.equal(appendHistory([frame], { items: Array(250000) }).length, 1)
 })
 
+test('the reusable pan region covers every edge and returns to exact culling at rest', () => {
+  const screen = { x: -80, y: -80, w: 1537, h: 981 }
+  const region = (x, y, moving) => planeRegion({ x, y, z: 0.23 }, screen, moving)
+  assert.deepEqual(region(0, 0, true), region(6, 7, true))
+  for (let x = -740.25; x < 740; x += 2.25) {
+    const y = -x * 4
+    const still = region(x, y, false)
+    const pan = region(x, y, true)
+    assert.deepEqual(still, { ...screen, x: screen.x - x, y: screen.y - y })
+    assert.ok(pan.x <= still.x && pan.y <= still.y)
+    assert.ok(pan.x + pan.w >= still.x + still.w && pan.y + pan.h >= still.y + still.h)
+  }
+})
+
 test('indexed pan matches brute force with large items, negative positions, playback and stacking', () => {
   const layers = Array.from({ length: 3000 }, (_, id) => ({
     id,
@@ -67,11 +82,11 @@ test('indexed pan matches brute force with large items, negative positions, play
   assert.ok(index({ x: 0, y: 0, z: 1 }, screen).length < 150)
 })
 
-test('a pin stays mounted when only its floating color card is in the viewport', () => {
+test('a pin stays mounted when only its color label is in the viewport', () => {
   const pin = { kind: 'palette', colorPin: true, x: 400, y: 0, w: 32, h: 40 }
   const far = Array.from({ length: 300 }, (_, i) => ({ x: 2000 + i * 50, y: 0, w: 10, h: 10 }))
   const index = viewportIndex([pin, ...far])
-  assert.deepEqual(index({ x: 0, y: 0, z: 1 }, { x: 540, y: 90, w: 48, h: 50 }), [pin])
+  assert.deepEqual(index({ x: 0, y: 0, z: 1 }, { x: 540, y: -90, w: 48, h: 50 }), [pin])
 })
 
 test('dense board snaps preserve long guides, equal gaps and box hit order', () => {

@@ -708,6 +708,28 @@ input.inlineName[type='text'] {
 .inlineVideo iframe {
   pointer-events: none;
 }
+.videoStill {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+/* Native video rounds its surface independently of the clipping rectangle.
+   Round outwards so a fractional tile never exposes its dark backing. */
+.inlineVideo > video,
+.inlineVideo > .videoStill {
+  min-width: round(up, 100%, 1px);
+  min-height: round(up, 100%, 1px);
+}
+.inlineVideo.showStill video {
+  visibility: hidden;
+}
+.inlineVideo.showStill .videoStill {
+  display: block;
+}
 .startPlay {
   position: absolute;
   top: 50%;

@@ -127,7 +127,10 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
   for (const a of items) {
     if (!['video', 'image', 'model'].includes(a.kind)) continue
     const n = background ? undefined : nodes.get(a.id)
-    const media = n?.querySelector<Drawable>('video,img,canvas')
+    // Project thumbnails may reuse a parked frame. Full-size exports still
+    // resolve the original file at data-paused-at via exportMedia.
+    const still = edge <= EDGE && n?.querySelector<HTMLCanvasElement>('.showStill .videoStill')
+    const media = still || n?.querySelector<Drawable>('video,img,canvas')
     if (
       media instanceof HTMLVideoElement
         ? media.readyState >= 2 || (edge > EDGE && media.dataset.pausedAt !== undefined)

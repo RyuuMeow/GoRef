@@ -235,6 +235,7 @@ try {
   await q.mouse.click(664, 349)
   await q.locator('.inlineName').fill('Container')
   await q.locator('.inlineName').press('Enter')
+  await q.keyboard.press('v')
   await wait(q)
   const box = await q.locator('.box').boundingBox()
   const start = await arrow.boundingBox()

@@ -1,3 +1,5 @@
+import { useShortcuts } from './ShortcutContext'
+import { actionFor, keysFor, type Action as Shortcut } from './shortcuts'
 import { ControlsGuide } from './ControlsGuide'
 import { FileText, FilePenLine, Network } from 'lucide-react'
 import { tr, localized } from './i18n.ts'
@@ -150,6 +152,7 @@ export function Library({
   editLocked: boolean
   folderMenu: (members: string[], path: string[], at: Point) => void
 }) {
+  const { prefs } = useShortcuts()
   const lockedIds = new Set(list.filter((a) => a.locked).map((a) => a.id))
   const kinds = new Set(list.map((a) => a.kind))
   const [filter, K] = useState<Kind | ''>(''),
@@ -294,7 +297,8 @@ export function Library({
                   <button
                     className="folderRow"
                     onKeyDown={(e) => {
-                      if (!readOnly && e.key === 'F2') {
+                      if (!readOnly && actionFor(prefs, e.nativeEvent) === 'rename') {
+                        e.preventDefault()
                         e.stopPropagation()
                         rename({ where: 'group', id: key, name: node.title })
                       }
@@ -542,6 +546,7 @@ export function QuickBar({
   wheel?: (step: number) => void
   toggle: (s: string) => void
 }) {
+  const { hint, title } = useShortcuts()
   const n = items.length,
     a = items[0],
     many = n > 1,
@@ -619,7 +624,7 @@ export function QuickBar({
     return (
       <div className="quickWrap" ref={bar} style={{ left: x, top: y }}>
         <div className="quick panel" aria-label="QuickBar">
-          <Button title={tr('Fit selection  F')} onClick={make('focus')}>
+          <Button title={title('focus', tr('Fit selection  F'))} onClick={make('focus')}>
             <Focus />
           </Button>
           <Button title={tr('Duplicate')} onClick={make('duplicate')}>
@@ -717,7 +722,7 @@ export function QuickBar({
                   </>
                 )}
                 {a.kind === 'audio' || a.kind === 'video' || a.kind === 'model' || a.kind === 'image' ? (
-                  <Button title={tr('Fit selection  F')} onClick={make('focus')}>
+                  <Button title={title('focus', tr('Fit selection  F'))} onClick={make('focus')}>
                     <Focus />
                   </Button>
                 ) : a.kind === 'box' ? (
@@ -753,7 +758,7 @@ export function QuickBar({
                     <FlipHorizontal2 />
                   </Button>
                 )}
-                <Button title={tr('Rename  F2')} onClick={make('rename')}>
+                <Button title={title('rename', tr('Rename  F2'))} onClick={make('rename')}>
                   <TextCursorInput />
                 </Button>
                 <Button title={tr('Duplicate')} onClick={make('duplicate')}>
@@ -783,9 +788,19 @@ export function QuickBar({
         >
           {more ? (
             <>
-              <MenuRow icon={<Focus />} label={tr('Focus selection')} run={make('focus')} hint="F" />
+              <MenuRow
+                icon={<Focus />}
+                label={tr('Focus selection')}
+                run={make('focus')}
+                hint={hint('focus')}
+              />
               {!many && (
-                <MenuRow icon={<TextCursorInput />} label={tr('Rename')} run={make('rename')} hint="F2" />
+                <MenuRow
+                  icon={<TextCursorInput />}
+                  label={tr('Rename')}
+                  run={make('rename')}
+                  hint={hint('rename')}
+                />
               )}
               {a.asset && !many && (
                 <MenuRow icon={<FolderSync />} label={tr('Relink local file')} run={make('relink')} />
@@ -800,7 +815,12 @@ export function QuickBar({
                   <MenuRow icon={<SendToBack />} label={tr('Send to back')} run={make('back')} />
                 </>
               )}
-              <MenuRow icon={<Copy />} label={tr('Duplicate')} run={make('duplicate')} hint="Ctrl D" />
+              <MenuRow
+                icon={<Copy />}
+                label={tr('Duplicate')}
+                run={make('duplicate')}
+                hint={hint('duplicate')}
+              />
               {items.some((i) => i.kind === 'image' && !i.locked) && (
                 <MenuRow
                   icon={<FlipHorizontal2 />}
@@ -850,45 +870,51 @@ export function QuickBar({
   )
 }
 export function Help({ tabs }: { tabs: boolean }) {
+  const { prefs } = useShortcuts()
+  const keys = (...commands: Shortcut[]) =>
+    commands.map((a) => keysFor(prefs, a).join(' / ') || '—').join(' / ')
   return (
     <ControlsGuide>
       <div className="keys">
         {[
           [tr('Pan canvas'), tr('Right drag / Middle mouse / Space + drag')],
+          [tr('Return to Select or Pan'), tr('Right-click')],
           [tr('Zoom around cursor'), tr('Mouse wheel')],
-          [tr('Select, pan'), 'V / H'],
-          [tr('Pen, text, erase'), 'P / T / E'],
-          [tr('Eyedropper'), 'I'],
-          [tr('Rectangle, line, arrow'), 'R / L / A'],
-          [tr('Add Box, go up one level'), 'B / Alt ←'],
+          [tr('Select, pan'), keys('select', 'pan')],
+          [tr('Pen, text, erase'), keys('pen', 'text', 'erase')],
+          [tr('Decrease tool size'), keys('smaller')],
+          [tr('Increase tool size'), keys('larger')],
+          [tr('Eyedropper'), keys('eyedropper')],
+          [tr('Rectangle, line, arrow'), keys('rectangle', 'line', 'arrow')],
+          [tr('Add Box, go up one level'), keys('box') + ' / Alt ←'],
           [tr('Skip back or forward 5 seconds'), '← / →'],
           [tr('Trim audio'), tr('Alt + drag waveform edges')],
-          [tr('Grayscale preview, rename'), 'G / F2'],
+          [tr('Grayscale preview, rename'), keys('grayscale', 'rename')],
           [tr('Multi-select, select an individual group member'), 'Shift / Alt'],
-          [tr('Select all, group or ungroup'), 'Ctrl A / Ctrl G'],
-          [tr('Focus selection, fit all'), 'F / 0'],
+          [tr('Select all, group or ungroup'), keys('selectAll', 'group')],
+          [tr('Focus selection, fit all'), keys('focus', 'fitAll')],
           ...(desktop ? [[tr('New project in new window'), 'Ctrl Shift N']] : []),
-          [tr('Open, save, save as'), 'Ctrl O / S / Shift S'],
-          [tr('Undo, redo'), 'Ctrl Z / Y'],
+          [tr('Open, save, save as'), keys('open', 'save', 'saveAs')],
+          [tr('Undo, redo'), keys('undo', 'redo')],
           [tr('Rotate, pan, and light 3D models'), tr('Alt + left, middle, or right mouse button')],
           [tr('Zoom model, crop bounds'), tr('Alt + scroll, drag edges')],
           [tr('Copy objects, paste'), 'Ctrl C / V'],
-          [tr('Lock editing'), 'Ctrl R'],
-          [tr('Focus mode'), 'Tab / F11'],
+          [tr('Lock editing'), keys('lock')],
+          [tr('Focus mode'), keys('focusMode')],
           [tr('Exit focus mode'), 'Esc'],
           ...(tabs
             ? [
                 [tr('Next tab'), 'Ctrl Tab / Ctrl PgDn'],
                 [tr('Previous tab'), 'Ctrl Shift Tab / Ctrl PgUp'],
                 [tr('Project tabs'), 'Ctrl 1–9'],
-                [tr('New tab'), 'Ctrl T'],
-                [tr('Close tab'), 'Ctrl W'],
-                [tr('Reopen closed tab'), 'Ctrl Shift T'],
+                [tr('New tab'), keys('newTab')],
+                [tr('Close tab'), keys('closeTab')],
+                [tr('Reopen closed tab'), keys('reopen')],
                 ...(desktop ? [[tr('Move to separate window'), 'Ctrl Shift M']] : []),
               ]
             : []),
-          [tr('Add link, import'), 'Ctrl K / I'],
-          [tr('Asset library, settings'), 'Ctrl L / Ctrl ,'],
+          [tr('Add link, import'), keys('link', 'import')],
+          [tr('Asset library, settings'), keys('library', 'settings')],
         ].map(([title, key]) => (
           <div key={title}>
             {title}

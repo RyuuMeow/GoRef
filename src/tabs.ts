@@ -1,3 +1,4 @@
+import { binding, type Action as Shortcut } from './shortcuts.ts'
 import {
   changed,
   snapshot,
@@ -648,13 +649,14 @@ export class Tabs {
     if (!this.busy && this.active === tab) fn()
   }
   context(tab: Tab, key = ''): Command[] {
+    const hint = (action: Shortcut) => binding(this.editor.options.shortcuts, action)
     if (key)
       return [
-        [tr('Save'), () => this.run(tab, () => void this.editor.save(false)), 'Ctrl+S', false, 'save'],
+        [tr('Save'), () => this.run(tab, () => void this.editor.save(false)), hint('save'), false, 'save'],
         [
           tr('Save as…'),
           () => this.run(tab, () => void this.editor.save(true)),
-          'Ctrl+Shift+S',
+          hint('saveAs'),
           false,
           'saveAs',
         ],
@@ -670,7 +672,7 @@ export class Tabs {
             ]
           : []),
         null,
-        [tr('Close tab'), () => this.closeView(tab, key), 'Ctrl+W', false, 'close'],
+        [tr('Close tab'), () => this.closeView(tab, key), hint('closeTab'), false, 'close'],
       ]
     const s = tab.sheet
     const at = this.list.indexOf(tab)
@@ -683,21 +685,21 @@ export class Tabs {
       return [tr(key), () => void this.close(group), '', !group.length, glyph]
     }
     return [
-      [tr('New tab'), () => this.create(), 'Ctrl+T', false, 'add'],
-      [tr('Reopen closed tab'), () => this.reopen(), 'Ctrl+Shift+T', !this.closed.length, 'recent'],
+      [tr('New tab'), () => this.create(), hint('newTab'), false, 'add'],
+      [tr('Reopen closed tab'), () => this.reopen(), hint('reopen'), !this.closed.length, 'recent'],
       null,
-      [tr('Save'), () => this.run(tab, () => void this.editor.save(false)), 'Ctrl+S', false, 'save'],
+      [tr('Save'), () => this.run(tab, () => void this.editor.save(false)), hint('save'), false, 'save'],
       [
         tr('Save as…'),
         () => this.run(tab, () => void this.editor.save(true)),
-        'Ctrl+Shift+S',
+        hint('saveAs'),
         false,
         'saveAs',
       ],
       [
         tr('Rename project…'),
         () => this.run(tab, () => this.editor.rename()),
-        'F2',
+        hint('rename'),
         this.editor.options.editLocked,
         'rename',
       ],
@@ -728,7 +730,7 @@ export class Tabs {
         'duplicate',
       ],
       null,
-      [tr('Close tab'), () => void this.close([tab]), 'Ctrl+W', false, 'close'],
+      [tr('Close tab'), () => void this.close([tab]), hint('closeTab'), false, 'close'],
       close('Close other tabs', 'closeOthers', (t) => t !== tab),
       close('Close tabs to the right', 'closeRight', (_, i) => i > at),
       close('Close tabs to the left', 'closeLeft', (_, i) => i < at),

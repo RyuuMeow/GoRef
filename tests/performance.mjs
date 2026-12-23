@@ -208,6 +208,12 @@ async function fixture(kind = 'gallery', density = 1) {
       .png()
       .toBuffer()
     add('stripes', 'stripes.png', data, 'image', 0, 0, 224 / density, 112 / density, 3584, 1792)
+  } else if (kind === 'video') {
+    add('still', 'surf.mp4', await readFile('tests/media/surf.mp4'), 'video', 0, 0, 300, 200, 750, 500)
+    items.push({ ...items[0], id: 'live', x: 360 })
+    items.push({ ...items[0], id: 'small', x: 360, y: 225, w: 150, h: 100 })
+    items.push({ ...items[0], id: 'cold', x: 0, y: 225, w: 150, h: 100 })
+    items[0].crop = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
   } else if (kind === 'grid') {
     const data = await readFile('tests/media/coat.webp')
     add('tile0', 'coat.webp', data, 'image', 0, 0, 100, 120, 100, 120)
@@ -246,6 +252,211 @@ async function fixture(kind = 'gallery', density = 1) {
   const len = Buffer.alloc(8)
   len.writeBigUInt64LE(BigInt(index.length))
   return Buffer.concat([...chunks, index, len])
+}
+
+async function videoPan(page, web) {
+  // Reproduce a new import before its first frame reaches the compositor.
+  // A video can have readyState 4 and drawImage can succeed without painting.
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    window.coldCopies = 0
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      if (this.canvas.closest?.('[data-item=cold]') && source instanceof HTMLVideoElement) {
+        if (++window.coldCopies <= 2) return
+      }
+      return draw.call(this, source, ...args)
+    }
+  })
+  await page.locator('input[accept=".goref"]').setInputFiles({
+    name: 'Pan.goref',
+    mimeType: 'application/octet-stream',
+    buffer: await fixture('video'),
+  })
+  const paused = page.locator('.node[data-item=still] video')
+  const live = page.locator('.node[data-item=live] video')
+  const small = page.locator('.node[data-item=small]')
+  const cold = page.locator('.node[data-item=cold]')
+  // Check the composited tile itself. A correctly sized but transparent
+  // canvas still passes visibility, dimensions and media readiness checks.
+  async function sample() {
+    const { x, y, width, height } = await cold.boundingBox()
+    // The centered play button lingers briefly after the pointer leaves.
+    const clip = {
+      x: Math.round(x + width / 2) - 32,
+      y: Math.round(y + height * 0.1),
+      width: 64,
+      height: 16,
+    }
+    const shot = await page.screenshot({ clip })
+    return sharp(shot).removeAlpha().raw().toBuffer()
+  }
+  const poster = page.locator('.node[data-item=still] .videoStill')
+  await page.waitForFunction(() => {
+    const videos = [...document.querySelectorAll('.node video')]
+    return videos.length === 4 && videos.every((v) => v.readyState >= 2)
+  })
+  await page.waitForFunction(
+    () => window.coldCopies > 2 && document.querySelector('[data-item=cold] canvas')?.width,
+  )
+  const original = await sample()
+  assert.ok(original.some((channel) => channel > 90))
+  async function checkStill() {
+    await cold.locator('.videoStill').waitFor()
+    const shot = await sample()
+    const error = shot.reduce((sum, n, i) => sum + Math.abs(n - original[i]), 0) / original.length
+    assert.ok(error < 15, 'Unexpected video pixels during pan: ' + error)
+  }
+  await small.locator('video').evaluate((v) => (v.currentTime = 2))
+  await live.evaluate(async (v) => {
+    v.muted = true
+    v.loop = true
+    await v.play()
+    window.playingClip = v
+    window.interruptions = 0
+    v.onpause = () => window.interruptions++
+  })
+  for (const t of [1, 3]) {
+    await paused.evaluate((v, t) => (v.currentTime = t), t)
+    await page.waitForFunction((t) => {
+      const tile = document.querySelector('.node[data-item=still]')
+      const v = tile.querySelector('video')
+      const c = tile.querySelector('canvas')
+      if (v.seeking || Math.abs(v.currentTime - t) > 0.01 || !c.width) return false
+      const copy = document.createElement('canvas')
+      copy.width = c.width
+      copy.height = c.height
+      copy.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+      const sample = (el) => el.getContext('2d').getImageData(25, 25, 32, 32).data
+      const actual = sample(c)
+      return sample(copy).every((n, i) => Math.abs(n - actual[i]) <= 2)
+    }, t)
+  }
+  const start = await live.evaluate((v) => v.currentTime)
+  await page.mouse.move(80, 670)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(120, 660)
+  await poster.waitFor()
+  await checkStill()
+  assert.deepEqual(await poster.boundingBox(), await paused.boundingBox())
+  assert.equal(await live.isVisible(), true)
+  await page.mouse.move(1690, 670)
+  await page.waitForFunction(
+    () => !document.querySelector('.node[data-item=still] video').hasAttribute('src'),
+  )
+  await page.waitForFunction(
+    () => !document.querySelector('.node[data-item=small] video').hasAttribute('src'),
+  )
+  await page.mouse.move(80, 670, { steps: 8 })
+  assert.equal(await paused.getAttribute('src'), null)
+  assert.equal(await poster.isVisible(), true)
+  await checkStill()
+  await page.mouse.up({ button: 'right' })
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.node[data-item=still] video')
+    return v.paused && v.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - 3) < 0.01
+  })
+  await poster.waitFor({ state: 'hidden' })
+  assert.ok(
+    await live.evaluate(
+      (v, start) => window.playingClip === v && !v.paused && !window.interruptions && v.currentTime > start,
+      start,
+    ),
+  )
+  assert.equal(await small.locator('.videoStill').isVisible(), true)
+  assert.equal(await small.locator('video').getAttribute('src'), null)
+  await checkStill()
+  await cold.hover()
+  await cold.locator('.videoStill').waitFor({ state: 'hidden' })
+  await page.mouse.move(80, 670)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(105, 665)
+  await checkStill()
+  await page.mouse.up({ button: 'right' })
+  // A touch or keyboard activation need not be preceded by hover.
+  await small.locator('.startPlay').evaluate((button) => button.click())
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.node[data-item=small] video')
+    return !v.paused && !v.seeking && v.currentTime > 2 && v.currentTime < 3
+  })
+  await small.locator('.videoStill').waitFor({ state: 'hidden' })
+  if (web) {
+    const session = await page.context().newCDPSession(page)
+    const touch = (type, dx) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: dx === undefined ? [] : [100, 250].map((x, id) => ({ id, x: x + dx, y: 680 })),
+      })
+    await touch('touchStart', 0)
+    await touch('touchMove', 52)
+    await poster.waitFor()
+    await touch('touchEnd')
+    await poster.waitFor({ state: 'hidden' })
+  }
+  await paused.evaluate((v) => v.play())
+  await page.waitForFunction(() => document.querySelector('.node[data-item=still] canvas').width === 0)
+  await page.close()
+  console.log('PASS pan with uninterrupted playback, cropped snapshots, seek and offscreen resume')
+}
+
+// Generated clip: 1.2 seconds of black followed by a solid teal frame.
+async function videoOpening(page) {
+  await page.locator('input[type=file][multiple]').first().setInputFiles('tests/media/intro.mp4')
+  const tile = page.locator('.node.video')
+  const video = tile.locator('video')
+  const still = tile.locator('.videoStill')
+  await still.waitFor()
+  await page.mouse.click(70, 650)
+  assert.deepEqual(await video.evaluate((v) => [v.paused, v.currentTime]), [true, 0])
+  await page.keyboard.press('Control+l')
+  await page.waitForFunction(() => document.querySelector('.entry video')?.currentTime > 1.2)
+  await page.keyboard.press('Control+l')
+  assert.equal(await video.evaluate((v) => v.currentTime), 0)
+
+  // Choose a fractional box that rounds the right and bottom edges out.
+  const rect = await tile.evaluate((el) => {
+    const plane = el.parentElement.getBoundingClientRect()
+    Object.assign(el.style, {
+      left: 300.4 - plane.left + 'px',
+      top: 190.4 - plane.top + 'px',
+      width: '225.4px',
+      height: '150.26px',
+    })
+    return el.getBoundingClientRect().toJSON()
+  })
+  async function checkEdges() {
+    const { data, info } = await sharp(await page.screenshot())
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    const green = (x, y) => data[(Math.round(y) * info.width + Math.round(x)) * 3 + 1]
+    assert.ok(green(rect.right - 1, rect.top + 75) > 110)
+    assert.ok(green(rect.left + 112, rect.bottom - 1) > 110)
+  }
+  await checkEdges()
+  await video.evaluate((v) => (v.currentTime = 2))
+  // A completed seek can precede presentation of the new frame.
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.node.video video')
+    const c = document.querySelector('.node.video canvas')
+    return !v.seeking && c.width && c.getContext('2d').getImageData(20, 20, 1, 1).data[1] > 110
+  })
+  await still.waitFor({ state: 'hidden' })
+  await checkEdges()
+  // Explicitly scrubbing back to black must show the actual paused frame.
+  await video.evaluate((v) => (v.currentTime = 0))
+  await page.waitForFunction(() => {
+    const tile = document.querySelector('.node.video')
+    const v = tile.querySelector('video')
+    const c = tile.querySelector('canvas')
+    return (
+      !v.seeking &&
+      v.currentTime === 0 &&
+      c.width &&
+      c.getContext('2d').getImageData(20, 20, 1, 1).data[1] < 10
+    )
+  })
+  await page.close()
+  console.log('PASS video opening preview, playhead and fractional edges')
 }
 
 // Check the composited pixels. A preview can be sharp but turn blurry when
@@ -373,6 +584,10 @@ try {
     await page.close()
   }
   if (!prior) {
+    for (const web of [false, true]) {
+      await videoPan(await open(web, 1200, 800), web)
+      await videoOpening(await open(web, 1200, 800))
+    }
     await zoomClarity(false, 1)
     await zoomClarity(true, 1.25)
     await boxClarity(await open(false, 1250, 810), 1)

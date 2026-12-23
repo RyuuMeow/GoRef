@@ -6,6 +6,7 @@ export const colors = ['#ffffff', '#94efd1', '#ffbf66', '#ff7269', '#005bba', '#
 export type StrokePrefs = { color: string; weight: number; pattern: Pattern }
 type Tools = Record<Shape | 'pen', StrokePrefs> & {
   text: TextEffects & { color: string; weight: number; family: string }
+  handwriting: boolean
   box: string
   palette: { count: number; swatches: string[] }
   order: { sort: Sort; reverse: boolean }
@@ -39,6 +40,7 @@ export function toolPrefs(v: Partial<Tools>, color: string): Tools {
           : 'Segoe UI',
     },
     pen: stroke(v.pen),
+    handwriting: v.handwriting === true,
     rectangle: stroke(v.rectangle),
     line: stroke(v.line),
     arrow: stroke(v.arrow),

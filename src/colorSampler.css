@@ -10,7 +10,6 @@
   z-index: 45;
   display: flex;
   align-items: center;
-  gap: 12px;
   pointer-events: none;
   --card: #f8f9fb;
   --primary: #1b1e23;
@@ -18,20 +17,40 @@
   --rule: #dfe3e9;
 }
 [data-theme='light'] .sampleView {
-  --card: #24262c;
-  --primary: #f6f8fb;
-  --muted: #afb6c1;
-  --rule: #42464e;
+  --card: #fff;
+  --primary: #1f252e;
+  --muted: #525c6a;
+  --rule: #dde1e7;
+}
+.liveSample {
+  padding: 0 4.5px;
+  gap: 4.5px;
+  transform-origin: top left;
+}
+.liveSample[data-reverse] {
+  flex-direction: row-reverse;
+}
+.liveSample[data-reverse] .sampleOutline {
+  transform: scaleX(-1);
+}
+.sampleOutline,
+.capsulePin {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: var(--card);
+  stroke: #bdc5d0;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 4px #19273830);
 }
 .sampleLens {
   position: relative;
+  flex: none;
   background: var(--card);
   border-radius: 50%;
   overflow: hidden;
-  box-shadow:
-    0 0 0 3px var(--card),
-    0 0 0 4px #8886,
-    0 5px 17px #0004;
 }
 .sampleLens canvas {
   display: block;
@@ -58,68 +77,61 @@
     0 0 0 3px #14171b;
 }
 .colorInfo {
-  width: 176px;
-  box-sizing: border-box;
-  padding: 11px 13px;
-  background: var(--card);
+  position: relative;
   color: var(--primary);
-  border: 1px solid var(--rule);
-  border-radius: 11px;
-  box-shadow:
-    0 4px 15px #0003,
-    0 1px 3px #0002;
+}
+.liveSample .colorInfo {
+  flex: 1;
+  padding: 0 7px;
 }
 .colorHeading,
 .colorValue {
+  position: relative;
   display: flex;
   align-items: center;
 }
 .colorHeading {
-  height: 36px;
-  gap: 11px;
+  height: 32px;
   font-size: 14px;
 }
-.colorHeading > span {
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px #8887;
-}
-.colorHeading:not(:last-child) {
-  padding-bottom: 9px;
-  margin-bottom: 5px;
+.liveSample .colorHeading:not(:last-child) {
   border-bottom: 1px solid var(--rule);
-  height: 46px;
+  margin-bottom: 3px;
+  height: 27px;
 }
 .colorValue {
-  height: 23px;
-  justify-content: space-between;
+  height: 22px;
+  gap: 12px;
   font-size: 12px;
   color: var(--muted);
 }
+.liveSample .colorValue {
+  font-size: 14px;
+}
+.liveSample .compact .colorValue {
+  justify-content: center;
+}
 .colorValue b {
   white-space: nowrap;
-  word-spacing: 0.1em;
   color: var(--primary);
   font:
-    500 12px/1.4 Consolas,
+    500 1em/1.4 Consolas,
     'SFMono-Regular',
     monospace;
 }
 .colorInfo button.colorValue {
-  /* Reserve the icon column even at rest, including for 3-digit HSV values. */
+  /* Reserve the copy icon slot even when hidden. */
   display: grid;
-  grid-template-columns: 1fr 20px max-content;
+  grid-template-columns: 25px 18px 1fr;
   gap: 0;
   text-align: left;
-  width: calc(100% + 12px);
-  margin: 0 -6px;
-  padding: 0 6px;
+  width: 100%;
+  padding: 0;
   cursor: pointer;
 }
 .colorInfo button.colorValue:is(:hover, :focus-visible, [data-copied]) {
-  background: color-mix(in srgb, var(--primary) 9%, transparent);
-  color: var(--primary);
+  background: transparent;
+  color: var(--muted);
 }
 .colorValue svg {
   justify-self: center;
@@ -140,6 +152,7 @@
   overflow: visible;
 }
 .sampleView.pinInfo {
+  inset: 0;
   display: block;
   pointer-events: auto;
 }
@@ -175,4 +188,61 @@
 .sampleFormats button svg {
   width: 13px;
   height: 13px;
+}
+/* Flip just the silhouette. The reading order stays the same on all sides. */
+.colorInfo[data-head] {
+  padding: 6px 10px 0;
+}
+.colorInfo[data-head='right'] {
+  --pin-x: -1;
+}
+.colorInfo[data-below] {
+  --pin-y: -1;
+  padding-top: 44px;
+}
+.capsulePin {
+  transform: scale(var(--pin-x, 1), var(--pin-y, 1));
+}
+.pinInfo .colorHeading {
+  position: absolute;
+  bottom: 8px;
+  left: 10px;
+  right: 10px;
+  padding-left: 25px;
+}
+.pinInfo .colorHeading:not(:last-child) {
+  border-top: 1px solid var(--rule);
+}
+[data-head='right'] .colorHeading {
+  justify-content: flex-end;
+  padding: 0 25px 0 0;
+}
+[data-below] .colorHeading {
+  top: 8px;
+  bottom: auto;
+}
+[data-below] .colorHeading:not(:last-child) {
+  border-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.pinInfo .colorInfo.compact {
+  padding: 0;
+}
+.compact button.colorValue {
+  grid-template-columns: max-content 16px max-content;
+  justify-content: start;
+  width: calc(100% - 32px);
+  height: 32px;
+  margin-left: 32px;
+  padding: 0 8px 0 2px;
+  border-radius: 0 16px 16px 0;
+}
+.compact[data-head='right'] button.colorValue {
+  justify-content: end;
+  margin-left: 0;
+  padding: 0 2px 0 8px;
+  border-radius: 16px 0 0 16px;
+}
+.compact[data-below] button.colorValue {
+  top: 8px;
 }

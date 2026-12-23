@@ -1,5 +1,5 @@
 import type { Board, Item, Rect, View } from './model.ts'
-import { pinBounds } from './paint.ts'
+import { colorFormats, pinCard } from './paint.ts'
 
 // Work in the uncropped frame. A small crop can still show a 1:1 portion of a large image.
 export function previewPixels(item: Item, zoom: number, density: number) {
@@ -55,15 +55,27 @@ export function appendHistory(past: Board[], current: Board) {
   return [...past.slice(start), current]
 }
 
-// Static levels are queried on every pan. Preserve painter order, including boxes.
+// Keep the live transform exact. Only the region used to mount objects advances
+// in steps. The extra half-step on either side covers the full viewport even
+// at a boundary, including the normal offscreen margin.
+export function planeRegion(view: View, screen: Rect, panning: boolean): Rect {
+  const x = screen.x - view.x
+  const y = screen.y - view.y
+  if (!panning) return { ...screen, x, y }
+  const step = 256
+  const start = (v: number) => Math.round(v / step) * step - step / 2
+  return { x: start(x), y: start(y), w: screen.w + step, h: screen.h + step }
+}
+
+// Preserve painter order, including boxes.
 // Very large shapes and media that can play off screen stay in the always-checked list.
-export function viewportIndex(layers: Item[]) {
+export function viewportIndex(layers: Item[], labels?: Map<string, Rect>) {
   if (layers.length < 256) return
   const cells = new Map<string, number[]>()
   const fixed: number[] = []
   const cell = (n: number) => Math.floor(n / 512)
   layers.forEach((item, i) => {
-    const a = item.colorPin ? pinBounds(item) : item
+    const a = item.colorPin ? (labels?.get(item.id) ?? pinCard(item, colorFormats)) : item
     const x0 = cell(a.x),
       x1 = cell(a.x + a.w),
       y0 = cell(a.y),

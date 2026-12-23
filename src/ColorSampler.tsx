@@ -12,7 +12,7 @@ import { Check, Copy } from 'lucide-react'
 import { tr } from './i18n'
 import { PreviewZoom } from './Picture'
 import { textZoom } from './rich'
-import { cardHeight, cardWidth, colorName, colorValues, pinCard, type ColorFormat } from './paint'
+import { colorName, colorValues, pinSize, pinWidth, type ColorFormat, type PinLabel } from './paint'
 import { clamp, screen, type Item, type Point, type View } from './model'
 import { cells, samplePixels, type Pixel } from './samplePixels'
 import './colorSampler.css'
@@ -93,13 +93,17 @@ export function startPinDrag(board: HTMLElement, items: Item[], moving: Set<stri
 }
 
 type ColorInfoProps = {
+  label?: PinLabel
   hex: string
   formats: ColorFormat[]
   style?: CSSProperties
   notify?: Props['notify']
 }
 
-function ColorInfo({ hex, formats, style, notify }: ColorInfoProps) {
+function ColorInfo({ hex, formats, style, notify, label }: ColorInfoProps) {
+  const compact = formats.length === 1
+  const { w, h } = pinSize(formats, label && hex)
+  const body = h - 8
   const values = colorValues(hex)
   const [copied, setCopied] = useState<ColorFormat>()
   const timer = useRef<number>(undefined)
@@ -117,11 +121,28 @@ function ColorInfo({ hex, formats, style, notify }: ColorInfoProps) {
   }
 
   return (
-    <div className="colorInfo" style={style}>
-      <div className="colorHeading">
-        <span style={{ backgroundColor: hex }} />
-        <strong>{tr(colorName(hex))}</strong>
-      </div>
+    <div
+      data-head={label?.head}
+      data-below={label?.below || undefined}
+      className={compact ? 'colorInfo compact' : 'colorInfo'}
+      style={label ? { ...style, width: w, height: h } : style}
+    >
+      {label && (
+        <svg className="capsulePin" viewBox={`0 0 ${w} ${h}`} aria-label={hex.toUpperCase()}>
+          <path
+            d={`M16 .5 H${w - 16} a15.5 15.5 0 0 1 15.5 15.5 V${body - 16}
+              a15.5 15.5 0 0 1 -15.5 15.5 H25 Q23 ${body - 0.5} 21.5 ${body + 1}
+              L16 ${h - 0.7} L6 ${body - 4.2} A15.5 15.5 0 0 1 .5 ${body - 16}
+              V16 A15.5 15.5 0 0 1 16 .5 Z`}
+          />
+          <circle cx="16" cy={body - 16} r="11" fill={hex} stroke="#16191e40" />
+        </svg>
+      )}
+      {!compact && (
+        <div className="colorHeading">
+          <strong>{tr(colorName(hex))}</strong>
+        </div>
+      )}
       {formats.map((key) => {
         const Icon = copied === key ? Check : Copy
         const content = (
@@ -136,9 +157,14 @@ function ColorInfo({ hex, formats, style, notify }: ColorInfoProps) {
             type="button"
             className="colorValue"
             key={key}
+            title={compact ? tr(colorName(hex)) + ' · ' + key : undefined}
             data-copied={copied === key || undefined}
             aria-label={tr('Copy') + ' ' + key + ' ' + values[key]}
-            onClick={() => void copy(key)}
+            onClick={(e) => {
+              // Board gestures activate this button on release. Ignore the extra
+              // pointer click, but keep keyboard and read-only viewer clicks.
+              if (!e.detail || e.currentTarget.closest('.viewer')) void copy(key)
+            }}
           >
             {content}
           </button>
@@ -156,27 +182,21 @@ export function PinInfo({
   a,
   zoom,
   formats,
+  card,
   notify,
 }: {
+  card: PinLabel
   a: Item
   zoom: number
   formats: ColorFormat[]
   notify: Props['notify']
 }) {
-  const card = pinCard(a, formats.length)
-  const scale = card.w / cardWidth
+  const scale = a.w / pinWidth
   const live = useContext(PreviewZoom) ?? zoom
   return (
-    <div
-      className="sampleView pinInfo"
-      style={{
-        left: (card.x - a.x) * zoom,
-        top: (card.y - a.y) * zoom,
-        width: card.w * zoom,
-        height: card.h * zoom,
-      }}
-    >
+    <div className="sampleView pinInfo">
       <ColorInfo
+        label={card}
         hex={a.palette![0]}
         formats={formats}
         style={textZoom(scale * zoom, scale * live)}
@@ -191,25 +211,45 @@ function SampleView({ at, width, height, formats, hex, image, touch }: Options &
   useLayoutEffect(() => {
     lens.current?.getContext('2d')?.putImageData(image, 0, 0)
   }, [image])
-  const diameter = 143
-  const h = Math.max(diameter, cardHeight(formats.length))
-  const w = diameter + 12 + cardWidth
+  // A single outline joins the lens to the readings. Mirror only the
+  // outline at the right edge, never the pixels or their coordinates.
+  const diameter = cells * 11
+  const radius = (diameter + 9) / 2
+  const h = 2 * radius
+  // Reserve space for a full 14px reading without resizing as the color changes.
+  const w = h + (formats.length === 1 ? pinSize(formats).w - pinWidth + 24 : formats.length ? 180 : 96)
+  const half = formats.length <= 1 ? 21 : 22 + formats.length * 11
+  const join = radius + Math.sqrt((radius - 0.5) ** 2 - half ** 2)
+  const round = Math.min(half, 18)
   const gap = touch ? 48 : 23
-  const above = at.y > h + gap + 8
-  const side = !touch && (width - at.x > w + gap + 8 || at.x > w + gap + 8)
-  const reverse = side && width - at.x <= w + gap + 8
-  const x = side ? (reverse ? at.x - gap - w : at.x + gap) : at.x - w / 2
-  const y = side ? at.y - h / 2 : above ? at.y - h - gap : at.y + gap
+  const scale = Math.min(1, (width - 16) / w, (height - 16) / h)
+  const right = width - at.x >= w * scale + gap + 8
+  const side = !touch && (right || at.x >= w * scale + gap + 8)
+  const reverse = side && !right
+  const above = at.y >= h * scale + gap + 8 || at.y > height / 2
+  const x = side ? (reverse ? at.x - gap - w * scale : at.x + gap) : at.x - (w * scale) / 2
+  const y = side ? at.y - (h * scale) / 2 : above ? at.y - h * scale - gap : at.y + gap
   return (
     <div
-      className="sampleView"
+      className="sampleView liveSample"
+      data-reverse={reverse || undefined}
       role="status"
       style={{
-        left: clamp(x, 8, width - w - 8),
-        top: clamp(y, 8, height - h - 8),
-        flexDirection: reverse ? 'row-reverse' : 'row',
+        left: clamp(x, 8, width - w * scale - 8),
+        top: clamp(y, 8, height - h * scale - 8),
+        width: w,
+        height: h,
+        transform: `scale(${scale})`,
       }}
     >
+      <svg className="sampleOutline" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+        <path
+          d={`M${join} ${radius - half} H${w - round - 0.5}
+            a${round} ${round} 0 0 1 ${round} ${round} v${2 * (half - round)}
+            a${round} ${round} 0 0 1 ${-round} ${round} H${join}
+            a${radius - 0.5} ${radius - 0.5} 0 1 1 0 ${-2 * half} Z`}
+        />
+      </svg>
       <div className="sampleLens" style={{ width: diameter, height: diameter }}>
         <canvas ref={lens} width={cells} height={cells} />
         <span />

@@ -50,6 +50,7 @@ async function open(label) {
         language: 'zh-TW',
         tabs: true,
         blank: true,
+        continuousTools: false,
         autoUpdate: false,
         boxOpen: 'tab',
       }),

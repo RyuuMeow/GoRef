@@ -1,3 +1,4 @@
+import { readShortcuts, type Shortcuts } from './shortcuts.ts'
 import { originalPins, readPins, type Pin } from './toolbar.ts'
 import { tr, localized, setLanguage, parseLanguage, type LanguagePreference } from './i18n.ts'
 import { clamp, type CanvasPrefs, type Item, type Mode } from './model.ts'
@@ -29,6 +30,7 @@ export type AppPrefs = {
   blank: boolean
   wheel: number
   paletteSize: number
+  shortcuts: Shortcuts
   colorFormats: ColorFormat[]
   stabilization: number
   snapObjects: boolean
@@ -42,6 +44,7 @@ export type AppPrefs = {
   loopVideo: boolean
   gifHover: boolean
   videoClick: boolean
+  continuousTools: boolean
   quick: boolean
 }
 export type Settings = AppPrefs &
@@ -64,7 +67,8 @@ export const appDefault: AppPrefs = {
   blank: false,
   wheel: 100,
   paletteSize: 6,
-  colorFormats: [...colorFormats],
+  shortcuts: {},
+  colorFormats: ['HSV'],
   stabilization: 100,
   snapObjects: false,
   snapGrid: false,
@@ -78,6 +82,7 @@ export const appDefault: AppPrefs = {
   loopVideo: false,
   gifHover: false,
   videoClick: true,
+  continuousTools: true,
   quick: true,
 }
 export const canvasDefault: CanvasPrefs = {
@@ -144,6 +149,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     blank: v.blank === true,
     wheel: number(v.wheel, 100, 50, 200),
     paletteSize: number(v.paletteSize, appDefault.paletteSize, 1, 64),
+    shortcuts: readShortcuts(v.shortcuts),
     colorFormats: Array.isArray(formats)
       ? colorFormats.filter((key) => formats.includes(key))
       : appDefault.colorFormats,
@@ -164,6 +170,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     loopVideo: v.loopVideo === true,
     gifHover: v.gifHover === true,
     videoClick: v.videoClick !== false,
+    continuousTools: v.continuousTools !== false,
     quick: v.quick !== false,
   }
 }
