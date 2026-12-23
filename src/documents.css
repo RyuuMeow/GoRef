@@ -27,7 +27,7 @@
   scrollbar-width: thin;
 }
 .node.markdown .mdPage {
-  /* Keep block offsets local to the reader for zoomArticle. */
+  /* Keep offsets relative to the reader for saved reading positions. */
   position: relative;
   overflow-anchor: none;
   border: 0;

@@ -251,7 +251,7 @@ export function usePdfReader(
 }
 
 // Store a one-based block number plus progress within that block. This
-// survives reflow at a different zoom, font or note width. Zero means unseen.
+// survives reflow at a different font or note width. Zero means unseen.
 function blockTop(blocks: HTMLCollection, index: number) {
   if (!index) return 0
   if (index < blocks.length) return (blocks[index] as HTMLElement).offsetTop
@@ -279,27 +279,6 @@ function restorePosition(page: HTMLElement, position: number) {
   const start = blockTop(blocks, index)
   return start + Math.min(1, position - index - 1) * (blockTop(blocks, index + 1) - start)
 }
-// Keep the first visible block in place if glyph rounding changes line breaks.
-// Skip synchronous layout reads for notes that haven't been scrolled.
-function zoomArticle(page: HTMLElement, scale: number, scrolled: boolean) {
-  const blocks = page.firstElementChild!.children
-  const top = scrolled && blocks.length ? page.scrollTop : 0
-  let anchor: HTMLElement | undefined
-  if (top > 0) {
-    let lo = 0,
-      hi = blocks.length - 1
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1
-      const child = blocks[mid] as HTMLElement
-      if (child.offsetTop + child.offsetHeight <= top) lo = mid + 1
-      else hi = mid
-    }
-    anchor = blocks[lo] as HTMLElement
-  }
-  const offset = anchor ? top - anchor.offsetTop : 0
-  page.parentElement!.style.zoom = String(scale)
-  if (anchor) page.scrollTop = anchor.offsetTop + offset
-}
 
 function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const head = usePlayhead(a)
@@ -307,15 +286,8 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const html = useMarkdown(text)
   const width = noteWidth(a)
   const scale = (a.w * zoom) / width
-  const live = useContext(PreviewZoom) ?? zoom
-  const target = Math.max(0.5, (a.w * live) / width)
-  // Avoid laying out a whole document for every wheel or pinch event. Keep
-  // short notes live, and rasterize long articles at the final native size.
-  const settled = useSettledSize(target)
-  const renderScale = (html?.length ?? text.length) > 4096 ? settled : target
   const page = useRef<HTMLElement>(null)
   const scrolled = useRef(false)
-  useLayoutEffect(() => zoomArticle(page.current!, renderScale, scrolled.current), [renderScale])
   useLayoutEffect(() => {
     // The plain text placeholder has a different height. Wait for real blocks.
     if (html === undefined) return
@@ -330,8 +302,9 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
       style={{
         width,
         height: (width * a.h) / a.w,
-        transform: scale === renderScale ? undefined : 'scale(' + scale / renderScale + ')',
-        willChange: target !== renderScale ? 'transform' : undefined,
+        // Keep text, table borders and scroll offsets in document units.
+        // CSS zoom rounds each row independently and can change line breaks.
+        transform: 'scale(' + scale + ')',
       }}
     >
       <article

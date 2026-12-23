@@ -534,7 +534,14 @@ async function checkNoteSize(web) {
     await p.getByRole('menuitem', { name: '其他工具' }).click()
     await p.getByRole('menuitem', { name: '新增 Markdown' }).click()
     await p.mouse.click(500, 380)
-    await p.locator('textarea.mdInput').fill(('## New\n\n' + '海岸'.repeat(14) + '1\n\n').repeat(60))
+    const table =
+      '|線索|篇號|畫面裡的變化|\n|---|---|---|\n' +
+      Array.from(
+        { length: 140 },
+        (_, i) =>
+          '|第 ' + (i + 1) + ' 列|002 → 018 → 037 → 062|一個人拿兩個，兩個人拿三個。最後一格用同一個鏡位。|',
+      ).join('\n')
+    await p.locator('textarea.mdInput').fill(('## New\n\n' + '海岸'.repeat(14) + '1\n\n').repeat(60) + table)
     await p.getByRole('button', { name: '套用', exact: true }).first().click()
     await node.locator('h2').nth(30).waitFor({ state: 'attached' })
     await node.click()
@@ -553,21 +560,13 @@ async function checkNoteSize(web) {
     await note.evaluate((el) => (el.scrollTop = el.querySelectorAll('h2')[30].offsetTop - 4))
     await drag(52, 42)
     assert.ok((await scale()) > 1)
-    await p.waitForFunction(() => {
-      const el = document.querySelector('.mdScale')
-      const style = getComputedStyle(el)
-      return style.transform === 'none' && Number(style.zoom) > 1
-    })
     assert.ok(Math.abs((await anchor()) - 4) < 2)
     assert.equal(await node.locator('.mdScale').evaluate((el) => el.offsetWidth), 485)
     assert.ok(
       Math.abs((await node.locator('.mdPage').boundingBox()).width - (await node.boundingBox()).width) < 1,
     )
     await p.keyboard.press('Control+z')
-    await p.waitForFunction(() => {
-      const style = getComputedStyle(document.querySelector('.mdScale'))
-      return style.transform === 'none' && Number(style.zoom) === 1
-    })
+    await p.waitForFunction(() => document.querySelector('.mdPage').getBoundingClientRect().width === 485)
     assert.equal(await scale(), 1)
     assert.ok(Math.abs((await anchor()) - 4) < 2)
     await p.mouse.move(105, 575)
@@ -575,20 +574,61 @@ async function checkNoteSize(web) {
     await p.waitForFunction(() => document.querySelector('.mdScale').getBoundingClientRect().width < 480)
     const sample = () =>
       note.evaluate((page) => {
-        const style = getComputedStyle(page.parentElement)
         const r = page.querySelectorAll('h2')[30].getBoundingClientRect()
-        return { zoom: Number(style.zoom), transform: style.transform, x: r.x, y: r.y, w: r.width }
+        return { zoom: page.getBoundingClientRect().width / page.offsetWidth, x: r.x, y: r.y, w: r.width }
       })
     const small = await sample()
     assert.ok(small.zoom < 1 && small.zoom > 0.5)
-    assert.equal(small.transform, 'none')
     await p.waitForTimeout(240)
     assert.deepEqual(await sample(), small)
     assert.ok(Math.abs((await anchor()) - 4) < 2)
+    // A table is a single reading block. Pinning its top alone cannot prevent
+    // small rounding errors accumulating across the rows above the viewport.
+    await p.locator('.percent').click()
+    await note.evaluate((page) => {
+      const row = page.querySelectorAll('tbody tr')[69]
+      page.scrollTop += row.getBoundingClientRect().top - page.getBoundingClientRect().top - 6
+    })
+    const reading = () =>
+      note.evaluate((page) => {
+        const r = page.getBoundingClientRect()
+        const rows = [...page.querySelectorAll('tbody tr')]
+        const row = rows[69]
+        const visible = rows.filter((el) => {
+          const cell = el.getBoundingClientRect()
+          return cell.top < r.bottom && cell.bottom > r.top
+        })
+        return {
+          first: visible[0].rowIndex,
+          last: visible.at(-1).rowIndex,
+          offset: Math.round(((row.getBoundingClientRect().top - r.top) * page.offsetWidth) / r.width),
+          columns: [...row.cells].map((cell) => cell.offsetWidth),
+          height: page.scrollHeight,
+          scroll: page.scrollTop,
+        }
+      })
+    const initial = await reading()
+    assert.ok(Math.abs(initial.offset - 6) < 1)
+    const card = await node.boundingBox()
+    const clientX = card.x + card.width / 2,
+      clientY = card.y + card.height / 2
+    for (const [steps, deltaY, expected] of [
+      [3, 150, 0.46],
+      [5, -100, 1.09],
+      [4, -170, 3.46],
+      [6, 190, 0.5],
+    ]) {
+      for (let i = 0; i < steps; i++) {
+        await p.locator('.board').dispatchEvent('wheel', { clientX, clientY, deltaY })
+      }
+      await p.waitForTimeout(240)
+      assert.ok(Math.abs((await scale()) - expected) < 0.02)
+      assert.deepEqual(await reading(), initial)
+    }
     console.log(
       'PASS',
       web ? 'web' : 'desktop',
-      'import size, Alt resize, native text zoom, reading position, undo and cross-build reopen',
+      'import size, Alt resize, stable table zoom, reading position, undo and cross-build reopen',
     )
   } finally {
     await p.close()
