@@ -1,5 +1,6 @@
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { noteDensity } from './documents.ts'
 
 // Never insert source HTML, external resources or automatically followed URLs.
 const parser = new Marked({
@@ -24,6 +25,7 @@ export function measureNote(text: string) {
   page.className = 'mdPage'
   page.style.cssText =
     'position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;height:auto;width:' + w + 'px'
+  page.style.zoom = String(noteDensity)
   page.innerHTML = formatMarkdown(text)
   document.body.append(page)
   try {

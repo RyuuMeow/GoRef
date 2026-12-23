@@ -475,17 +475,29 @@ function App() {
     isFit = useRef(true),
     layoutRef = useRef(board.items)
   const [view, V] = useState<View>(() => fit(initial.items, size.w, size.h, 1.28))
+  const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
   // While scrolling or pinching, scale one layer instead of laying out every
   // item. Keep hit testing, culling, labels and handles at the live zoom.
   const [scaleFrom, setScaleFrom] = useState<number>()
   const zoomTimer = useRef(0)
   useEffect(() => () => clearTimeout(zoomTimer.current), [])
   function holdLayout() {
-    // Keep small boards pixel-perfect and bound rounding during very long pinches.
-    if (layers.length < 64) return
-    if (!scaleFrom || view.z / scaleFrom > 2 || view.z / scaleFrom < 0.5) setScaleFrom(view.z)
+    // A single visible Markdown card can contain thousands of elements.
+    // On small boards paint isolated wheel steps at their final resolution,
+    // then reuse the plane only if the gesture continues.
+    const first = !zoomTimer.current
+    const small = layers.length < 64
+    if (small && first) {
+      const visibleNote = layers.some((a) => a.kind === 'markdown' && intersects(display(a, view), screenRect))
+      if (!visibleNote) return
+    }
     clearTimeout(zoomTimer.current)
-    zoomTimer.current = window.setTimeout(() => setScaleFrom(undefined), 140)
+    zoomTimer.current = window.setTimeout(() => {
+      zoomTimer.current = 0
+      setScaleFrom(undefined)
+    }, 140)
+    if (small && first) return
+    if (!scaleFrom || view.z / scaleFrom > 2 || view.z / scaleFrom < 0.5) setScaleFrom(view.z)
   }
   const [menu, M] = useState(''),
     [modal, D] = useState('')
@@ -4278,7 +4290,6 @@ function App() {
   useLayoutEffect(() => {
     actions.current = handlers
   })
-  const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
   const plane = { x: 0, y: 0, z: view.z }
   // A fractional translation blends adjacent pixels across the whole layer.
   // Snap only the final paint offset, keeping zoom anchors and board coordinates precise.

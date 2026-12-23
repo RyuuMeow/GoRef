@@ -1,4 +1,7 @@
 .mdScale {
+  /* The reader has an explicit size. Its long, scrollable contents never
+     need to enlarge the area the canvas lays out or paints. */
+  contain: strict;
   transform-origin: top left;
 }
 .mdPage,

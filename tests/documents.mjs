@@ -542,7 +542,16 @@ async function checkNoteSize(web) {
         (_, i) =>
           '|第 ' + (i + 1) + ' 列|002 → 018 → 037 → 062|一個人拿兩個，兩個人拿三個。最後一格用同一個鏡位。|',
       ).join('\n')
-    await p.locator('textarea.mdInput').fill(('## New\n\n' + '海岸'.repeat(14) + '1\n\n').repeat(60) + table)
+    // Mixed blocks exercise native checkbox metrics and line wrapping. Even
+    // a tiny change in block height can displace a table far down the note.
+    const section = [
+      '## New',
+      '海岸'.repeat(14) + '1',
+      '> 燈塔 **Light**',
+      '- [x] 草稿\n- [ ] second pass',
+      '---',
+    ].join('\n\n')
+    await p.locator('textarea.mdInput').fill((section + '\n\n').repeat(60) + table)
     await p.getByRole('button', { name: '套用', exact: true }).first().click()
     await node.locator('h2').nth(30).waitFor({ state: 'attached' })
     await node.click()
@@ -609,6 +618,7 @@ async function checkNoteSize(web) {
           columns: [...row.cells].map((cell) => cell.offsetWidth),
           height: page.scrollHeight,
           scroll: page.scrollTop,
+          density: getComputedStyle(page.parentElement).zoom,
         }
       })
     const initial = await reading()
@@ -617,11 +627,15 @@ async function checkNoteSize(web) {
     const clientX = card.x + card.width / 2,
       clientY = card.y + card.height / 2
     for (const [steps, deltaY, expected] of [
-      [3, 150, 0.46],
+      [1, 170, 0.75],
+      [2, 140, 0.46],
       [5, -100, 1.09],
       [2, -170, 1.94],
       [2, -170, 3.46],
-      [6, 190, 0.5],
+      [2, -170, 6.17],
+      [6, 170, 1.09],
+      [5, 100, 0.46],
+      [2, -140, 0.75],
     ]) {
       for (let i = 0; i < steps; i++) {
         await p.locator('.board').dispatchEvent('wheel', { clientX, clientY, deltaY })
@@ -629,19 +643,11 @@ async function checkNoteSize(web) {
       await p.waitForTimeout(240)
       assert.ok(Math.abs((await scale()) - expected) < 0.02)
       assert.deepEqual(await reading(), initial)
-      // Keep small glyphs at their native resolution, including on the way
-      // back down after reading an enlarged note.
-      const render = await node.locator('.mdScale').evaluate((el) => {
-        const style = getComputedStyle(el)
-        return { density: Number(style.zoom), text: style.textRendering }
-      })
-      assert.equal(render.density, expected > 3 ? 4 : expected > 1.5 ? 2 : 1)
-      assert.equal(render.text, 'auto')
-      if (expected > 3) {
-        // At this scale the centre of the viewport contains only table text
-        // and light grid lines. A stretched 1x bitmap cannot produce sharp
-        // dark-to-light glyph edges within one pixel.
-        const clip = { x: 290, y: 260, width: 420, height: 240 }
+      if (expected === 0.75 || expected > 3) {
+        // Sample inside the table, away from selection handles and the
+        // scrollbar. Light grid lines cannot pass the contrast threshold.
+        assert.equal(await note.evaluate((page) => getComputedStyle(page).textRendering), 'auto')
+        const clip = { x: Math.round(clientX) - 130, y: Math.round(clientY) - 90, width: 260, height: 180 }
         const pixels = await sharp(await p.screenshot({ clip, scale: 'css' })).greyscale().raw().toBuffer()
         let edges = 0
         for (let i = clip.width; i < pixels.length; i++) {

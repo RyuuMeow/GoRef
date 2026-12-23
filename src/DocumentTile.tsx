@@ -11,7 +11,7 @@ import {
 import { ChevronLeft, ChevronRight, FolderSync } from 'lucide-react'
 import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
-import { noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
+import { noteDensity, noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
 import { tr } from './i18n'
 import { usePlayhead } from './Playback'
 import type { Playheads } from './playheads'
@@ -286,9 +286,6 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const html = useMarkdown(text)
   const width = noteWidth(a)
   const scale = (a.w * zoom) / width
-  // Keep small text at native density. Only increase the backing resolution
-  // for enlarged notes, without reflowing the document on every wheel event.
-  const density = useSettledSize(scale > 2.75 ? 4 : scale > 1.375 ? 2 : 1, scale)
   const page = useRef<HTMLElement>(null)
   const scrolled = useRef(false)
   useLayoutEffect(() => {
@@ -305,8 +302,10 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
       style={{
         width,
         height: (width * a.h) / a.w,
-        zoom: density,
-        transform: scale === density ? undefined : 'scale(' + scale / density + ')',
+        // Changing CSS zoom even after a gesture can rewrap lines and move
+        // the reading position. Keep scrolling and layout in document units.
+        zoom: noteDensity,
+        transform: 'scale(' + scale / noteDensity + ')',
       }}
     >
       <article
