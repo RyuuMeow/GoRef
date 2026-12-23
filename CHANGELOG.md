@@ -1,5 +1,31 @@
 # GoRef changelog
 
+## 1.13.0
+
+GoRef 1.13.0 adds customizable shortcuts, continuous tool use and optional handwriting cleanup on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+### Draw and place several items in a row
+
+- Drawing and placement tools now stay active after use by default. To return to selecting each new item, turn off **Keep tools active after use** in **Settings → Interaction**. GoRef remembers an existing opt-out.
+- Right-click to return to your last navigation tool, Select or Pan. Drag with the right mouse button to pan without leaving the current tool.
+- Select the pen and turn on **T** in the QuickBar to refine handwriting. After a short pause, GoRef smooths recent strokes and gently aligns letters of similar heights. The strokes remain individually editable. Undo once to restore the original writing.
+- Stroke names stay in the asset library without covering your drawing on the canvas.
+
+### Shortcuts and color sampling
+
+- Search, change or reset keyboard shortcuts in **Settings → Keyboard shortcuts**. Use `[` and `]` to decrease or increase tool size.
+- Color pins now include their values in the selection frame. Labels try to avoid nearby pins. Click a reading to select the pin and copy its value, or drag it to sample a new spot.
+- New profiles show HSV by default. A single reading fits in a compact label. Hold the eyedropper to see larger readings beside the magnifier.
+
+### Pan boards with videos
+
+- Paused videos reuse snapshots while you pan. Visible videos that are playing keep playing.
+- Video previews look past black or white opening frames without moving your playback position. Paused frames stay visible without hovering, and thin seams along video edges have been reduced.
+
+### Windows downloads
+
+Choose `GoRef_1.13.0_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.13.0_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.12.0
 
 GoRef 1.12.0 adds an eyedropper and movable color pins to Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
