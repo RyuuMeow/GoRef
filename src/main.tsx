@@ -4595,9 +4595,12 @@ function App() {
                 }}
               >
                 {[...frames.values()].map(({ box, area, depth }) => {
-                  const r = display(area, plane)
+                  // Cull at the live zoom, but lay out the frame at the same
+                  // zoom as its children. The shared plane applies the rest.
+                  const live = display(area, plane)
+                  const r = scaleFrom ? display(area, { ...plane, z: layoutZoom }) : live
                   return (
-                    intersects(r, planeClip) && (
+                    intersects(live, planeClip) && (
                       <div
                         key={box.id}
                         data-expanded-box={box.id}

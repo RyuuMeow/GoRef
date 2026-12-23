@@ -735,6 +735,55 @@ async function checkNoteSize(web) {
     await p.close()
   }
 }
+// A visible Markdown note triggers the shared zoom transform even on small
+// boards. Check intermediate frames, since the settled layout can look fine.
+async function checkBoxZoom(p) {
+  const result = await p.locator('.inlineBox').evaluate(async (panel) => {
+    const board = panel.closest('.board')
+    const folder = board.querySelector('.node.box')
+    const child = board.querySelector('.node.markdown')
+    const start = folder.getBoundingClientRect()
+    const area = panel.getBoundingClientRect()
+    const content = child.getBoundingClientRect()
+    let drift = 0,
+      smallest = 1
+    function sample() {
+      const box = folder.getBoundingClientRect()
+      const scale = box.width / start.width
+      smallest = Math.min(smallest, scale)
+      for (const [element, initial] of [
+        [panel, area],
+        [child, content],
+      ]) {
+        const r = element.getBoundingClientRect()
+        drift = Math.max(
+          drift,
+          Math.abs(r.x - box.x - (initial.x - start.x) * scale),
+          Math.abs(r.y - box.y - (initial.y - start.y) * scale),
+          Math.abs(r.width - initial.width * scale),
+          Math.abs(r.height - initial.height * scale),
+        )
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      board.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          clientX: start.x + start.width / 2,
+          clientY: start.y + start.height / 2,
+          deltaY: i < 6 ? 100 : -100,
+        }),
+      )
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      sample()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 220))
+    sample()
+    return { drift, smallest }
+  })
+  assert.ok(result.smallest < 0.5 && result.drift < 1, JSON.stringify(result))
+}
 async function checkBoxDocument(web, kind) {
   const p = await launch(web, false, true)
   const key = (k) => p.keyboard.press(k)
@@ -769,6 +818,7 @@ async function checkBoxDocument(web, kind) {
     await content.waitFor()
     await p.mouse.click(966, 630)
     if (md) {
+      await checkBoxZoom(p)
       const note = node.locator('.mdPage')
       const thumb = () => note.evaluate((el) => getComputedStyle(el).scrollbarColor)
       const idle = await thumb()
