@@ -1,6 +1,6 @@
 import { tr } from './i18n.ts'
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFLoader, type GLTFLoaderPlugin, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -8,6 +8,63 @@ import { silhouette, filmGate } from './framing.ts'
 import { resolution } from './framing.ts'
 import { type Asset, type Rect } from './model.ts'
 import { studioDefault, type StudioPrefs, defaultLight, type Light, initialPose, type Pose } from './orbit.ts'
+
+// Three no longer loads this glTF 2.0 extension. Retain the material type
+// through GLTFLoader's vertex-color and tangent clones, with a separate shader.
+class SpecGlossMaterial extends T.MeshPhysicalMaterial {
+  override customProgramCacheKey() {
+    return 'goref-spec-gloss'
+  }
+}
+function specGlossShader(fragment: string) {
+  // Spec/gloss stores reflectance in RGB and gloss in alpha.
+  // Sample the same texture for both, without a CPU copy.
+  return fragment
+    .replace(
+      '#include <roughnessmap_fragment>',
+      `float roughnessFactor = roughness;
+      #ifdef USE_SPECULAR_COLORMAP
+        roughnessFactor = 1.0 - (1.0 - roughness) * texture2D(specularColorMap, vSpecularColorMapUv).a;
+      #endif`,
+    )
+    .replace(
+      '#include <lights_physical_fragment>',
+      `#include <lights_physical_fragment>
+      material.specularColor = specularColorFactor;
+      material.diffuseColor *= 1.0 - max(max(specularColorFactor.r, specularColorFactor.g), specularColorFactor.b);`,
+    )
+}
+function specGlossPlugin(parser: GLTFParser): GLTFLoaderPlugin {
+  const name = 'KHR_materials_pbrSpecularGlossiness'
+  const source = (index: number) => parser.json.materials[index].extensions?.[name]
+  return {
+    name,
+    beforeRoot() {
+      // Reuse the native base-color path for sRGB, opacity, UV sets and
+      // texture transforms. Only the parser's in-memory description changes.
+      for (const material of parser.json.materials ?? []) {
+        const spec = material.extensions?.[name]
+        if (!spec) continue
+        material.pbrMetallicRoughness = {
+          baseColorFactor: spec.diffuseFactor,
+          baseColorTexture: spec.diffuseTexture,
+          metallicFactor: 0,
+          roughnessFactor: 1 - (spec.glossinessFactor ?? 1),
+        }
+      }
+      return null
+    },
+    getMaterialType: (i) => (source(i) ? SpecGlossMaterial : null),
+    extendMaterialParams(i, params) {
+      const spec = source(i)
+      if (!spec) return null
+      params.specularColor = new T.Color().fromArray(spec.specularFactor ?? [1, 1, 1])
+      return spec.specularGlossinessTexture
+        ? parser.assignTexture(params, 'specularColorMap', spec.specularGlossinessTexture, T.SRGBColorSpace)
+        : null
+    },
+  }
+}
 
 // Only user-supplied files enter the loader. A document cannot fetch sidecars.
 async function decode(asset: Asset, src: string, signal?: AbortSignal) {
@@ -33,7 +90,7 @@ async function decode(asset: Asset, src: string, signal?: AbortSignal) {
         external = true
         throw Error('external file')
       })
-      const gltf = await new GLTFLoader(manager).parseAsync(data, '')
+      const gltf = await new GLTFLoader(manager).register(specGlossPlugin).parseAsync(data, '')
       root = gltf.scene
       if (external) {
         disposeModel(root)
@@ -178,19 +235,27 @@ function shading(model: StudioModel, unlit: boolean) {
         depthWrite: m.depthWrite,
         toneMapped: false,
       }
-      if (surface.emissive && surface.emissiveIntensity > 0 && surface.emissive.getHex() !== 0) {
-        // Use Three's own color/UV/alpha/skinning paths for the two independent
-        // textures, but replace the lighting result before output conversion.
+      // Some exporters bake all color into emission. Use it only as a
+      // fallback so a bright light cannot wash out an authored base color.
+      const emissionOnly =
+        surface.emissive &&
+        surface.emissiveIntensity > 0 &&
+        surface.emissive.getHex() !== 0 &&
+        (surface.color.getHex() === 0 ||
+          (surface.emissiveMap &&
+            !surface.map &&
+            !surface.vertexColors &&
+            surface.color.getHex() === 0xffffff))
+      if (emissionOnly) {
         basic = new T.MeshStandardMaterial({
           ...base,
           emissive: surface.emissive,
           emissiveMap: surface.emissiveMap,
-          emissiveIntensity: surface.emissiveIntensity,
         })
         basic.onBeforeCompile = (shader) => {
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <opaque_fragment>',
-            'outgoingLight = diffuseColor.rgb + totalEmissiveRadiance;\n#include <opaque_fragment>',
+            'outgoingLight = totalEmissiveRadiance;\n#include <opaque_fragment>',
           )
         }
       } else basic = new T.MeshBasicMaterial(base)
@@ -288,6 +353,8 @@ async function render(
               if (mat instanceof T.MeshStandardMaterial)
                 mat.onBeforeCompile = (shader) => {
                   shader.uniforms.gorefTint = { value: tint }
+                  if (mat instanceof SpecGlossMaterial)
+                    shader.fragmentShader = specGlossShader(shader.fragmentShader)
                   shader.fragmentShader = shader.fragmentShader.replace(
                     '#include <envmap_physical_pars_fragment>',
                     'uniform vec3 gorefTint;\n' +

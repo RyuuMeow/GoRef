@@ -143,7 +143,7 @@ Drop a GLB, self-contained glTF, OBJ, or STL file onto the canvas, or use Ctrl +
 | Alt + middle-drag | Pan within the frame |
 | Alt + right-drag | Enable lighting and move the key light. A solid dot on the light sphere indicates the front, a hollow dot the back |
 | Alt + wheel with one model selected | Zoom the model inside its frame |
-| QuickBar sun | Toggle lighting. Unlit shows base colors, textures, vertex colors, and emission |
+| QuickBar sun | Toggle lighting. Unlit shows base colors, textures (including legacy glTF diffuse maps), and vertex colors. It also supports models that store their colors only in emission. |
 | QuickBar reset arrow | Reset the camera |
 | Esc during a drag | Cancel the adjustment |
 
