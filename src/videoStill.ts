@@ -53,6 +53,40 @@ function drain() {
   if (scheduled) requestAnimationFrame(drain)
 }
 
+// loadeddata and canplay can both fire before the compositor has a frame.
+// A paused video that has already presented its frame may never call back,
+// so give it a bounded fallback and keep all copies on the shared queue.
+function schedule(video: HTMLVideoElement, capture: () => void, wait: number) {
+  let timer: number | undefined
+  let frame: number | undefined
+  function cancel() {
+    clearTimeout(timer)
+    if (frame !== undefined) video.cancelVideoFrameCallback(frame)
+    queue.delete(capture)
+  }
+  function enqueue() {
+    cancel()
+    queue.add(capture)
+    if (!scheduled) {
+      scheduled = true
+      requestAnimationFrame(drain)
+    }
+  }
+  if (wait) {
+    timer = window.setTimeout(enqueue, wait)
+    frame = video.requestVideoFrameCallback?.(enqueue)
+  } else enqueue()
+  return cancel
+}
+
+function hasPixels(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  // A failed video copy may silently leave the destination transparent.
+  // Test coverage, not brightness: a black opening frame is legitimate.
+  const row = ctx.getImageData(0, Math.floor(height / 2), width, 1).data
+  for (let i = 3; i < row.length; i += 4) if (row[i]) return true
+  return false
+}
+
 export function useVideoStill(enabled: boolean) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const pending = useRef<() => void>(undefined)
@@ -60,7 +94,7 @@ export function useVideoStill(enabled: boolean) {
   const [state, setState] = useState<'empty' | 'saved' | 'restoring'>('empty')
 
   function cancel() {
-    if (pending.current) queue.delete(pending.current)
+    pending.current?.()
     pending.current = undefined
   }
   function clear() {
@@ -90,6 +124,7 @@ export function useVideoStill(enabled: boolean) {
       return
     }
     clear()
+    let retries = 0
     const capture = () => {
       pending.current = undefined
       if (!video.paused || video.seeking || video.readyState < 2 || !video.videoWidth || !video.videoHeight)
@@ -101,9 +136,13 @@ export function useVideoStill(enabled: boolean) {
       try {
         element.width = Math.max(1, Math.round(video.videoWidth * scale))
         element.height = Math.max(1, Math.round(video.videoHeight * scale))
-        const ctx = element.getContext('2d')
+        const ctx = element.getContext('2d', { willReadFrequently: true })
         if (!ctx) return
         ctx.drawImage(video, 0, 0, element.width, element.height)
+        if (!hasPixels(ctx, element.width, element.height)) {
+          if (retries < 4) pending.current = schedule(video, capture, 50 * 2 ** retries++)
+          return
+        }
         captured.current = video.currentTime
         cache.set(element, clear)
         pixels += element.width * element.height
@@ -119,12 +158,8 @@ export function useVideoStill(enabled: boolean) {
         if (!cache.has(element)) element.width = element.height = 0
       }
     }
-    if (!scheduled) {
-      scheduled = true
-      requestAnimationFrame(drain)
-    }
-    pending.current = capture
-    queue.add(capture)
+    const waiting = video.getVideoPlaybackQuality?.().totalVideoFrames === 0
+    pending.current = schedule(video, capture, waiting ? 100 : 0)
   }
   return {
     canvas,

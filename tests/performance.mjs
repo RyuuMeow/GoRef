@@ -212,6 +212,7 @@ async function fixture(kind = 'gallery', density = 1) {
     add('still', 'surf.mp4', await readFile('tests/media/surf.mp4'), 'video', 0, 0, 300, 200, 750, 500)
     items.push({ ...items[0], id: 'live', x: 360 })
     items.push({ ...items[0], id: 'small', x: 360, y: 225, w: 150, h: 100 })
+    items.push({ ...items[0], id: 'cold', x: 0, y: 225, w: 150, h: 100 })
     items[0].crop = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
   } else if (kind === 'grid') {
     const data = await readFile('tests/media/coat.webp')
@@ -254,6 +255,18 @@ async function fixture(kind = 'gallery', density = 1) {
 }
 
 async function videoPan(page, web) {
+  // Reproduce a new import before its first frame reaches the compositor.
+  // A video can have readyState 4 and drawImage can succeed without painting.
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    window.coldCopies = 0
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      if (this.canvas.closest?.('[data-item=cold]') && source instanceof HTMLVideoElement) {
+        if (++window.coldCopies <= 2) return
+      }
+      return draw.call(this, source, ...args)
+    }
+  })
   await page.locator('input[accept=".goref"]').setInputFiles({
     name: 'Pan.goref',
     mimeType: 'application/octet-stream',
@@ -262,11 +275,37 @@ async function videoPan(page, web) {
   const paused = page.locator('.node[data-item=still] video')
   const live = page.locator('.node[data-item=live] video')
   const small = page.locator('.node[data-item=small]')
+  const cold = page.locator('.node[data-item=cold]')
+  // Check the composited tile itself. A correctly sized but transparent
+  // canvas still passes visibility, dimensions and media readiness checks.
+  async function sample() {
+    const { x, y, width, height } = await cold.boundingBox()
+    // The centered play button lingers briefly after the pointer leaves.
+    const clip = {
+      x: Math.round(x + width / 2) - 32,
+      y: Math.round(y + height * 0.1),
+      width: 64,
+      height: 16,
+    }
+    const shot = await page.screenshot({ clip })
+    return sharp(shot).removeAlpha().raw().toBuffer()
+  }
   const poster = page.locator('.node[data-item=still] .videoStill')
   await page.waitForFunction(() => {
     const videos = [...document.querySelectorAll('.node video')]
-    return videos.length === 3 && videos.every((v) => v.readyState >= 2)
+    return videos.length === 4 && videos.every((v) => v.readyState >= 2)
   })
+  await page.waitForFunction(
+    () => window.coldCopies > 2 && document.querySelector('[data-item=cold] canvas')?.width,
+  )
+  const original = await sample()
+  assert.ok(original.some((channel) => channel > 90))
+  async function checkStill() {
+    await cold.locator('.videoStill').waitFor()
+    const shot = await sample()
+    const error = shot.reduce((sum, n, i) => sum + Math.abs(n - original[i]), 0) / original.length
+    assert.ok(error < 15, 'Unexpected video pixels during pan: ' + error)
+  }
   await small.locator('video').evaluate((v) => (v.currentTime = 2))
   await live.evaluate(async (v) => {
     v.muted = true
@@ -297,6 +336,7 @@ async function videoPan(page, web) {
   await page.mouse.down({ button: 'right' })
   await page.mouse.move(120, 660)
   await poster.waitFor()
+  await checkStill()
   assert.deepEqual(await poster.boundingBox(), await paused.boundingBox())
   assert.equal(await live.isVisible(), true)
   await page.mouse.move(1690, 670)
@@ -309,6 +349,7 @@ async function videoPan(page, web) {
   await page.mouse.move(80, 670, { steps: 8 })
   assert.equal(await paused.getAttribute('src'), null)
   assert.equal(await poster.isVisible(), true)
+  await checkStill()
   await page.mouse.up({ button: 'right' })
   await page.waitForFunction(() => {
     const v = document.querySelector('.node[data-item=still] video')
@@ -323,6 +364,14 @@ async function videoPan(page, web) {
   )
   assert.equal(await small.locator('.videoStill').isVisible(), true)
   assert.equal(await small.locator('video').getAttribute('src'), null)
+  await checkStill()
+  await cold.hover()
+  await cold.locator('.videoStill').waitFor({ state: 'hidden' })
+  await page.mouse.move(80, 670)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(105, 665)
+  await checkStill()
+  await page.mouse.up({ button: 'right' })
   // A touch or keyboard activation need not be preceded by hover.
   await small.locator('.startPlay').evaluate((button) => button.click())
   await page.waitForFunction(() => {
