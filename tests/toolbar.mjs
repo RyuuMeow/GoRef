@@ -77,6 +77,8 @@ async function check(engine, web, touch = web) {
     await p.locator('.stylePreview[data-side=right] .previewTools').waitFor({ state: 'hidden' })
     assert.equal(await p.locator('.previewHandle').isVisible(), touch)
     await shot('settings')
+    // The desktop settings switches sit inside the right rail's reveal zone.
+    if (!touch) await p.mouse.move(640, 450)
     await key('Escape')
     await concealed()
     await p.reload()
@@ -137,14 +139,26 @@ async function check(engine, web, touch = web) {
     await click(controls)
     await click(btn('還原此頁預設值'))
     assert.equal(await controls.getAttribute('aria-checked'), 'true')
+    const headingStyle = (el) => {
+      const { fontWeight, fontSize, color, borderTop, marginTop, paddingTop } = getComputedStyle(el)
+      return { fontWeight, fontSize, color, borderTop, marginTop, paddingTop }
+    }
+    const reference = await p.locator('.preferencesBody h4').evaluate(headingStyle)
+    assert.ok(Number(reference.fontWeight) >= 600)
+    assert.match(reference.borderTop, /^1px solid /)
     await click(btn('操作偏好'))
     const groups = p.locator('.interactionPrefs h4')
     const headings = ['啟動與分頁', '畫布與工具', '物件與播放']
     if (web) headings.push('觸控操作')
     assert.deepEqual(await groups.allTextContents(), headings)
-    assert.ok(
-      await groups.evaluateAll((els) => els.every((el) => !parseFloat(getComputedStyle(el).borderTopWidth))),
-    )
+    const first = await groups.first().evaluate(headingStyle)
+    assert.equal(first.fontWeight, reference.fontWeight)
+    assert.equal(first.color, reference.color)
+    assert.equal(first.fontSize, reference.fontSize)
+    assert.match(first.borderTop, /^0px /)
+    for (let i = 1; i < headings.length; i++) {
+      assert.deepEqual(await groups.nth(i).evaluate(headingStyle), reference, headings[i])
+    }
     await shot('interaction')
     await groups.last().scrollIntoViewIfNeeded()
     await shot('last-group')

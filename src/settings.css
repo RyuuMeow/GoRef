@@ -259,13 +259,9 @@
   border-top: 1px solid var(--edge);
   padding-top: 10px;
 }
-.interactionPrefs h4 {
+.interactionPrefs > h4:first-of-type {
   border-top: 0;
   padding-top: 0;
-  margin-top: 13px;
-  color: var(--sub);
-}
-.interactionPrefs h4:first-of-type {
   margin-top: 0;
 }
 .prefRange,
