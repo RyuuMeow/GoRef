@@ -34,20 +34,21 @@ export function ToolRail({ side, autoHide, rail, configure, children }: Props) {
       show(false)
     }
     function leave() {
-      if (open && !timer) timer = window.setTimeout(close, 250)
+      if (open && !timer) timer = window.setTimeout(close, 200)
     }
     function move(e: PointerEvent) {
       // Never reveal over an in-progress stroke, pan or drag.
-      if (e.pointerType !== 'mouse' || e.buttons) return
+      if (e.pointerType === 'touch' || e.buttons) return
       const x = side === 'left' ? e.clientX : innerWidth - e.clientX
+      // Match the title bar's 20px reveal zone. Keep the full rail reachable
+      // while the pointer crosses from the edge to a tool.
       if (
-        (x <= (open ? 70 : 7) && stage.contains(e.target as Node)) ||
+        (x <= (open ? 70 : 20) && stage.contains(e.target as Node)) ||
         handle.current?.contains(e.target as Node)
       ) {
-        if (open) cancel()
-        else if (!timer) timer = window.setTimeout(() => show(true), 80)
+        cancel()
+        if (!open) show(true)
       } else if (open) leave()
-      else cancel()
     }
     function outside(e: PointerEvent) {
       if (!nav.contains(e.target as Node)) close()
@@ -55,6 +56,7 @@ export function ToolRail({ side, autoHide, rail, configure, children }: Props) {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') close()
     }
+    stage.addEventListener('pointerenter', move)
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerdown', outside, true)
     window.addEventListener('keydown', key)
@@ -62,6 +64,7 @@ export function ToolRail({ side, autoHide, rail, configure, children }: Props) {
     document.documentElement.addEventListener('pointerleave', leave)
     return () => {
       cancel()
+      stage.removeEventListener('pointerenter', move)
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerdown', outside, true)
       window.removeEventListener('keydown', key)

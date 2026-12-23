@@ -1218,12 +1218,11 @@ input.inlineName[type='text'] {
   color: var(--mint);
 }
 .railHandle {
+  display: none;
   position: absolute;
   z-index: 5;
   top: 50%;
   transform: translateY(-50%);
-  height: 58px;
-  width: 19px;
   padding: 0;
   cursor: pointer;
 }
@@ -1241,6 +1240,7 @@ input.inlineName[type='text'] {
 }
 @media (any-pointer: coarse) {
   .railHandle {
+    display: inline-flex;
     width: 28px;
     height: 68px;
   }

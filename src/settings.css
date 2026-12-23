@@ -339,13 +339,18 @@
 .previewHandle {
   position: absolute;
   left: 0;
-  display: grid;
+  display: none;
   place-items: center;
   width: 16px;
   height: 34px;
   background: var(--panel);
   border: 1px solid var(--edge);
   border-radius: 0 5px 5px 0;
+}
+@media (any-pointer: coarse) {
+  .previewHandle {
+    display: grid;
+  }
 }
 .stylePreview[data-side='right'] .previewHandle {
   left: auto;

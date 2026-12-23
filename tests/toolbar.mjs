@@ -1,7 +1,7 @@
 import { chromium, webkit } from 'playwright-core'
 import assert from 'node:assert/strict'
 
-async function check(engine, web) {
+async function check(engine, web, touch = web) {
   const browser = await engine.launch(
     engine === webkit
       ? { executablePath: process.env.WEBKIT }
@@ -11,14 +11,14 @@ async function check(engine, web) {
   )
   const p = await browser.newPage({
     viewport: { width: 1024, height: 768 },
-    hasTouch: web,
-    isMobile: web,
+    hasTouch: touch,
+    isMobile: web && touch,
     locale: 'zh-TW',
   })
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(8500)
-  const label = engine.name() + (web ? '-tablet' : '-desktop')
+  const label = engine.name() + (web ? '-web' : '-desktop') + (touch ? '-touch' : '-mouse')
   const shot = async (name) =>
     process.env.SHOTS && p.screenshot({ path: process.env.SHOTS + '/' + label + '-' + name + '.png' })
   await p.addInitScript(() => {
@@ -30,10 +30,15 @@ async function check(engine, web) {
     return route.fulfill({ path: (web ? 'web/dist' : 'dist') + (path === '/' ? '/index.html' : path) })
   })
   const key = (k) => p.keyboard.press(k)
-  const click = (el) => (web ? el.tap() : el.click())
+  const click = (el) => (touch ? el.tap() : el.click())
   const btn = (name) => p.getByRole('button', { name, exact: true })
   const rail = p.locator('.rail')
   const handle = btn('顯示工具欄')
+  const concealed = async () => {
+    await p.locator('.rail[aria-hidden=true]').waitFor({ state: 'attached' })
+    await rail.waitFor({ state: 'hidden' })
+    assert.equal(await handle.isVisible(), touch)
+  }
   const side = p.getByRole('group', { name: '工具欄位置' })
   const auto = p.getByRole('switch', { name: '自動隱藏工具欄' })
   const settings = async () => {
@@ -62,32 +67,46 @@ async function check(engine, web) {
     await key('Control+l')
     await settings()
     await click(auto)
-    await p.locator('.stylePreview[data-side=right] .previewHandle').waitFor()
+    await p.locator('.stylePreview[data-side=right] .previewTools').waitFor({ state: 'hidden' })
+    assert.equal(await p.locator('.previewHandle').isVisible(), touch)
     await shot('settings')
     await key('Escape')
-    await handle.waitFor()
+    await concealed()
     await p.reload()
-    await handle.waitFor()
-    await rail.waitFor({ state: 'hidden' })
-    assert.ok((await handle.boundingBox()).x > 980)
+    await concealed()
+    if (touch) assert.ok((await handle.boundingBox()).x > 980)
     await shot('closed')
-    if (web) await handle.tap()
-    else await p.mouse.move(1022, 300)
+    if (touch) await handle.tap()
+    else {
+      await p.mouse.move(1000, 300)
+      await p.mouse.down({ button: 'right' })
+      await p.mouse.move(1021, 300)
+      await concealed()
+      await p.mouse.up({ button: 'right' })
+      await p.mouse.move(1008, 300)
+    }
     await p.locator('.rail:not([aria-hidden])').waitFor()
     await click(rail.locator('button[title^=畫筆]'))
     await p.locator('.board.tool-pen').waitFor()
-    if (!web) await p.mouse.move(640, 370)
-    await rail.waitFor({ state: 'hidden' })
-    await handle.waitFor()
+    if (!touch) await p.mouse.move(640, 370)
+    await concealed()
     await key('v')
     await settings()
     await click(btn('左'))
     await key('Escape')
-    assert.ok((await handle.boundingBox()).x < 10)
-    await click(handle)
+    await concealed()
+    if (touch) {
+      assert.ok((await handle.boundingBox()).x < 10)
+      await handle.tap()
+      await rail.waitFor()
+      await key('Escape')
+      await concealed()
+    }
+    // A paired mouse can reveal the toolbar even on a touch display.
+    await p.mouse.move(16, 300)
     await p.locator('.rail:not([aria-hidden])').waitFor()
     await p.mouse.click(640, 370)
-    await rail.waitFor({ state: 'hidden' })
+    await concealed()
     await settings()
     await click(btn('還原此頁預設值'))
     await key('Escape')
@@ -106,6 +125,8 @@ async function check(engine, web) {
 }
 if (!process.env.WEBKIT_ONLY) {
   await check(chromium, false)
+  await check(chromium, false, true)
+  await check(chromium, true, false)
   await check(chromium, true)
 }
 if (process.env.WEBKIT) await check(webkit, true)
