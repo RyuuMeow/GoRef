@@ -173,7 +173,8 @@ async function check(engine, web) {
     assert.equal(await rows.count(), 4)
     // Magenta uses the full width of all three HSV components.
     assert.equal(await rows.nth(1).locator('b').textContent(), '300°  100%  100%')
-    for (const row of await rows.all()) {
+    const expected = ['(300, 50, 100)', '(300, 100, 100)', '(255, 0, 255)', '#FF00FF']
+    for (const [i, row] of (await rows.all()).entries()) {
       const value = row.locator('b')
       const icon = row.locator('svg')
       const before = await value.boundingBox()
@@ -191,7 +192,7 @@ async function check(engine, web) {
       if (web) await row.tap({ position: { x: 9, y: 10 } })
       else await row.click()
       await row.locator('.lucide-check').waitFor()
-      assert.equal(await p.evaluate(() => window.copiedValue), await value.textContent())
+      assert.equal(await p.evaluate(() => window.copiedValue), expected[i])
       assert.deepEqual(await value.boundingBox(), before)
       assert.deepEqual(await row.locator('span').boundingBox(), name)
       assert.deepEqual(await icon.boundingBox(), slot)
@@ -199,6 +200,41 @@ async function check(engine, web) {
     await p.evaluate(() => delete navigator.clipboard)
     assert.equal(await loc('.frame').count(), 0)
     assert.deepEqual(await pin.boundingBox(), pos)
+    // Grab off-center. The tip samples live, not the pointer or the pin itself.
+    const grabX = x - 6,
+      grabY = y - 24
+    await pin.click()
+    const dragPin = async (to) => {
+      if (hold) {
+        await event('Start', grabX, grabY)
+        await event('Move', to - 6, grabY)
+      } else {
+        await p.mouse.move(grabX, grabY)
+        await p.mouse.down()
+        await p.mouse.move(to - 6, grabY, { steps: 5 })
+      }
+    }
+    const waitColor = (expected) =>
+      p.waitForFunction(
+        (color) => document.querySelector('.colorPin')?.getAttribute('aria-label') === color,
+        expected,
+      )
+    await dragPin(Math.round(r.x + r.width / 2) + 3)
+    await waitColor('#005BBA')
+    assert.equal(await hex(), '#005BBA')
+    await end()
+    await waitColor('#005BBA')
+    await key('Control+z')
+    await waitColor('#FF00FF')
+    assert.deepEqual(await pin.boundingBox(), pos)
+    if (!web) {
+      await dragPin(right)
+      await waitColor('#005BBA')
+      await key('Escape')
+      await end()
+      await waitColor('#FF00FF')
+      assert.deepEqual(await pin.boundingBox(), pos)
+    }
     const zoomOut = loc('.zoom button[aria-label="縮小"]')
     await zoomOut.click()
     await zoomOut.click()

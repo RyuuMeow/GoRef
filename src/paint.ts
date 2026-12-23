@@ -30,17 +30,25 @@ export function pinBounds(a: Item, rows: number = colorFormats.length) {
   return bounds([a, pinCard(a, rows)])
 }
 
-export function colorValues(hex: string): Record<ColorFormat, string> {
+export function colorValues(
+  hex: string,
+  mode: 'display' | 'clipboard' = 'display',
+): Record<ColorFormat, string> {
   const { h, s, v } = hsvOf(hex)
   const lightness = v * (1 - s / 2)
   const saturation =
     lightness === 0 || lightness === 1 ? 0 : (v - lightness) / Math.min(lightness, 1 - lightness)
-  const hue = (Math.round(h) % 360) + '°'
-  const percent = (x: number) => Math.round(100 * x) + '%'
+  const hue = Math.round(h) % 360
+  const tuple = (values: number[]) => '(' + values.join(', ') + ')'
+  const polar = (a: number, b: number) => {
+    const x = Math.round(100 * a),
+      y = Math.round(100 * b)
+    return mode === 'clipboard' ? tuple([hue, x, y]) : [hue + '°', x + '%', y + '%'].join('  ')
+  }
   return {
-    HLS: [hue, percent(lightness), percent(saturation)].join('  '),
-    HSV: [hue, percent(s), percent(v)].join('  '),
-    RGB: rgbOf(hex).join('  '),
+    HLS: polar(lightness, saturation),
+    HSV: polar(s, v),
+    RGB: mode === 'clipboard' ? tuple(rgbOf(hex)) : rgbOf(hex).join('  '),
     HEX: hex.toUpperCase(),
   }
 }

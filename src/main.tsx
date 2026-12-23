@@ -1,3 +1,4 @@
+import { ToolRail } from './ToolRail'
 import { MindMap, usePdfReader } from './DocumentTile'
 import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
 import { toolGroups, type Pin } from './toolbar'
@@ -22,7 +23,7 @@ import { embedded, transferURL } from './links.ts'
 import { orbit, initialPose, defaultLight, aimLight, wheelPose } from './orbit.ts'
 import { snapGroup, snapMove, snapResize, snapReshape, type Guide } from './snap.ts'
 import { topLayers, orderedItems, layerCommand, moveLayers, type Slot, type LayerAction } from './layers.ts'
-import { ColorSampler, type SamplerHandle } from './ColorSampler'
+import { ColorSampler, startPinDrag, type SamplerHandle } from './ColorSampler'
 import { pinBounds, pinCorner, pinHeight, pinWidth } from './paint'
 import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
 import { TextEditor } from './TextEditor.tsx'
@@ -253,6 +254,7 @@ type Gesture = {
   video?: HTMLElement
   right?: boolean
   target?: string
+  pinDrag?: ReturnType<typeof startPinDrag>
   movePoint?: Point
   moveFrame?: number
   alternate?: boolean
@@ -753,7 +755,9 @@ function App() {
     // batched edits from mixed selections, must retain locked item contents.
     if (lockedItems.size) list = list.map((a) => lockedItems.get(a.id) ?? a)
     if (list.length === level.length && list.every((a, i) => a === level[i])) return
-    commit({ ...board, items: inline.write(board.items, list, drop, placement) }, key)
+    const next = { ...board, items: inline.write(board.items, list, drop, placement) }
+    commit(next, key)
+    return next
   }
   function toggleItemLock(members: string[]) {
     if (editLocked || !members.length) return
@@ -2315,6 +2319,8 @@ function App() {
     const z = g.v.z
     const at = world(p, g.v)
     const moving = inline.rootsOnly(group.ids)
+    if (g.pinDrag === undefined && area.current)
+      g.pinDrag = startPinDrag(area.current, g.items, moving, g.v)
     const parent = inline.at(at, moving)
     // Do not drop onto a closed folder hidden behind another Box's canvas.
     const target = group.boxes.find(
@@ -2366,12 +2372,17 @@ function App() {
         g.moveFrame = requestAnimationFrame(() => {
           g.moveFrame = undefined
           if (gesture.current !== g) return
-          const next = moveResult(g, g.movePoint!)
+          const point = g.movePoint!
+          const next = moveResult(g, point)
+          const pins = !next.target ? g.pinDrag?.(next.items) : undefined
+          pins?.pending?.then((apply) => {
+            if (gesture.current === g && g.movePoint === point) preview(apply(pins.items))
+          })
           flushSync(() => {
             drag(true)
             highlightBox(next.highlight)
             setGuides(next.guides)
-            preview(next.items)
+            preview(pins?.items ?? next.items)
           })
         })
       return
@@ -2514,7 +2525,16 @@ function App() {
       // A release can arrive before the last preview, or across a Box boundary.
       const next = moveResult(g, release ?? g.movePoint)
       if (next.target) moveInto(next.target)
-      else change(next.items, undefined, next.drop)
+      else {
+        const pins = g.pinDrag?.(next.items)
+        const moved = change(pins?.items ?? next.items, undefined, next.drop)
+        // Finish an asynchronous read in the same undo step. Never overwrite
+        // a later edit, tab change or undo with a stale result.
+        if (moved && pins?.pending)
+          pins.pending.then((apply) =>
+            B((current) => (current === moved ? { ...current, items: apply(current.items) } : current)),
+          )
+      }
     } else if (g.type === 'noteResize' && g.moved && release && !cancel) {
       const a = g.items.find((a) => a.id === g.ids[0])!
       change(
@@ -3243,15 +3263,14 @@ function App() {
   }
   const coarse = browser?.useMatch('(any-pointer: coarse)')
   const rowHeight = coarse ? clamp((innerHeight - 120) / 14, 28, 40) : innerHeight <= 470 ? 26 : 31
-  const room = Math.max(1, Math.floor((ah - 48) / (rowHeight + 1)) - 2)
+  const rightRail = options.toolbarSide === 'right'
+  // Reserve the lower corner for zoom and settings when sharing that edge.
+  const reserve = rightRail ? (coarse ? 98 : 82) : 48
+  const room = Math.max(1, Math.floor((ah - reserve) / (rowHeight + 1)) - 2)
   const visible = options.toolbar.slice(0, options.toolbar.length > room ? room - 1 : room)
   const overflow = options.toolbar.slice(visible.length)
   const railRef = useRef<HTMLElement>(null)
-  const railHold = useRef(0)
-  const didHold = useRef(false)
-  function configureRail() {
-    modalOpen('tools')
-  }
+  const configureRail = () => modalOpen('tools')
   function moreTools() {
     const r = railRef.current!.getBoundingClientRect()
     menus.popup(
@@ -3263,7 +3282,7 @@ function App() {
         undefined,
         k === 'snap' ? options.snapObjects : tool === k,
       ]),
-      { x: r.right + 4, y: r.bottom - 32 },
+      { x: rightRail ? r.left - 236 : r.right + 4, y: r.bottom - 32 },
     )
   }
   const undo: Command = [tr('Undo'), () => history(), 'Ctrl+Z', editLocked || !past.current.length, 'undo']
@@ -4787,30 +4806,12 @@ function App() {
                     {moveOut}
                   </div>
                 )}
-                <nav
-                  className="panel rail"
-                  ref={railRef}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    configureRail()
-                  }}
-                  onPointerDown={(e) => {
-                    didHold.current = false
-                    if (e.pointerType === 'touch')
-                      railHold.current = window.setTimeout(() => {
-                        didHold.current = true
-                        configureRail()
-                      }, 550)
-                  }}
-                  onPointerCancel={() => clearTimeout(railHold.current)}
-                  onPointerUp={() => clearTimeout(railHold.current)}
-                  onPointerLeave={() => clearTimeout(railHold.current)}
-                  onClickCapture={(e) => {
-                    if (didHold.current) {
-                      e.preventDefault()
-                      e.stopPropagation()
-                    }
-                  }}
+                <ToolRail
+                  key={options.toolbarSide + options.autoHideToolbar}
+                  side={options.toolbarSide}
+                  autoHide={options.autoHideToolbar}
+                  rail={railRef}
+                  configure={configureRail}
                 >
                   {tools.slice(0, 2).map(([k, Icon, title]) => (
                     <Button
@@ -4852,7 +4853,7 @@ function App() {
                       <Ellipsis />
                     </Button>
                   )}
-                </nav>
+                </ToolRail>
                 {!draft && !active && (toolsStyle || tool === 'text') && (
                   <div
                     className="format quick panel"
@@ -4912,6 +4913,7 @@ function App() {
                 </div>
                 {drawer && (
                   <Library
+                    rightRail={rightRail}
                     key={folder?.id ?? project}
                     list={
                       gesture.current?.type === 'orbit'
@@ -4956,6 +4958,7 @@ function App() {
                   !active &&
                   !modal && (
                     <QuickBar
+                      rightRail={rightRail}
                       key={project}
                       revision={quickRevision}
                       drawer={drawer}

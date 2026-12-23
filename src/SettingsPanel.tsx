@@ -1,5 +1,5 @@
 import { FavoriteSettings } from './ToolSetup'
-import { PanelLeft } from 'lucide-react'
+import { PanelLeft, PanelRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { webBuild } from './platform.ts'
 import { Choice } from './Choice.tsx'
 import { Toggle } from './SettingsToggle.tsx'
@@ -304,6 +304,8 @@ export function SettingsPanel({
     { ...studioDefault, modelBackground: canvasDefault.modelBackground, bakeWidth: 2048 },
     {
       autoHideTitlebar: appDefault.autoHideTitlebar,
+      toolbarSide: appDefault.toolbarSide,
+      autoHideToolbar: appDefault.autoHideToolbar,
       language: appDefault.language,
       theme: appDefault.theme,
       accent: appDefault.accent,
@@ -501,13 +503,33 @@ export function SettingsPanel({
               on={v.autoHideTitlebar}
               change={(autoHideTitlebar) => update({ autoHideTitlebar })}
             />
+            <Segment
+              name={tr('Toolbar position')}
+              options={[
+                ['left', tr('Left'), PanelLeft],
+                ['right', tr('Right'), PanelRight],
+              ]}
+              value={v.toolbarSide}
+              change={(toolbarSide) => update({ toolbarSide })}
+            />
+            <Toggle
+              name={tr('Auto-hide toolbar')}
+              on={v.autoHideToolbar}
+              change={(autoHideToolbar) => update({ autoHideToolbar })}
+            />
             <h4>{tr('Preview')}</h4>
-            <div className="stylePreview" style={gridStyle(v)}>
-              <div className="previewTools">
-                <MousePointer2 />
-                <Grid2X2 />
-                <Palette />
-              </div>
+            <div className="stylePreview" style={gridStyle(v)} data-side={v.toolbarSide}>
+              {v.autoHideToolbar ? (
+                <div className="previewHandle">
+                  {v.toolbarSide === 'left' ? <ChevronRight /> : <ChevronLeft />}
+                </div>
+              ) : (
+                <div className="previewTools">
+                  <MousePointer2 />
+                  <Grid2X2 />
+                  <Palette />
+                </div>
+              )}
               <div className="sampleSelection">
                 <span />
                 <span />

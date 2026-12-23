@@ -114,6 +114,7 @@ function SortOptions({ o, set }: { o: Order; set: (a: Order) => void }) {
   )
 }
 export function Library({
+  rightRail,
   list,
   ids,
   select,
@@ -131,6 +132,7 @@ export function Library({
   rename,
   done,
 }: {
+  rightRail: boolean
   list: Item[]
   ids: string[]
   select: (a: string[], show?: boolean) => void
@@ -208,7 +210,7 @@ export function Library({
   const target = dragPreview?.inside
   const ordered = visible.flatMap(({ node }) => ('id' in node ? [node] : []))
   return (
-    <LibraryFrame>
+    <LibraryFrame rightRail={rightRail}>
       <div className="title">
         <Layers />
         <b>{tr('Asset library')}</b>
@@ -509,6 +511,7 @@ export const alignments: [Layout, string, typeof Grid2X2][] = localized(() => [
   ['equalH', tr('Match height'), MoveVertical],
 ])
 export function QuickBar({
+  rightRail,
   items,
   act,
   arrange,
@@ -526,6 +529,7 @@ export function QuickBar({
   wheel,
   modelMode,
 }: Commands & {
+  rightRail: boolean
   modelMode?: { active: boolean; button: ReactNode }
   revision: number
   at: Point
@@ -590,8 +594,10 @@ export function QuickBar({
   const half = barWidth / 2,
     edge = half + 8
   // Leave the tool rail accessible, even for the longer text toolbar.
-  const left = width >= barWidth + 80 ? edge + 62 : edge
-  let x = clamp(anchor.at.x, left, width - edge),
+  const inset = width >= barWidth + 80 ? 62 : 0
+  const left = edge + (rightRail ? 0 : inset)
+  const right = width - edge - (rightRail ? inset : 0)
+  let x = clamp(anchor.at.x, left, right),
     y = clamp(anchor.at.y, 6, height - 44)
   if (panel && x + edge > panel.l && x - edge < panel.r && y + 44 > panel.t && y - 8 < panel.b) {
     const options = [
@@ -599,7 +605,7 @@ export function QuickBar({
       { x: panel.r + edge, y },
       { x, y: panel.t - 44 },
       { x, y: panel.b + 8 },
-    ].filter((p) => p.x >= left && p.x <= width - edge && p.y >= 6 && p.y <= height - 44)
+    ].filter((p) => p.x >= left && p.x <= right && p.y >= 6 && p.y <= height - 44)
     const distance = (p: Point) => Math.hypot(p.x - x, p.y - y)
     const nearest = options.sort((a, b) => distance(a) - distance(b))[0]
     if (nearest) {

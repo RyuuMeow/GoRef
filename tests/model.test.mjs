@@ -32,6 +32,12 @@ test('eyedropper displays lightness before saturation, and preserves format choi
     RGB: '232  80  40',
     HEX: '#E85028',
   })
+  assert.deepEqual(colorValues('#ff7269', 'clipboard'), {
+    HLS: '(4, 71, 100)',
+    HSV: '(4, 59, 100)',
+    RGB: '(255, 114, 105)',
+    HEX: '#FF7269',
+  })
   for (const [hex, name] of [
     ['#000000', 'Black'],
     ['#ffffff', 'White'],

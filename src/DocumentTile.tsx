@@ -307,10 +307,12 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const html = useMarkdown(text)
   const width = noteWidth(a)
   const scale = (a.w * zoom) / width
-  // Lay out at the live scale in the same frame as the board. A delayed
-  // second pass would shift glyphs after the user has stopped zooming.
   const live = useContext(PreviewZoom) ?? zoom
-  const renderScale = Math.max(0.5, (a.w * live) / width)
+  const target = Math.max(0.5, (a.w * live) / width)
+  // Avoid laying out a whole document for every wheel or pinch event. Keep
+  // short notes live, and rasterize long articles at the final native size.
+  const settled = useSettledSize(target)
+  const renderScale = (html?.length ?? text.length) > 4096 ? settled : target
   const page = useRef<HTMLElement>(null)
   const scrolled = useRef(false)
   useLayoutEffect(() => zoomArticle(page.current!, renderScale, scrolled.current), [renderScale])
@@ -329,6 +331,7 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
         width,
         height: (width * a.h) / a.w,
         transform: scale === renderScale ? undefined : 'scale(' + scale / renderScale + ')',
+        willChange: target !== renderScale ? 'transform' : undefined,
       }}
     >
       <article

@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+import documentStyles from './documents.css?inline'
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from './storage.ts'
 import { clamp, type Point } from './model.ts'
@@ -42,7 +44,14 @@ async function windowFrame(board: HTMLElement): Promise<ReadPixels> {
 
 const external = (src: string) => /^https?:/.test(src) && new URL(src).origin !== location.origin
 
-type Layer = { node: HTMLElement; box: DOMRect; card?: DOMRect }
+type Layer = {
+  node: HTMLElement
+  box: DOMRect
+  card?: DOMRect
+  image?: HTMLImageElement
+  source?: DOMRect
+  swatches?: { color: string; r: DOMRect }[]
+}
 const intersects = (a: DOMRect, b: DOMRect, gap = 0) =>
   a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap
 
@@ -64,9 +73,9 @@ function drawPhoto(
   img: HTMLImageElement,
   ratio: number,
   gray: boolean,
+  source = img.getBoundingClientRect(),
 ) {
   const snap = (n: number) => Math.round(n * ratio) / ratio
-  const source = img.getBoundingClientRect()
   const width = snap(source.right) - snap(source.left)
   const height = snap(source.bottom) - snap(source.top)
   const flip = node.classList.contains('flip')
@@ -99,19 +108,22 @@ function direct(ctx: CanvasRenderingContext2D, layer: Layer, area: DOMRect, rati
     (area.top < box.top + 7 || area.bottom > box.bottom - 7)
   )
     return
-  const img = photo(node)
+  const img = (layer.image ??= photo(node))
   if (!img && !node.classList.contains('palette')) return
   ctx.resetTransform()
   ctx.clearRect(0, 0, cells, cells)
   ctx.setTransform(ratio, 0, 0, ratio, -area.left * ratio, -area.top * ratio)
   if (img) {
-    drawPhoto(ctx, node, img, ratio, false)
+    drawPhoto(ctx, node, img, ratio, false, (layer.source ??= img.getBoundingClientRect()))
   } else {
-    for (const swatch of node.querySelectorAll<HTMLElement>('[data-swatch]')) {
-      const r = swatch.getBoundingClientRect()
+    const swatches = (layer.swatches ??= Array.from(
+      node.querySelectorAll<HTMLElement>('[data-swatch]'),
+      (swatch) => ({ r: swatch.getBoundingClientRect(), color: swatch.style.backgroundColor }),
+    ))
+    for (const { r, color } of swatches) {
       if (!intersects(r, area)) continue
       const x = Math.round(r.left * ratio)
-      ctx.fillStyle = swatch.style.backgroundColor
+      ctx.fillStyle = color
       ctx.fillRect(x / ratio, area.top, (Math.round(r.right * ratio) - x) / ratio, area.height)
     }
   }
@@ -121,12 +133,14 @@ function direct(ctx: CanvasRenderingContext2D, layer: Layer, area: DOMRect, rati
   return tile(pixels)
 }
 
-export function samplePixels(board: HTMLElement) {
+export function samplePixels(board: HTMLElement, exclude?: Set<string>) {
+  const keep = (node: HTMLElement) => !node.dataset.item || !exclude?.has(node.dataset.item)
   const rect = board.getBoundingClientRect()
   const ratio = devicePixelRatio
   const layers: Layer[] = Array.from(
     board.querySelectorAll<HTMLElement>('.canvasPlane > .node,.canvasPlane > .inlineBox'),
   )
+    .filter(keep)
     .sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex))
     .reverse()
     .map((node) => ({
@@ -134,17 +148,19 @@ export function samplePixels(board: HTMLElement) {
       box: node.getBoundingClientRect(),
       card: node.querySelector('.pinInfo')?.getBoundingClientRect(),
     }))
-  const labels = Array.from(board.querySelectorAll<HTMLElement>('.nameTag'), (node) => ({
-    node,
-    box: node.getBoundingClientRect(),
-  }))
+  const labels = Array.from(board.querySelectorAll<HTMLElement>('.nameTag'))
+    .filter(keep)
+    .map((node) => ({
+      node,
+      box: node.getBoundingClientRect(),
+    }))
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = cells
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   let native: Promise<ReadPixels | undefined> | undefined
-  let cached: { layers: Set<Element>; frame: Promise<ReadPixels> } | undefined
-  let last: { p: Point; pixel: Promise<Pixel> } | undefined
-  async function read(p: Point) {
+  let cached: { layers: Set<Element>; frame: Promise<ReadPixels>; ready?: ReadPixels } | undefined
+  let last: { p: Point; pixel: Pixel | Promise<Pixel> } | undefined
+  function read(p: Point): Pixel | Promise<Pixel> {
     const area = new DOMRect(
       (Math.floor((p.x + rect.left) * ratio) - half) / ratio,
       (Math.floor((p.y + rect.top) * ratio) - half) / ratio,
@@ -162,21 +178,25 @@ export function samplePixels(board: HTMLElement) {
         canvas.width = cells
       }
     }
-    // A window capture started mid-drag would include the loupe. If the
-    // press used a direct sample, composite later edge hits from the board.
-    if (desktop && (!last || native)) {
-      const frame = await (native ??= windowFrame(board).catch(() => undefined))
-      if (frame) return frame(p)
-    }
-    // Keep unrelated documents out of the SVG. Reuse the same composite
-    // while dragging across the same set of layers.
+    // Never capture a window with a moving pin or the loupe on top.
+    if (desktop && !exclude && !last) native = windowFrame(board).catch(() => undefined)
+    if (native) return native.then((frame) => (frame ? frame(p) : composite(p, area)))
+    return composite(p, area)
+  }
+  function composite(p: Point, area: DOMRect): Pixel | Promise<Pixel> {
+    const prev = cached
+    const covered = ({ node, box, card }: Layer) =>
+      prev?.layers.has(node) || (!intersects(box, area, 10) && (!card || !intersects(card, area, 22)))
+    if (prev && layers.every(covered) && labels.every(covered))
+      return prev.ready ? prev.ready(p) : prev.frame.then((read) => read(p))
+
+    // Include adjacent layers up front. Crossing the same edge repeatedly
+    // should cost a pixel read, not another serialization of the board.
+    const near = ({ box, card }: Layer) =>
+      intersects(box, area, 128) || (!!card && intersects(card, area, 140))
     const nearby = layers.filter(near)
     const tags = labels.filter(near)
-    const visible = [...nearby, ...tags].map((l) => l.node)
-    const prev = cached
-    if (prev && visible.length === prev.layers.size && visible.every((node) => prev.layers.has(node)))
-      return (await prev.frame)(p)
-    const include = new Set<Element>(visible)
+    const include = new Set<Element>([...nearby, ...tags].map((l) => l.node))
     const frame = webFrame(
       board,
       include,
@@ -184,7 +204,10 @@ export function samplePixels(board: HTMLElement) {
       tags.map((t) => t.box),
     )
     cached = { layers: include, frame }
-    return (await frame)(p)
+    return frame.then((read) => {
+      if (cached?.frame === frame) cached.ready = read
+      return read(p)
+    })
   }
   return (p: Point) => {
     if (!last || p.x !== last.p.x || p.y !== last.p.y) last = { p, pixel: read(p) }
@@ -216,6 +239,36 @@ function photoLayers(layers: Layer[], covered: DOMRect[], ratio: number) {
   return photos
 }
 
+// Markdown is already sanitized. Reuse its CSS and only the visible blocks,
+// instead of expanding every computed property on every word in the file.
+// The detached copy must account for the scroll offset lost in SVG.
+function visibleNote(text: HTMLElement) {
+  const page = text.parentElement!
+  const blocks = text.children
+  const top = page.scrollTop
+  const bottom = top + page.clientHeight
+  const copy = text.cloneNode(false) as HTMLElement
+  const style = getComputedStyle(text)
+  for (const key of ['--mint', '--edge', '--field', '--sub', '--note-width'])
+    copy.style.setProperty(key, style.getPropertyValue(key))
+  let lo = 0,
+    hi = blocks.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    const block = blocks[mid] as HTMLElement
+    if (block.offsetTop + block.offsetHeight < top) lo = mid + 1
+    else hi = mid
+  }
+  for (let i = lo; i < blocks.length; i++) {
+    const block = blocks[i] as HTMLElement
+    if (block.offsetTop > bottom) break
+    if (i === lo) copy.style.transform = 'translateY(' + (block.offsetTop - text.offsetTop - top) + 'px)'
+    copy.appendChild(block.cloneNode(true))
+  }
+  if (!blocks.length) copy.textContent = text.textContent
+  return copy
+}
+
 async function webFrame(
   board: HTMLElement,
   include: Set<Element>,
@@ -228,12 +281,21 @@ async function webFrame(
   const photos = photoLayers(layers, labels, ratio)
   let embeddedMedia = false
   const unavailable: DOMRect[] = []
-  const svg = await toSvg(board, {
+  const notes: HTMLElement[] = []
+  let svg = await toSvg(board, {
     skipFonts: true,
     style: { position: 'relative', inset: 'auto' },
     filter(node) {
       if (!(node instanceof Element)) return true
-      if (photos.has(node) || node.matches('.backgroundMedia, .nameTag[hidden]')) return false
+      if (
+        photos.has(node) ||
+        node.matches('.backgroundMedia,.nameTag[hidden],.frame,.snapGuide,.marquee,.shapeHandle')
+      )
+        return false
+      if (node instanceof HTMLElement && node.classList.contains('mdText')) {
+        notes.push(visibleNote(node))
+        return false
+      }
       if (node.matches('.node,.inlineBox,.nameTag') && !include.has(node)) return false
       if (node instanceof HTMLVideoElement && node.readyState < 2) return false
       if (
@@ -247,6 +309,15 @@ async function webFrame(
       return true
     },
   })
+  if (notes.length) {
+    const data = decodeURIComponent(svg.slice(svg.indexOf(',') + 1))
+    const doc = new DOMParser().parseFromString(data, 'image/svg+xml')
+    const style = doc.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = '.mdText * {box-sizing:border-box}' + documentStyles
+    doc.documentElement.prepend(style)
+    doc.querySelectorAll('.mdPage').forEach((el, i) => el.appendChild(notes[i]))
+    svg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(doc))
+  }
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(rect.width * ratio)
   canvas.height = Math.round(rect.height * ratio)

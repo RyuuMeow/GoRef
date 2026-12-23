@@ -13,7 +13,7 @@ import { tr } from './i18n'
 import { PreviewZoom } from './Picture'
 import { textZoom } from './rich'
 import { cardHeight, cardWidth, colorName, colorValues, pinCard, type ColorFormat } from './paint'
-import { clamp, type Item, type Point } from './model'
+import { clamp, screen, type Item, type Point, type View } from './model'
 import { cells, samplePixels, type Pixel } from './samplePixels'
 import './colorSampler.css'
 
@@ -38,6 +38,60 @@ type Gesture = {
 }
 type Sample = Pixel & { at: Point; touch: boolean }
 
+function updatePin(pin: Item, hex?: string) {
+  if (!hex || pin.palette?.[0] === hex) return pin
+  const prefix = tr('Color pin') + ' '
+  const name = pin.name === prefix + pin.palette?.[0]?.toUpperCase() ? prefix + hex.toUpperCase() : pin.name
+  return { ...pin, name, palette: [hex] }
+}
+
+// The translated list keeps its order during a drag. Read only the moved
+// pins, at the snapped tips, ignoring their own markers and info cards.
+export function startPinDrag(board: HTMLElement, items: Item[], moving: Set<string>, view: View) {
+  const indices: number[] = []
+  items.forEach((a, i) => {
+    if (a.colorPin && moving.has(a.id)) indices.push(i)
+  })
+  if (!indices.length) return null
+  const read = samplePixels(board, new Set(indices.map((i) => items[i].id)))
+  const colors = new Map<string, string>()
+  const { width, height } = board.getBoundingClientRect()
+  return (list: Item[]) => {
+    const result = list.slice()
+    const pending: Promise<void>[] = []
+    const delayed = new Map<string, string>()
+    for (const i of indices) {
+      const pin = list[i]
+      const tip = screen({ x: pin.x + pin.w / 2, y: pin.y + pin.h }, view)
+      if (tip.x < 0 || tip.y < 0 || tip.x >= width || tip.y >= height) continue
+      try {
+        const pixel = read(tip)
+        if (pixel instanceof Promise) {
+          pending.push(
+            pixel.then(
+              ({ hex }) => {
+                delayed.set(pin.id, hex)
+              },
+              () => {},
+            ),
+          )
+        } else colors.set(pin.id, pixel.hex)
+      } catch {
+        // Keep the last readable color over a protected or missing surface.
+      }
+      result[i] = updatePin(pin, colors.get(pin.id))
+    }
+    return {
+      items: result,
+      pending: pending.length
+        ? Promise.all(pending).then(
+            () => (current: Item[]) => current.map((a) => updatePin(a, delayed.get(a.id))),
+          )
+        : undefined,
+    }
+  }
+}
+
 type ColorInfoProps = {
   hex: string
   formats: ColorFormat[]
@@ -53,7 +107,7 @@ function ColorInfo({ hex, formats, style, notify }: ColorInfoProps) {
 
   async function copy(key: ColorFormat) {
     try {
-      await navigator.clipboard.writeText(values[key])
+      await navigator.clipboard.writeText(colorValues(hex, 'clipboard')[key])
       clearTimeout(timer.current)
       setCopied(key)
       timer.current = window.setTimeout(() => setCopied(undefined), 1200)
@@ -179,6 +233,7 @@ export const ColorSampler = forwardRef<SamplerHandle, Props>(function ColorSampl
   function clear() {
     clearTimeout(current.current?.timer)
     cancelAnimationFrame(frame.current)
+    frame.current = 0
     current.current = undefined
     show(undefined)
   }
@@ -198,7 +253,8 @@ export const ColorSampler = forwardRef<SamplerHandle, Props>(function ColorSampl
   async function render(g: Gesture) {
     const at = g.at
     try {
-      const pixel = await g.read(at)
+      const result = g.read(at)
+      const pixel = result instanceof Promise ? await result : result
       if (current.current !== g || at !== g.at) return
       if (g.released) {
         clear()
@@ -239,8 +295,14 @@ export const ColorSampler = forwardRef<SamplerHandle, Props>(function ColorSampl
       g.at = at
       if (!g.active && Math.hypot(at.x - g.start.x, at.y - g.start.y) > 7) g.active = true
       if (!g.active) return
-      cancelAnimationFrame(frame.current)
-      frame.current = requestAnimationFrame(() => render(g))
+      clearTimeout(g.timer)
+      // Keep one scheduled paint and sample its newest point. Replacing
+      // the callback on every event can starve high-rate pens and mice.
+      if (!frame.current)
+        frame.current = requestAnimationFrame(() => {
+          frame.current = 0
+          if (current.current === g) void render(g)
+        })
     },
     end(cancel, at) {
       const g = current.current

@@ -14,6 +14,8 @@ export type BoxOpenMode = 'page' | 'tab' | 'expand'
 export type AppPrefs = {
   boxOpen: BoxOpenMode
   toolbar: Pin[]
+  toolbarSide: 'left' | 'right'
+  autoHideToolbar: boolean
   tabs: boolean
   hideSingleTab: boolean
   restoreTabs: boolean
@@ -46,6 +48,8 @@ export type Settings = AppPrefs &
 export type Update = Partial<CanvasPrefs & AppPrefs & { mode: Mode }>
 export const appDefault: AppPrefs = {
   toolbar: originalPins,
+  toolbarSide: 'left',
+  autoHideToolbar: false,
   tabs: true,
   hideSingleTab: false,
   restoreTabs: true,
@@ -123,6 +127,8 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     originalPins.every((k) => k === 'eyedropper' || toolbar.includes(k))
   return {
     toolbar: oldDefault ? originalPins : toolbar,
+    toolbarSide: v.toolbarSide === 'right' ? 'right' : appDefault.toolbarSide,
+    autoHideToolbar: v.autoHideToolbar === true,
     tabs: typeof v.tabs === 'boolean' ? v.tabs : appDefault.tabs,
     hideSingleTab: v.hideSingleTab === true,
     restoreTabs: v.restoreTabs !== false,

@@ -336,6 +336,26 @@
   align-items: center;
   justify-content: center;
 }
+.previewHandle {
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 34px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 0 5px 5px 0;
+}
+.stylePreview[data-side='right'] .previewHandle {
+  left: auto;
+  right: 0;
+  border-radius: 5px 0 0 5px;
+}
+.stylePreview[data-side='right'] .previewTools {
+  left: auto;
+  right: 10px;
+}
 .previewTools {
   position: absolute;
   left: 10px;
