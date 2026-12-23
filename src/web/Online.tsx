@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { Choice } from '../Choice'
 import { useState } from 'react'
 import { ExternalLink, Link2, CloudDownload } from 'lucide-react'
@@ -19,7 +20,7 @@ export function player(raw?: string) {
 }
 export function bookmark(raw: string, at: Point, label = '', mode = 'auto') {
   const src = validURL(raw)
-  if (!src) throw Error('請輸入 HTTP 或 HTTPS 網址')
+  if (!src) throw Error(tr('Enter an HTTP or HTTPS URL'))
   const embed = mode === 'auto' && player(src)
   const kind =
     mode === 'auto' ? (embed ? 'video' : kindOf(src)) : (mode as 'image' | 'video' | 'audio' | 'link')
@@ -49,7 +50,7 @@ export function AddLink({ add }: { add: (url: string, title: string, kind: strin
       <input
         type="url"
         placeholder="https://"
-        aria-label="網址"
+        aria-label={tr('URL')}
         required
         autoFocus
         value={url}
@@ -57,29 +58,33 @@ export function AddLink({ add }: { add: (url: string, title: string, kind: strin
       />
       <input
         type="text"
-        placeholder="標題（選填）"
-        aria-label="連結標題"
+        placeholder={tr('Title (optional)')}
+        aria-label={tr('Link title')}
         maxLength={120}
         value={title}
         onChange={(e) => name(e.target.value)}
       />
       <Choice
-        label="連結類型"
+        label={tr('Link type')}
         value={kind}
         onChange={choose}
         options={[
-          ['auto', '自動辨識' + (service ? ' · ' + service.name : '')],
-          ['link', '書籤'],
-          ['image', '圖片'],
-          ['video', '影片'],
-          ['audio', '音訊'],
+          ['auto', tr('Auto-detect') + (service ? ' · ' + service.name : '')],
+          ['link', tr('Bookmark')],
+          ['image', tr('Image')],
+          ['video', tr('Video')],
+          ['audio', tr('Audio')],
         ]}
       />
-      <p>開啟預覽時才會連線到來源網站。支援 YouTube、Vimeo、bilibili、Spotify 和 SoundCloud。</p>
-      {!!url && !validURL(url) && <p role="alert">請輸入完整的 HTTP 或 HTTPS 網址。</p>}
+      <p>
+        {tr(
+          'The source site is contacted only when you open the preview. Supports YouTube, Vimeo, bilibili, Spotify and SoundCloud.',
+        )}
+      </p>
+      {!!url && !validURL(url) && <p role="alert">{tr('Enter a complete HTTP or HTTPS URL.')}</p>}
       <button className="primary" disabled={!validURL(url)}>
         <Link2 />
-        新增連結
+        {tr('Add link')}
       </button>
     </form>
   )
@@ -91,7 +96,7 @@ export function Online({ a, importFile }: { a: Item; importFile?: (a: Item) => v
   const url = validURL(a.playbackSrc || a.src || '')
   const embed = a.kind === 'video' && player(url)
   const [error, fail] = useState(false)
-  if (!url) return <p>無法開啟此連結</p>
+  if (!url) return <p>{tr('Could not open this link')}</p>
   return (
     <div className="editor online">
       {embed ? (
@@ -104,7 +109,7 @@ export function Online({ a, importFile }: { a: Item; importFile?: (a: Item) => v
           allowFullScreen
         />
       ) : error ? (
-        <p>瀏覽器無法預覽，請開啟來源連結。</p>
+        <p>{tr('Preview unavailable in this browser. Open the source link.')}</p>
       ) : a.kind === 'image' ? (
         <img src={url} alt={a.name} referrerPolicy="no-referrer" onError={() => fail(true)} />
       ) : a.kind === 'video' ? (
@@ -116,12 +121,12 @@ export function Online({ a, importFile }: { a: Item; importFile?: (a: Item) => v
       {importFile && !embed && (
         <button onClick={() => importFile(a)}>
           <CloudDownload />
-          嘗試匯入本機副本
+          {tr('Try importing a local copy')}
         </button>
       )}
       <button className="primary" onClick={() => visit(a.src)}>
         <ExternalLink />
-        開啟來源連結
+        {tr('Open source link')}
       </button>
     </div>
   )
@@ -148,7 +153,8 @@ export async function localCopy(a: Item, signal: AbortSignal) {
     'audio/wav': 'wav',
     'audio/mp4': 'm4a',
   }
-  if (!response.ok || !ext[mime] || !response.body) throw Error('來源未提供可匯入的媒體檔。')
+  if (!response.ok || !ext[mime] || !response.body)
+    throw Error(tr('No media file is available to import from this source.'))
   const reader = response.body.getReader()
   const chunks: Uint8Array<ArrayBuffer>[] = []
   let size = 0
@@ -158,7 +164,7 @@ export async function localCopy(a: Item, signal: AbortSignal) {
     size += part.value.byteLength
     if (size > 256 * 1024 * 1024) {
       await reader.cancel()
-      throw Error('線上檔案超過 256 MiB。')
+      throw Error(tr('The online file exceeds 256 MiB.'))
     }
     chunks.push(part.value)
   }

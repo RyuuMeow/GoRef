@@ -260,9 +260,9 @@ export function TabBar({ tabs, popup }: { tabs: Tabs; popup: (rows: Command[], p
           {webBuild ? (
             <small>
               {!tip.tab.sheet.path
-                ? '草稿會自動儲存在此瀏覽器'
+                ? tr('Drafts are saved automatically in this browser')
                 : tip.tab.sheet.dirty
-                  ? '有未儲存的修改，請手動儲存專案檔'
+                  ? tr('Unsaved changes. Save the project file manually.')
                   : tip.tab.sheet.path}
             </small>
           ) : (

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { useState, useEffect } from 'react'
 import { ExternalLink, Trash2 } from 'lucide-react'
 import { listDrafts, deleteDraft, restoreDraft } from './drafts'
@@ -17,12 +18,12 @@ export function Documents({
   useEffect(() => {
     void listDrafts()
       .then(setRows)
-      .catch(() => fail('無法讀取本機專案'))
+      .catch(() => fail(tr('Could not read local projects')))
   }, [])
   return (
     <div className="list">
       {rows?.map((row) => {
-        const kind = row.fileName ? '專案備份' : '草稿'
+        const kind = row.fileName ? tr('Project backup') : tr('Draft')
         const label =
           row.fileName && row.fileName !== row.name + '.goref'
             ? row.name + ' · ' + row.fileName
@@ -34,29 +35,38 @@ export function Documents({
                 {label}
                 <small>
                   {kind}
-                  {row.unsaved && ' · 有未儲存的修改'}
+                  {row.unsaved && ' · ' + tr('Unsaved changes')}
                   {' · '}
-                  {new Date(row.updated).toLocaleString('zh-TW')}
+                  {new Date(row.updated).toLocaleString(document.documentElement.lang || undefined)}
                 </small>
               </span>
             </button>
             <button
-              aria-label={'在新分頁開啟 ' + label}
+              aria-label={tr('Open {name} in a new tab').replace('{name}', () => label)}
               onClick={() => window.open(location.pathname + '#board=' + row.id, '_blank', 'noopener')}
             >
               <ExternalLink />
             </button>
             {removed && !protectedIds?.has(row.id) && current !== row.id && (
               <button
-                aria-label={'刪除' + kind + ' ' + label}
+                aria-label={tr('Delete {kind} “{name}”')
+                  .replace('{kind}', kind)
+                  .replace('{name}', () => label)}
                 onClick={async () => {
-                  if (!confirm('永久刪除此裝置上的「' + label + '」' + kind + '？')) return
+                  if (
+                    !confirm(
+                      tr('Permanently delete “{name}” ({kind}) from this device?')
+                        .replace('{kind}', kind)
+                        .replace('{name}', () => label),
+                    )
+                  )
+                    return
                   try {
                     await deleteDraft(row.id)
                     removed(row.id)
                     setRows(await listDrafts())
                   } catch {
-                    fail('無法刪除' + kind)
+                    fail(tr('Could not delete {kind}').replace('{kind}', kind))
                   }
                 }}
               >
@@ -69,8 +79,8 @@ export function Documents({
       <p>
         {error ||
           (rows?.length
-            ? '草稿和備份只存在此瀏覽器。原檔不會自動更新。'
-            : '編輯後會在這裡自動建立本機草稿。')}
+            ? tr('Drafts and backups stay in this browser. Original files are not updated automatically.')
+            : tr('Local drafts appear here automatically after you edit.'))}
       </p>
     </div>
   )
@@ -91,7 +101,7 @@ export function Offline() {
     navigator.serviceWorker
       .getRegistration(base)
       .then((reg) => setActive(reg?.active?.scriptURL === workerURL))
-      .catch(() => report('無法讀取離線狀態'))
+      .catch(() => report(tr('Could not check offline status')))
       .finally(() => setBusy(false))
   }, [])
   async function offline() {
@@ -119,7 +129,7 @@ export function Offline() {
         setActive(true)
       }
     } catch {
-      report('此環境無法設定離線使用，仍可下載專案。')
+      report(tr('Offline access is unavailable here. You can still download projects.'))
     } finally {
       setBusy(false)
     }
@@ -129,9 +139,14 @@ export function Offline() {
       {capable && (
         <>
           <button disabled={busy} className="primary" onClick={offline}>
-            {busy ? '檢查中…' : active ? '關閉離線使用' : '啟用離線使用'}
+            {busy ? tr('Checking…') : active ? tr('Disable offline access') : tr('Enable offline access')}
           </button>
-          <p>{status || '下載程式、轉檔元件與範例，約 16 MB。草稿另存於本機。請只在私人裝置啟用。'}</p>
+          <p>
+            {status ||
+              tr(
+                'Downloads the app, converters and examples (about 16 MB). Drafts are stored separately on this device. Enable only on a personal device.',
+              )}
+          </p>
         </>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { useState, useRef } from 'react'
 import { source } from '../storage'
 import type { Item } from '../model'
@@ -23,7 +24,7 @@ export function AudioEditor({ a, apply }: Props) {
       />
       {(['start', 'end'] as const).map((k) => (
         <label key={k}>
-          {k === 'start' ? '開始' : '結束'}　{cut[k].toFixed(2)} 秒
+          {k === 'start' ? tr('Start') : tr('End')}　{cut[k].toFixed(2)} {tr('s')}
           <input
             type="range"
             min={k === 'start' ? 0 : cut.start + 0.01}
@@ -39,7 +40,7 @@ export function AudioEditor({ a, apply }: Props) {
         </label>
       ))}
       <div className="row">
-        <button onClick={() => set({ start: 0, end: duration })}>還原全段</button>
+        <button onClick={() => set({ start: 0, end: duration })}>{tr('Restore full clip')}</button>
         <button
           className="primary"
           onClick={() =>
@@ -49,7 +50,7 @@ export function AudioEditor({ a, apply }: Props) {
             })
           }
         >
-          套用
+          {tr('Apply')}
         </button>
       </div>
     </div>

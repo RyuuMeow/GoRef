@@ -968,7 +968,7 @@ function App() {
     ? async (a: Item) => {
         const controller = new AbortController()
         const report = (status: string) => setConversion({ controller, status })
-        report('正在準備轉檔…')
+        report(tr('Preparing to convert…'))
         try {
           return await browser.encode(a, controller.signal, report)
         } finally {
@@ -983,8 +983,8 @@ function App() {
       return tabs.saveOwner(as)
     }
     if (browser && board.items.some((a) => a.asset?.missing)) {
-      if (editLocked) notify('請先解除編輯鎖定，重新連結素材')
-      else modalOpen('重新連結素材')
+      if (editLocked) notify(tr('Unlock editing to relink assets'))
+      else modalOpen('Relink assets')
       return false
     }
     dismiss()
@@ -1022,7 +1022,7 @@ function App() {
       // activate another document, even when the next prompt is cancelled.
       if (projects) {
         tabs.active.recovered = false
-        notify('已開始下載 .goref 專案檔，請在下載項目中確認。')
+        notify(tr('Your .goref download has started. Check your downloads.'))
       }
       flushSync(() => {
         mark(board)
@@ -3212,10 +3212,10 @@ function App() {
       rows.push([
         'link',
         [
-          '新增連結',
+          tr('Add link'),
           () => {
             uploadAt.current = p
-            modalOpen('新增連結')
+            modalOpen('Add link')
           },
           '',
           editLocked,
@@ -4527,7 +4527,7 @@ function App() {
                   <h2>{tr('Drop images, videos, audio, or 3D models here')}</h2>
                   <p>
                     {projects && !folder && !path
-                      ? '草稿會自動儲存在此瀏覽器。選「檔案 → 儲存」可下載專案檔。'
+                      ? tr('Drafts are saved in this browser. Choose File → Save to download the project.')
                       : tr('Press Ctrl + V to paste an image, text, or a URL')}
                   </p>
                   <div>
@@ -4981,7 +4981,7 @@ function App() {
               </>
             )}
             {reader.controls}
-            {viewer && browser && <browser.OpenButton open={() => modalOpen('開啟專案')} />}
+            {viewer && browser && <browser.OpenButton open={() => modalOpen('Open project')} />}
             {hidden && !viewer && (
               <button
                 className="restore panel"
@@ -5116,8 +5116,8 @@ function App() {
               </div>
             </div>
           )}
-          {browser && projects && browser.panels.includes(modal) && (!viewer || modal === '開啟專案') && (
-            <Modal title={modal} close={() => D('')}>
+          {browser && projects && browser.isPanel(modal) && (!viewer || modal === 'Open project') && (
+            <Modal title={tr(modal)} close={() => D('')}>
               <browser.WebPanel
                 name={modal}
                 projects={projects}
@@ -5188,7 +5188,7 @@ function App() {
               <div className="panel" role="status">
                 {savePercent === undefined ? <span className="spin" /> : null}
                 {conversion?.status ?? busy}
-                {conversion && <CloseButton title="取消轉檔" onClick={() => conversion.controller.abort()} />}
+                {conversion && <CloseButton title={tr('Cancel conversion')} onClick={() => conversion.controller.abort()} />}
                 {savePercent !== undefined && (
                   <>
                     <div

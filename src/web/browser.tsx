@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, ArrowLeft } from 'lucide-react'
 import type { Tabs } from '../tabs'
@@ -33,7 +34,7 @@ type SavedTab = { id: string; pinned: boolean }
 type Source = () => Promise<Board>
 async function cameraExample() {
   const r = await fetch(import.meta.env.BASE_URL + 'camera.goref')
-  if (!r.ok) throw Error('無法載入範例')
+  if (!r.ok) throw Error(tr('Could not load the example'))
   return openBoard(new File([await r.blob()], 'camera.goref'))
 }
 export function useProjects(
@@ -67,7 +68,7 @@ export function useProjects(
     const row = { id, revision, snapshot }
     cache.set(id, row)
     if (fileName && !revision && !viewer) persist(row, snapshot)
-    if (unavailable(board.items).length && !viewer && !tabs.editor.options.editLocked) modal('重新連結素材')
+    if (unavailable(board.items).length && !viewer && !tabs.editor.options.editLocked) modal('Relink assets')
   }
   function persist(entry: Entry, snapshot: Snapshot) {
     Object.assign(entry, { snapshot, pending: true, failure: '' })
@@ -83,7 +84,7 @@ export function useProjects(
       .catch((e) => {
         if (entry.snapshot !== snapshot) return
         entry.pending = false
-        entry.failure = String(e.message || '本機儲存失敗，請下載專案備份')
+        entry.failure = String(e.message || tr('Local save failed. Download a backup of the project.'))
         notify(entry.failure!)
       })
       .finally(() => {
@@ -104,12 +105,12 @@ export function useProjects(
     void load(async () => display(await source(), { fileName }))
   }
   function recovered(row: Backup) {
-    if (row.unsaved && !viewer) notify('已復原上次的修改。請手動儲存以下載新版專案檔。')
+    if (row.unsaved && !viewer) notify(tr('Changes restored. Choose Save to download the updated project.'))
   }
   function resume(task: () => ReturnType<typeof restoreDraft>) {
     void load(async () => {
       const row = await task()
-      if (!row) throw Error('找不到本機專案')
+      if (!row) throw Error(tr('Local project not found'))
       display(row.board, row)
       recovered(row)
     })
@@ -120,7 +121,7 @@ export function useProjects(
       const { blank, restoreTabs } = tabs.editor.options
       if (!requested && blank && !viewer) return
       const current = await restoreDraft(requested).catch(() => {
-        notify('無法讀取本機專案，請留意儲存狀態')
+        notify(tr('Could not read local projects. Check the save status.'))
         return undefined
       })
       if (!current) {
@@ -188,7 +189,7 @@ export function useProjects(
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
   const examples: Command = [
-    '範例',
+    tr('Examples'),
     [
       ['Basic', () => file(example), '', false, 'image'],
       ['3D', () => file(cameraExample), '', false, 'model'],
@@ -198,12 +199,18 @@ export function useProjects(
     'folder',
   ]
   const rows: Command[] = [
-    ['本機專案', () => modal('本機專案'), '', false, 'recent'],
+    [tr('Local projects'), () => modal('Local projects'), '', false, 'recent'],
     examples,
-    ['匯出與分享', () => modal('匯出與分享'), '', false, 'share'],
+    [tr('Export & share'), () => modal('Export & share'), '', false, 'share'],
   ]
   if (unavailable(board.items).length)
-    rows.push(['重新連結素材', () => modal('重新連結素材'), '', tabs.editor.options.editLocked, 'relink'])
+    rows.push([
+      tr('Relink assets'),
+      () => modal('Relink assets'),
+      '',
+      tabs.editor.options.editLocked,
+      'relink',
+    ])
   const documents = (
     <Documents
       protectedIds={new Set(tabs.list.map((t) => t.sheet.project))}
@@ -217,14 +224,16 @@ export function useProjects(
   const status =
     entry?.failure ||
     (pending
-      ? '正在儲存至此瀏覽器…'
+      ? tr('Saving in this browser…')
       : path
         ? unsaved
-          ? '已在此瀏覽器保留未儲存的修改。請按「儲存」下載新版 .goref，原檔不會自動更新。'
-          : '專案檔需要手動儲存。此瀏覽器會自動保留復原備份。'
+          ? tr(
+              'Unsaved changes are in this browser. Choose Save to download an updated .goref file. The original stays unchanged.',
+            )
+          : tr('Save project files manually. This browser keeps a recovery copy automatically.')
         : doc
-          ? '草稿已自動儲存在此瀏覽器。按「儲存」可下載 .goref 專案檔。'
-          : '草稿會在編輯後自動儲存在此瀏覽器。')
+          ? tr('Draft saved in this browser. Choose Save to download a .goref project file.')
+          : tr('Drafts are saved automatically in this browser after you edit.'))
   return {
     loading,
     documents,
@@ -240,7 +249,7 @@ export function settings(page: number, status: string) {
   if (page === 0)
     return (
       <div className="webPanel">
-        <h4>本機專案</h4>
+        <h4>{tr('Local projects')}</h4>
         <p>{status}</p>
         <Offline />
       </div>
@@ -260,12 +269,12 @@ export function extras(
   edit: (mode: 'model' | 'crop') => void,
 ): Command[] {
   const rows: Command[] = []
-  if (a.src) rows.push(['線上預覽', () => open('線上預覽'), '', false, 'play'])
+  if (a.src) rows.push([tr('Online preview'), () => open('Online preview'), '', false, 'play'])
   if (!a.locked) {
     if (a.asset && !a.asset.missing) {
-      if (a.kind === 'model') rows.push(['3D 模式', () => edit('model'), '', false, 'model'])
+      if (a.kind === 'model') rows.push([tr('3D mode'), () => edit('model'), '', false, 'model'])
       if (a.kind === 'audio' && a.duration)
-        rows.push(['剪輯音訊', () => open('剪輯音訊'), '', false, 'audio'])
+        rows.push([tr('Edit audio clip'), () => open('Edit audio clip'), '', false, 'audio'])
     }
     if (
       !a.src &&
@@ -273,23 +282,27 @@ export function extras(
       !a.asset?.missing &&
       !['audio', 'box', 'link', 'markdown', 'pdf', 'mindmap'].includes(a.kind)
     )
-      rows.push(['裁切', () => edit('crop'), '', false, 'edit'])
-    rows.push(['素材屬性', () => open('素材屬性'), '', false, 'rename'])
+      rows.push([tr('Crop'), () => edit('crop'), '', false, 'edit'])
+    rows.push([tr('Asset properties'), () => open('Asset properties'), '', false, 'rename'])
   }
   return rows
 }
-export const panels = [
-  '開啟專案',
-  '本機專案',
-  '匯出與分享',
-  '重新連結素材',
-  '剪輯音訊',
-  '素材屬性',
-  '線上預覽',
-  '新增連結',
-]
+const panels = [
+  'Open project',
+  'Local projects',
+  'Export & share',
+  'Relink assets',
+  'Edit audio clip',
+  'Asset properties',
+  'Online preview',
+  'Add link',
+] as const
+type WebPanel = (typeof panels)[number]
+export function isPanel(name: string): name is WebPanel {
+  return panels.some((panel) => panel === name)
+}
 type WebPanelProps = {
-  name: string
+  name: WebPanel
   picker: () => void
   back?: () => void
   projects: ReturnType<typeof useProjects>
@@ -324,40 +337,42 @@ export function WebPanel({
   const props = { a, apply }
   return (
     <div className="webPanel">
-      {name === '開啟專案' && (
+      {name === 'Open project' && (
         <>
-          <p>{board.name} · 唯讀</p>
+          <p>
+            {board.name} · {tr('Read-only')}
+          </p>
           {back && (
             <button onClick={back}>
               <ArrowLeft />
-              返回上一層
+              {tr('Back to parent')}
             </button>
           )}
           <button className="primary" onClick={picker}>
             <FolderOpen />
-            開啟 .goref
+            {tr('Open .goref')}
           </button>
-          <h4>本機專案</h4>
+          <h4>{tr('Local projects')}</h4>
           {projects.documents}
         </>
       )}
-      {name === '本機專案' && projects.documents}
-      {name === '新增連結' && (
+      {name === 'Local projects' && projects.documents}
+      {name === 'Add link' && (
         <AddLink add={(url, label, mode) => insert(bookmark(url, pt(0, 0), label, mode))} />
       )}
-      {name === '匯出與分享' && (
+      {name === 'Export & share' && (
         <Exports
           board={board}
           chosen={selected}
           items={items}
           canvas={canvas}
           run={run}
-          relink={() => open('重新連結素材')}
+          relink={() => open('Relink assets')}
         />
       )}
-      {a && name === '素材屬性' && <Properties {...props} />}
-      {a && name === '剪輯音訊' && <AudioEditor {...props} />}
-      {a && name === '線上預覽' && (
+      {a && name === 'Asset properties' && <Properties {...props} />}
+      {a && name === 'Edit audio clip' && <AudioEditor {...props} />}
+      {a && name === 'Online preview' && (
         <Online
           a={a}
           importFile={
@@ -371,7 +386,7 @@ export function WebPanel({
           }
         />
       )}
-      {name === '重新連結素材' && !locked && (
+      {name === 'Relink assets' && !locked && (
         <Relink
           list={board.items}
           replace={(asset, next) => {
