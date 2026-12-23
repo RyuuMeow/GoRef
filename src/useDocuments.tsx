@@ -1,3 +1,4 @@
+import type { Action as Shortcut } from './shortcuts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Bold,
@@ -245,11 +246,10 @@ export function useDocuments({
     }
     return true
   }
-  function key(e: KeyboardEvent) {
+  function key(e: KeyboardEvent, action?: Shortcut) {
     if (!active || e.isComposing || e.keyCode === 229) return false
     const ctrl = e.ctrlKey || e.metaKey,
       k = e.key.toLowerCase()
-    if (ctrl && k === 's') return false
     if (k === 'escape') {
       e.preventDefault()
       if (!endTopic(true)) finish(note)
@@ -267,11 +267,11 @@ export function useDocuments({
       return true
     }
     if (map && editing === undefined) {
-      if (ctrl && ['z', 'y'].includes(k)) undo(k === 'y' || e.shiftKey, a.id)
+      if (action === 'undo' || action === 'redo') undo(action === 'redo', a.id)
       else if (k === 'tab') insert()
       else if (k === 'enter') insert(true)
-      else if (k === 'f2') rename(index)
-      else if (k === 'delete' || k === 'backspace') remove()
+      else if (action === 'rename') rename(index)
+      else if (action === 'remove') remove()
       else return true
       e.preventDefault()
     }

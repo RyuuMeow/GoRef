@@ -845,5 +845,18 @@
   "Signal tower": "信號塔",
   "Light and structure": "光影與結構",
   "Waves": "浪潮",
-  "Coastal palette": "海岸色票"
+  "Coastal palette": "海岸色票",
+  "Keyboard shortcuts": "快捷鍵",
+  "Decrease tool size": "減小工具大小",
+  "Increase tool size": "增大工具大小",
+  "Group or ungroup": "群組或解散",
+  "Capture as image": "擷取為圖片",
+  "Search commands or keys": "搜尋功能或按鍵",
+  "No matching commands": "找不到相符的功能",
+  "Press keys · Esc to cancel": "按下快捷鍵 · Esc 取消",
+  "Unassigned": "未設定",
+  "Clear shortcut": "清除快捷鍵",
+  "Reset shortcut": "還原預設快捷鍵",
+  "{key} is assigned to {command}": "{key} 已用於「{command}」",
+  "This key is reserved. Try another combination.": "這個按鍵已保留，請換一組快捷鍵。"
 }

@@ -1,3 +1,5 @@
+import { useShortcuts } from './ShortcutContext'
+import { actionFor } from './shortcuts'
 import { useLayoutEffect, useRef } from 'react'
 export type Rename = { where: 'list' | 'canvas' | 'group' | 'project'; id: string; name: string }
 export function InlineName({
@@ -9,6 +11,7 @@ export function InlineName({
   label: string
   done: (s?: string) => void
 }) {
+  const { prefs } = useShortcuts()
   const el = useRef<HTMLInputElement>(null)
   const ended = useRef(false)
   useLayoutEffect(() => {
@@ -39,12 +42,12 @@ export function InlineName({
           e.preventDefault()
           finish(e.key === 'Enter')
         }
-        if (e.ctrlKey && e.key.toLowerCase() === 's') {
+        const action = actionFor(prefs, e.nativeEvent)
+        if ((e.ctrlKey || e.metaKey || e.altKey) && (action === 'save' || action === 'saveAs')) {
+          const key = new KeyboardEvent('keydown', e.nativeEvent)
           e.preventDefault()
           finish(true)
-          requestAnimationFrame(() =>
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true })),
-          )
+          requestAnimationFrame(() => window.dispatchEvent(key))
         }
       }}
     />

@@ -1,3 +1,4 @@
+import { readShortcuts, type Shortcuts } from './shortcuts.ts'
 import { originalPins, readPins, type Pin } from './toolbar.ts'
 import { tr, localized, setLanguage, parseLanguage, type LanguagePreference } from './i18n.ts'
 import { clamp, type CanvasPrefs, type Item, type Mode } from './model.ts'
@@ -29,6 +30,7 @@ export type AppPrefs = {
   blank: boolean
   wheel: number
   paletteSize: number
+  shortcuts: Shortcuts
   colorFormats: ColorFormat[]
   stabilization: number
   snapObjects: boolean
@@ -64,6 +66,7 @@ export const appDefault: AppPrefs = {
   blank: false,
   wheel: 100,
   paletteSize: 6,
+  shortcuts: {},
   colorFormats: [...colorFormats],
   stabilization: 100,
   snapObjects: false,
@@ -144,6 +147,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     blank: v.blank === true,
     wheel: number(v.wheel, 100, 50, 200),
     paletteSize: number(v.paletteSize, appDefault.paletteSize, 1, 64),
+    shortcuts: readShortcuts(v.shortcuts),
     colorFormats: Array.isArray(formats)
       ? colorFormats.filter((key) => formats.includes(key))
       : appDefault.colorFormats,

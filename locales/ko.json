@@ -845,5 +845,18 @@
   "Signal tower": "신호탑",
   "Light and structure": "빛과 구조",
   "Waves": "파도",
-  "Coastal palette": "해안 팔레트"
+  "Coastal palette": "해안 팔레트",
+  "Keyboard shortcuts": "키보드 단축키",
+  "Decrease tool size": "도구 크기 줄이기",
+  "Increase tool size": "도구 크기 늘리기",
+  "Group or ungroup": "그룹화 또는 해제",
+  "Capture as image": "이미지로 캡처",
+  "Search commands or keys": "기능 또는 키 검색",
+  "No matching commands": "일치하는 기능이 없습니다",
+  "Press keys · Esc to cancel": "키 입력 · Esc로 취소",
+  "Unassigned": "미지정",
+  "Clear shortcut": "단축키 지우기",
+  "Reset shortcut": "기본 단축키로 복원",
+  "{key} is assigned to {command}": "{key} 키는 {command}에 지정되어 있습니다",
+  "This key is reserved. Try another combination.": "예약된 키입니다. 다른 조합을 입력하세요."
 }

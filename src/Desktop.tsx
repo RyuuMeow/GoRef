@@ -1,3 +1,5 @@
+import { useShortcuts } from './ShortcutContext'
+import { actionFor } from './shortcuts'
 import { tr, resolveLanguage } from './i18n.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
@@ -142,15 +144,17 @@ export function Preferences() {
       void current.setSize(new LogicalSize(Math.min(w, screen.availWidth), Math.min(h, screen.availHeight)))
     const resize = current.onResized(sync)
     let owner = ''
+    let shortcuts: Settings['shortcuts'] = {}
     const dispose = listen<Settings>('settings-data', (e) => {
       owner = e.payload.project
+      shortcuts = e.payload.shortcuts
       theme(e.payload)
       set(e.payload)
     })
     void dispose.then(() => emit('settings-query'))
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') void current.close()
-      if (e.ctrlKey && e.key.toLowerCase() === 's') {
+      if ((e.ctrlKey || e.metaKey) && actionFor(shortcuts, e) === 'save') {
         e.preventDefault()
         void emit('settings-save', owner)
       }
@@ -351,6 +355,7 @@ export function Titlebar({
   focus: () => void
   children?: ReactNode
 }) {
+  const shortcuts = useShortcuts()
   const revealed = useTitleReveal(autoHide, !!tabBar)
   const concealed = autoHide && !tabs.dragging && !keepVisible && !revealed && activeMenu < 0
   const [hot, hover] = useState(-1)
@@ -444,7 +449,12 @@ export function Titlebar({
           <PanelsTopLeft />
         </Button>
       )}
-      <Button title={tr('Asset library  Ctrl L')} cls="libButton" active={drawer} onClick={toggleLibrary}>
+      <Button
+        title={shortcuts.title('library', tr('Asset library  Ctrl L'))}
+        cls="libButton"
+        active={drawer}
+        onClick={toggleLibrary}
+      >
         <Layers />
       </Button>
       {win && (
