@@ -4914,7 +4914,7 @@ function App() {
                 {drawer && (
                   <Library
                     rightRail={rightRail}
-                    key={folder?.id ?? project}
+                    key={'library:' + (folder?.id ?? project)}
                     list={
                       gesture.current?.type === 'orbit'
                         ? level
@@ -4959,7 +4959,7 @@ function App() {
                   !modal && (
                     <QuickBar
                       rightRail={rightRail}
-                      key={project}
+                      key={'quick:' + project}
                       revision={quickRevision}
                       drawer={drawer}
                       modelMode={canvasEdit?.modelMode}

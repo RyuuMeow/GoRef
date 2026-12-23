@@ -205,6 +205,20 @@ const run = async (web) => {
     const pick = async (node) => (web ? node.tap() : node.click())
     await p.mouse.click(125, 660)
     assert.equal(await el('.topicEditor').count(), 0)
+    // Folding can replace the QuickBar. The library must keep its own identity.
+    await key('Control+l')
+    const library = el('.library')
+    await library.waitFor()
+    const original = await library.elementHandle()
+    for (let i = 0; i < 8; i++) {
+      await pick(el('.node.mindmap [data-fold="0"]'))
+      assert.equal(await el('.node.mindmap [data-topic]').count(), i % 2 ? 4 : 1)
+      assert.equal(await library.count(), 1)
+      assert.ok(await original.evaluate((frame) => frame.isConnected))
+    }
+    await p.mouse.click(125, 660)
+    await key('Control+l')
+    assert.equal(await library.count(), 0)
     await pick(child)
     const plus = el('.node.mindmap [data-add="1"]')
     await plus.waitFor()
