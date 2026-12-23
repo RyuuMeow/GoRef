@@ -289,7 +289,7 @@ async function webFrame(
       if (!(node instanceof Element)) return true
       if (
         photos.has(node) ||
-        node.matches('.backgroundMedia,.nameTag[hidden],.frame,.snapGuide,.marquee,.shapeHandle')
+        node.matches('.mdLines,.backgroundMedia,.nameTag[hidden],.frame,.snapGuide,.marquee,.shapeHandle')
       )
         return false
       if (node instanceof HTMLElement && node.classList.contains('mdText')) {

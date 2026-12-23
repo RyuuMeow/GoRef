@@ -4,6 +4,21 @@
   contain: strict;
   transform-origin: top left;
 }
+::highlight(goref-note-ink) {
+  color: transparent;
+}
+.mdLines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+  border-radius: 8px;
+  contain: strict;
+}
+.mdLines span {
+  position: absolute;
+  white-space: nowrap;
+}
 .mdPage,
 .mdInput,
 .mapTree,

@@ -496,10 +496,12 @@ async function checkNotePaste(web) {
     })
     await note.locator('strong').waitFor()
     assert.equal(await note.locator('h1').innerText(), '海岸')
+    await note.locator('.mdLines span').first().waitFor()
     assert.equal((await note.boundingBox()).width, 720)
     assert.equal(await p.locator('.node.text, .node.video, .node.link').count(), 0)
     await p.keyboard.press('Control+z')
     await note.waitFor({ state: 'detached' })
+    assert.equal(await p.evaluate(() => CSS.highlights.has('goref-note-ink')), false)
     await p.keyboard.press('Control+y')
     await note.locator('strong').waitFor()
     await note.click()
@@ -692,6 +694,25 @@ async function checkNoteSize(web) {
       await p.waitForTimeout(240)
       assert.ok(Math.abs((await scale()) - expected) < 0.02)
       assert.deepEqual(await reading(), initial)
+      if (expected < 1.25) {
+        // The final text must be native-sized, anchored to the visible table
+        // row, and bounded by the viewport even for hundreds of rows.
+        const ink = node.locator('.mdLines')
+        await ink.locator('span').first().waitFor()
+        const painted = await ink.evaluate((layer) => ({
+          zoom: Number(layer.style.zoom),
+          count: layer.childElementCount,
+          top: layer.getBoundingClientRect().top,
+          inert: layer.inert,
+        }))
+        assert.ok(Math.abs(painted.zoom - (await scale())) < 0.001)
+        assert.ok(painted.inert && painted.count < 140)
+        assert.ok(Math.abs(painted.top - (await note.boundingBox()).y) < 1)
+        const body = (await ink.textContent()).replaceAll(/\s/g, '')
+        assert.ok(body.includes('第70列') && !body.includes('第1列'))
+      } else {
+        assert.equal(await node.locator('.mdLines span').count(), 0)
+      }
       if (expected === 0.75 || expected > 3) {
         // Sample inside the table, away from selection handles and the
         // scrollbar. Light grid lines cannot pass the contrast threshold.
