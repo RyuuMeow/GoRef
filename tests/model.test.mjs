@@ -46,7 +46,7 @@ test('eyedropper displays lightness before saturation, and preserves format choi
     assert.equal(colorName(hex), name)
     assert.ok(colorValues(hex).HLS.endsWith('  0%'))
   }
-  assert.deepEqual(appPrefs({}).colorFormats, ['HLS', 'HSV', 'RGB', 'HEX'])
+  assert.deepEqual(appPrefs({}).colorFormats, ['HSV'])
   assert.deepEqual(appPrefs({ colorFormats: [] }).colorFormats, [])
   assert.deepEqual(appPrefs({ colorFormats: ['HEX', 'RGB', 'HEX', 'X'] }).colorFormats, ['RGB', 'HEX'])
 })

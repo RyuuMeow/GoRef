@@ -95,6 +95,7 @@ function Gestures() {
         {tr('Eyedropper')}
       </h4>
       <Gesture motion="hold">{tr('Click to pin a color. Hold and drag to preview.')}</Gesture>
+      <Gesture motion="move">{tr('Tap a value to select the pin and copy. Drag to move the pin.')}</Gesture>
       <h4>
         <Box />
         {tr('Select a model and tap the cube for 3D mode')}

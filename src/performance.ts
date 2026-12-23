@@ -1,5 +1,5 @@
 import type { Board, Item, Rect, View } from './model.ts'
-import { pinBounds } from './paint.ts'
+import { colorFormats, pinCard } from './paint.ts'
 
 // Work in the uncropped frame. A small crop can still show a 1:1 portion of a large image.
 export function previewPixels(item: Item, zoom: number, density: number) {
@@ -69,13 +69,13 @@ export function planeRegion(view: View, screen: Rect, panning: boolean): Rect {
 
 // Preserve painter order, including boxes.
 // Very large shapes and media that can play off screen stay in the always-checked list.
-export function viewportIndex(layers: Item[]) {
+export function viewportIndex(layers: Item[], labels?: Map<string, Rect>) {
   if (layers.length < 256) return
   const cells = new Map<string, number[]>()
   const fixed: number[] = []
   const cell = (n: number) => Math.floor(n / 512)
   layers.forEach((item, i) => {
-    const a = item.colorPin ? pinBounds(item) : item
+    const a = item.colorPin ? (labels?.get(item.id) ?? pinCard(item, colorFormats)) : item
     const x0 = cell(a.x),
       x1 = cell(a.x + a.w),
       y0 = cell(a.y),

@@ -1,4 +1,4 @@
-import { bounds, rect, type Item, type Point } from './model.ts'
+import type { Item, Point, Rect } from './model.ts'
 
 export type HSV = { h: number; s: number; v: number }
 export type RGB = [number, number, number]
@@ -7,27 +7,104 @@ export type ColorFormat = (typeof colorFormats)[number]
 export const pinPath = 'M16 39C13 34 2 25 2 16a14 14 0 1 1 28 0c0 9-11 18-14 23Z'
 export const pinWidth = 32
 export const pinHeight = 40
-export const cardWidth = 176
-export const cardHeight = (rows: number) => (rows ? 75 + rows * 23 : 60)
-const pinGap = 10
+export type PinLabel = Rect & { head: 'left' | 'right'; below: boolean }
 
-// Choose a side once. Moving or zooming the board must never flip the card.
-export function pinCorner(p: Point, width: number, height: number, rows: number): Item['pinCorner'] {
-  const left = p.x + pinWidth / 2 + pinGap + cardWidth + 8 > width
-  // Keep a newly placed card clear of the bottom zoom controls.
-  const above = p.y - pinHeight + cardHeight(rows) + 56 > height
+// The live loupe reserves the longest reading. A placed pin only needs
+// the visible characters, with a fixed slot for the copy icon.
+export function pinSize(formats: readonly ColorFormat[], hex?: string) {
+  const n = formats.length
+  if (n === 1) {
+    const key = formats[0]
+    const maxChars = key === 'HEX' ? 7 : key === 'RGB' ? 11 : 14
+    const chars = hex ? colorValues(hex)[key].replaceAll('  ', ' ').length : maxChars
+    // 12px monospace, plus the marker, title, icon and padding.
+    return { w: pinWidth + 52 + Math.ceil(chars * 7.25), h: pinHeight }
+  }
+  return { w: n ? 168 : 120, h: n ? 50 + n * 22 : pinHeight }
+}
+
+export function pinCorner(
+  p: Point,
+  width: number,
+  height: number,
+  formats: ColorFormat[],
+  hex?: string,
+): Item['pinCorner'] {
+  const { w, h } = pinSize(formats, hex)
+  const left = p.x + w - pinWidth / 2 + 8 > width
+  const above = p.y >= h + 8 || p.y + h > height - 56
   return above ? (left ? 'above-left' : 'above-right') : left ? 'below-left' : 'below-right'
 }
 
-export function pinCard(a: Item, rows: number) {
+// Keep the saved marker dimensions and sample point compatible with older
+// boards. The footprint follows the visible reading and local formats.
+export function pinCard(a: Item, formats: readonly ColorFormat[], direction?: PinLabel): PinLabel {
+  const size = pinSize(formats, a.palette?.[0])
   const scale = a.w / pinWidth
-  const x = a.pinCorner?.endsWith('left') ? -(cardWidth + pinGap) : pinWidth + pinGap
-  const y = a.pinCorner?.startsWith('above') ? pinHeight - cardHeight(rows) : 0
-  return rect(a.x + x * scale, a.y + y * scale, cardWidth * scale, cardHeight(rows) * scale)
+  const w = size.w * scale,
+    h = size.h * scale
+  const head = direction?.head ?? (a.pinCorner?.endsWith('left') ? 'right' : 'left')
+  const below = direction?.below ?? a.pinCorner?.startsWith('below') ?? false
+  return positionPin(a, { w, h, head, below })
 }
 
-export function pinBounds(a: Item, rows: number = colorFormats.length) {
-  return bounds([a, pinCard(a, rows)])
+function positionPin(a: Item, { w, h, head, below }: Omit<PinLabel, 'x' | 'y'>): PinLabel {
+  return { x: head === 'left' ? a.x : a.x + a.w - w, y: a.y + a.h - (below ? 0 : h), w, h, head, below }
+}
+
+// Try both sides above and below the tip. Prefer open space around nearby
+// points, then minimize overlap when even four orientations cannot fit.
+// Freeze orientations during gestures so the grabbed edge follows the pointer.
+export function pinLayout(
+  items: Item[],
+  formats: readonly ColorFormat[],
+  duringDrag?: ReadonlyMap<string, PinLabel>,
+) {
+  const pins = items.filter((a) => a.colorPin)
+  const labels = new Map<string, PinLabel>()
+  for (const a of pins) {
+    const fixed = duringDrag?.get(a.id)
+    const first = pinCard(a, formats, fixed)
+    if (fixed || pins.length === 1) {
+      labels.set(a.id, first)
+      continue
+    }
+    const gap = (4 * a.w) / pinWidth
+    function cost(c: PinLabel) {
+      let overlap = 0,
+        neighbors = 0
+      for (const r of labels.values()) {
+        const dx = Math.min(c.x + c.w, r.x + r.w) - Math.max(c.x, r.x) + gap
+        const dy = Math.min(c.y + c.h, r.y + r.h) - Math.max(c.y, r.y) + gap
+        if (dx > 0 && dy > 0) overlap += dx * dy
+      }
+      for (const other of pins) {
+        if (other === a || labels.has(other.id)) continue
+        const x = other.x + other.w / 2,
+          y = other.y + other.h
+        if (x < c.x - gap || x > c.x + c.w + gap) continue
+        if (y >= c.y - gap && y <= c.y + c.h + gap) overlap += other.w * other.w
+        if (Math.abs(y - a.y - a.h) < c.h) neighbors++
+      }
+      return overlap + neighbors * gap * gap
+    }
+    let best = first,
+      score = cost(first)
+    for (let i = 1; i < 4 && score > 0; i++) {
+      const candidate = positionPin(a, {
+        ...first,
+        head: i % 2 ? (first.head === 'left' ? 'right' : 'left') : first.head,
+        below: i >= 2 ? !first.below : first.below,
+      })
+      const value = cost(candidate)
+      if (value < score) {
+        score = value
+        best = candidate
+      }
+    }
+    labels.set(a.id, best)
+  }
+  return labels
 }
 
 export function colorValues(

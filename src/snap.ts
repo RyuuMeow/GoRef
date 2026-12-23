@@ -8,14 +8,15 @@ export type Guide = { axis: 'x' | 'y'; value: number; from: number; to: number; 
 type Candidate = { offset: number; target: Rect; value: number; distance: number }
 
 // One set of candidates for the entire gesture, in board coordinates.
-export function snapGroup(items: Item[], ids: string[]) {
+export function snapGroup(items: Item[], ids: string[], labels?: ReadonlyMap<string, Rect>) {
+  const frameOf = (a: Item) => labels?.get(a.id) ?? a
   const selected = new Set(ids)
   const moving = items.filter((a) => selected.has(a.id) && !a.locked)
   if (!moving.length) return
   return {
     ids: new Set(moving.map((a) => a.id)),
-    frame: bounds(moving),
-    others: items.filter((a) => !selected.has(a.id)),
+    frame: bounds(moving.map(frameOf)),
+    others: items.filter((a) => !selected.has(a.id)).map(frameOf),
     boxes: items.filter((a) => a.kind === 'box' && !a.locked && !selected.has(a.id)).reverse(),
   }
 }

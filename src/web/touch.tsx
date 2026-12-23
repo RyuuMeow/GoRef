@@ -195,7 +195,13 @@ export function useTouch(input: Input) {
     }
     if (pen.current !== undefined) return
     const el = e.target as HTMLElement
-    if (!points.size && el.closest('button,input,textarea,.seek,.waveform,.draft,[contenteditable]')) return
+    const pinRow = !input.viewer && !!el.closest('.pinInfo button.colorValue')
+    if (
+      !points.size &&
+      !pinRow &&
+      el.closest('button,input,textarea,.seek,.waveform,.draft,[contenteditable]')
+    )
+      return
     // Avoid the compatibility mousedown blurring the new topic editor
     // immediately after a tap on the inline add control.
     if (el.closest('[data-topic]')) e.preventDefault()
@@ -250,7 +256,8 @@ export function useTouch(input: Input) {
     const drawing = input.tool !== 'select' && input.tool !== 'pan' && input.tool !== 'eyedropper'
     if (
       !input.viewer &&
-      (input.tool === 'eyedropper' ||
+      (pinRow ||
+        input.tool === 'eyedropper' ||
         (drawing && !options.pencil) ||
         el.closest('.corner,.shapeHandle,[data-crop-item]'))
     ) {
