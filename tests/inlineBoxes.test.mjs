@@ -83,6 +83,18 @@ test('a moving Box carries nested canvases without a double translation or a dro
   const saved = canvas.write(board, moved, { ids })
   for (const a of board) if (a !== outer) assert.equal(find(saved, a.id), a)
 })
+test('an open child follows the pointer inside a stationary Box with fractional bounds', () => {
+  const { outer, other, contents, expanded } = sample()
+  const canvas = inlineBoxes([{ ...outer, y: 99.95, h: 132.33 }, other], contents, expanded)
+  const shift = (a) => ({ ...a, x: a.x + 80, y: a.y + 30 })
+  const { items, frames } = canvas.preview(canvas.level.map((a) => (a.id === 'inner' ? shift(a) : a)))
+  for (const id of ['inner', 'note']) {
+    assert.deepEqual(find(items, id), shift(find(canvas.level, id)))
+  }
+  assert.deepEqual(frames.get('inner').area, shift(canvas.panels.get('inner').area))
+  assert.equal(frames.get('outer'), canvas.panels.get('outer'))
+  assert.equal(find(items, 'locked'), find(canvas.level, 'locked'))
+})
 test('moves between nested canvases and back to the parent preserve the actual drop position', () => {
   const { board, canvas, outer, other, expanded, note } = sample()
   const target = canvas.panels.get('outer')

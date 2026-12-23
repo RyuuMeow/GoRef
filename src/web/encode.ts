@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 import coreURL from '@ffmpeg/core?url'
 import { browserFile, remember } from '../storage'
@@ -8,8 +9,9 @@ import { gif } from '../Playback'
 // for each source. Only explicit demuxers and fixed file names are allowed.
 export async function encode(a: Item, signal: AbortSignal, report: (s: string) => void) {
   const file = a.asset && browserFile(a.asset.id)
-  if (!file || !a.crop) throw Error('請先重新連結素材。')
-  if (file.size > 256 * 1024 * 1024) throw Error('影片超過 256 MiB，請在桌面版匯出。')
+  if (!file || !a.crop) throw Error(tr('Relink the asset first.'))
+  if (file.size > 256 * 1024 * 1024)
+    throw Error(tr('The video exceeds 256 MiB. Export it in the desktop app.'))
   const animated = gif(a)
   const name = a.asset!.name
   const demux = animated ? 'gif' : /\.webm$/i.test(name) ? 'matroska' : /\.ogv$/i.test(name) ? 'ogg' : 'mov'
@@ -55,7 +57,8 @@ export async function encode(a: Item, signal: AbortSignal, report: (s: string) =
   signal.addEventListener('abort', stop, { once: true })
   try {
     const res = await fetch(import.meta.env.BASE_URL + 'assets/ffmpeg-0.12.10.bin', { signal })
-    if (!res.ok || !res.body || !('DecompressionStream' in window)) throw Error('此環境無法載入轉檔元件。')
+    if (!res.ok || !res.body || !('DecompressionStream' in window))
+      throw Error(tr('Could not load the converter on this device.'))
     const data = res.body.pipeThrough(new DecompressionStream('gzip'))
     wasmURL = URL.createObjectURL(
       new Blob([await new Response(data).arrayBuffer()], { type: 'application/wasm' }),
@@ -69,7 +72,7 @@ export async function encode(a: Item, signal: AbortSignal, report: (s: string) =
     }
     ff.on('progress', ({ progress }) => {
       if (Number.isFinite(progress))
-        report('正在轉檔 ' + Math.max(0, Math.min(100, Math.round(progress * 100))) + '%')
+        report(tr('Converting') + ' ' + Math.max(0, Math.min(100, Math.round(progress * 100))) + '%')
     })
     const input = await file.arrayBuffer()
     signal.throwIfAborted()
@@ -95,12 +98,17 @@ export async function encode(a: Item, signal: AbortSignal, report: (s: string) =
       filter,
       out,
     ])
-    if (code !== 0) throw Error('無法轉檔，未匯出原檔。請確認格式與裝置記憶體。')
+    if (code !== 0)
+      throw Error(
+        tr('Conversion failed. The original was not exported. Check the format and available memory.'),
+      )
     const result = await ff.readFile(out)
-    if (typeof result === 'string' || !result.length) throw Error('轉檔輸出為空白。')
+    if (typeof result === 'string' || !result.length) throw Error(tr('The converter returned an empty file.'))
     signal.throwIfAborted()
     return remember(
-      name.replace(/\.[^.]+$/, '') + ' 裁切.' + ext,
+      tr('{stem} Crop.{ext}')
+        .replace('{ext}', ext)
+        .replace('{stem}', () => name.replace(/\.[^.]+$/, '')),
       new Blob([new Uint8Array(result)], { type: mime }),
     )
   } finally {

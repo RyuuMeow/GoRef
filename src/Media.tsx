@@ -7,7 +7,7 @@ import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
 import { ModelSurface } from './ModelSurface.tsx'
 import { fontFamily, typeStyle, textZoom } from './rich.ts'
-import { rgbOf } from './paint.ts'
+import { pinPath, rgbOf } from './paint.ts'
 import { AudioTile, type AudioEdit } from './AudioTile.tsx'
 import { useAudio } from './audio.ts'
 import { Choice } from './Choice.tsx'
@@ -310,6 +310,13 @@ export function Content({
           strokeDasharray={strokePattern(a)}
           points={a.points?.map((p) => p.x + ',' + p.y).join(' ')}
         />
+      </svg>
+    )
+  if (a.colorPin && a.palette)
+    return (
+      <svg className="colorPin" viewBox="0 0 32 40" aria-label={a.palette[0].toUpperCase()}>
+        <path d={pinPath} fill="white" />
+        <circle cx="16" cy="16" r="11" fill={a.palette[0]} stroke="#16191e40" />
       </svg>
     )
   if (a.kind === 'palette')

@@ -1,3 +1,4 @@
+import { ToolRail } from './ToolRail'
 import { MindMap, usePdfReader } from './DocumentTile'
 import { ToolSetup, FavoriteSettings, toolIcons, toolNames } from './ToolSetup'
 import { toolGroups, type Pin } from './toolbar'
@@ -9,7 +10,7 @@ import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
 import { discard } from './storage.ts'
 import { publish, plainText } from './clipboard.ts'
-import { captureTree, pasteTree, rebindMedia } from './paste.ts'
+import { captureTree, clipboardMarkdown, pastedNote, pasteTree, rebindMedia } from './paste.ts'
 import { LightBall } from './LightBall.tsx'
 import { bake } from './bake.ts'
 import { CanvasNode, type NodeActions } from './CanvasNode.tsx'
@@ -22,6 +23,8 @@ import { embedded, transferURL } from './links.ts'
 import { orbit, initialPose, defaultLight, aimLight, wheelPose } from './orbit.ts'
 import { snapGroup, snapMove, snapResize, snapReshape, type Guide } from './snap.ts'
 import { topLayers, orderedItems, layerCommand, moveLayers, type Slot, type LayerAction } from './layers.ts'
+import { ColorSampler, startPinDrag, type SamplerHandle } from './ColorSampler'
+import { pinBounds, pinCorner, pinHeight, pinWidth } from './paint'
 import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
 import { TextEditor } from './TextEditor.tsx'
 import { FontChoice } from './Choice.tsx'
@@ -62,6 +65,7 @@ import {
   Hand,
   Type,
   Pencil,
+  Pipette,
   Eraser,
   Link2,
   Palette,
@@ -113,6 +117,7 @@ import './boxViews.css'
 import { Tabs, detached, type Sheet, type BoxViews, type BoxPosition } from './tabs.ts'
 import { TabBar } from './TabBar.tsx'
 import { beginStroke } from './ink.ts'
+import { marqueeHits } from './paths.ts'
 import { extract } from './colors.ts'
 import { source, droppedFiles, win, desktop, release, load, save, visit } from './storage.ts'
 import { useImports } from './imports.ts'
@@ -162,6 +167,7 @@ const tools: [Exclude<Tool, PlaceTool>, typeof Hand, string][] = localized(() =>
   ['pen', Pencil, tr('Pen  P')],
   ['text', Type, tr('Text  T')],
   ['erase', Eraser, tr('Erase strokes  E')],
+  ['eyedropper', Pipette, tr('Eyedropper  I')],
   ['rectangle', Square, tr('Rectangle  R')],
   ['line', Slash, tr('Line  L')],
   ['arrow', MoveUpRight, tr('Arrow  A')],
@@ -248,6 +254,7 @@ type Gesture = {
   video?: HTMLElement
   right?: boolean
   target?: string
+  pinDrag?: ReturnType<typeof startPinDrag>
   movePoint?: Point
   moveFrame?: number
   alternate?: boolean
@@ -468,17 +475,29 @@ function App() {
     isFit = useRef(true),
     layoutRef = useRef(board.items)
   const [view, V] = useState<View>(() => fit(initial.items, size.w, size.h, 1.28))
+  const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
   // While scrolling or pinching, scale one layer instead of laying out every
   // item. Keep hit testing, culling, labels and handles at the live zoom.
   const [scaleFrom, setScaleFrom] = useState<number>()
   const zoomTimer = useRef(0)
   useEffect(() => () => clearTimeout(zoomTimer.current), [])
   function holdLayout() {
-    // Keep small boards pixel-perfect and bound rounding during very long pinches.
-    if (layers.length < 64) return
-    if (!scaleFrom || view.z / scaleFrom > 2 || view.z / scaleFrom < 0.5) setScaleFrom(view.z)
+    // A single visible Markdown card can contain thousands of elements.
+    // On small boards paint isolated wheel steps at their final resolution,
+    // then reuse the plane only if the gesture continues.
+    const first = !zoomTimer.current
+    const small = layers.length < 64
+    if (small && first) {
+      const visibleNote = layers.some((a) => a.kind === 'markdown' && intersects(display(a, view), screenRect))
+      if (!visibleNote) return
+    }
     clearTimeout(zoomTimer.current)
-    zoomTimer.current = window.setTimeout(() => setScaleFrom(undefined), 140)
+    zoomTimer.current = window.setTimeout(() => {
+      zoomTimer.current = 0
+      setScaleFrom(undefined)
+    }, 140)
+    if (small && first) return
+    if (!scaleFrom || view.z / scaleFrom > 2 || view.z / scaleFrom < 0.5) setScaleFrom(view.z)
   }
   const [menu, M] = useState(''),
     [modal, D] = useState('')
@@ -551,6 +570,7 @@ function App() {
     if (sort !== order.sort || reverse !== order.reverse) remember({ order: { sort, reverse } })
     if (cols !== canvas.cols || gap !== canvas.gap) updatePrefs({ cols, gap })
   }
+  const colorSampler = useRef<SamplerHandle>(null)
   const [tool, T] = useState<Tool>('select'),
     [space, setSpace] = useState(false)
   const [drawer, library] = useState(false),
@@ -617,20 +637,26 @@ function App() {
   const dirty = wasDirty || !!docs.changed
   const canCrop = (a: Item) =>
     !isDocument(a) &&
+    !a.colorPin &&
     !['box', 'audio', 'link'].includes(a.kind) &&
     !(a.kind === 'video' && embedded(source(a)))
   const hasTag = (a: Item) =>
     showNames &&
+    !a.colorPin &&
     !['text', 'shape', 'box'].includes(a.kind) &&
     !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
   const [quickRevision, repositionQuick] = useReducer((n: number) => n + 1, 0)
+  const quickFrame =
+    !draft && selected.length === 1 && one.colorPin
+      ? display(pinBounds(one, options.colorFormats.length), view)
+      : frame
   const quickAt = pt(
     frame.x + frame.w / 2,
-    frame.y >= (aboveTags ? 76 : 52)
-      ? frame.y - (aboveTags ? 69 : 46)
-      : frame.y + frame.h + 8 <= ah - 44
-        ? frame.y + frame.h + 8
+    quickFrame.y >= (aboveTags ? 76 : 52)
+      ? quickFrame.y - (aboveTags ? 69 : 46)
+      : quickFrame.y + quickFrame.h + 8 <= ah - 44
+        ? quickFrame.y + quickFrame.h + 8
         : 6,
   )
   const showDirty = dirty && (!browser || !!path)
@@ -719,7 +745,7 @@ function App() {
     D(k)
   }
   function chooseTool(t: Tool) {
-    if (editLocked && t !== 'select' && t !== 'pan') return
+    if (editLocked && t !== 'select' && t !== 'pan' && t !== 'eyedropper') return
     dismiss()
     T(t)
     if (t !== 'select') S([])
@@ -741,7 +767,9 @@ function App() {
     // batched edits from mixed selections, must retain locked item contents.
     if (lockedItems.size) list = list.map((a) => lockedItems.get(a.id) ?? a)
     if (list.length === level.length && list.every((a, i) => a === level[i])) return
-    commit({ ...board, items: inline.write(board.items, list, drop, placement) }, key)
+    const next = { ...board, items: inline.write(board.items, list, drop, placement) }
+    commit(next, key)
+    return next
   }
   function toggleItemLock(members: string[]) {
     if (editLocked || !members.length) return
@@ -952,7 +980,7 @@ function App() {
     ? async (a: Item) => {
         const controller = new AbortController()
         const report = (status: string) => setConversion({ controller, status })
-        report('正在準備轉檔…')
+        report(tr('Preparing to convert…'))
         try {
           return await browser.encode(a, controller.signal, report)
         } finally {
@@ -967,8 +995,8 @@ function App() {
       return tabs.saveOwner(as)
     }
     if (browser && board.items.some((a) => a.asset?.missing)) {
-      if (editLocked) notify('請先解除編輯鎖定，重新連結素材')
-      else modalOpen('重新連結素材')
+      if (editLocked) notify(tr('Unlock editing to relink assets'))
+      else modalOpen('Relink assets')
       return false
     }
     dismiss()
@@ -1006,7 +1034,7 @@ function App() {
       // activate another document, even when the next prompt is cancelled.
       if (projects) {
         tabs.active.recovered = false
-        notify('已開始下載 .goref 專案檔，請在下載項目中確認。')
+        notify(tr('Your .goref download has started. Check your downloads.'))
       }
       flushSync(() => {
         mark(board)
@@ -1230,10 +1258,9 @@ function App() {
     urlAt.current = undefined
     await importer.run({ link: a, auto: k === 'auto', editURL, pinPreview, at: world(at ?? mid, view) })
   }
-  function dropText(raw: string, p: Point) {
-    if (editLocked || !raw.trim()) return
+  function textEntry(raw: string) {
     const text = raw.replace(/\r\n?/g, '\n')
-    const entry = measure(
+    return measure(
       item(
         'text',
         text
@@ -1248,7 +1275,6 @@ function App() {
         },
       ),
     )
-    add([entry], p)
   }
   function beginText(p: Point, a?: Item, content = '') {
     if (editLocked) return
@@ -1309,7 +1335,8 @@ function App() {
       redraw((n) => n + 1)
     } else change(merge(items, [next]), targetText.id + Object.keys(p)[0])
   }
-  const palette = selected.length === 1 && !one.locked && one.kind === 'palette' ? one.palette : undefined
+  const palette =
+    selected.length === 1 && !one.locked && one.kind === 'palette' && !one.colorPin ? one.palette : undefined
   function resizePalette(n: number) {
     if (!palette || !one) return
     n = clamp(n, 1, 64)
@@ -1747,7 +1774,8 @@ function App() {
   }
   const panWhenLocked = !viewer && editLocked && options.panWhenLocked && tool === 'select'
   const placing = tool === 'palette' || tool === 'markdown' || tool === 'mindmap' ? tool : undefined
-  const awaitingPlacement = !!placing || tool === 'box' || (tool === 'text' && !draft) || toolsStyle
+  const awaitingPlacement =
+    tool === 'eyedropper' || !!placing || tool === 'box' || (tool === 'text' && !draft) || toolsStyle
   const boxPreview = useRef<HTMLDivElement>(null)
   const packBox = useRef(false)
   function requestBox(pack = false) {
@@ -2133,6 +2161,14 @@ function App() {
   }
   function down(e: PE<HTMLDivElement>) {
     if (viewer || gesture.current || busy || modal || (e.target as HTMLElement).closest('.draft')) return
+    if (tool === 'eyedropper' && !space && e.button === 0) {
+      e.preventDefault()
+      dismiss()
+      cancelClick()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      colorSampler.current?.start(e.currentTarget, local(e), e.pointerType === 'touch')
+      return
+    }
     if (e.altKey && tool === 'select' && !space && !draft && !editLocked && e.button <= 2) {
       const target = e.target as HTMLElement
       const a =
@@ -2172,7 +2208,8 @@ function App() {
     if (e.button === 2) {
       e.preventDefault()
       cancelClick()
-      if (awaitingPlacement) {
+      // The eyedropper waits for release to distinguish a click from a pan.
+      if (awaitingPlacement && tool !== 'eyedropper') {
         chooseTool('select')
         return
       }
@@ -2292,6 +2329,8 @@ function App() {
     const z = g.v.z
     const at = world(p, g.v)
     const moving = inline.rootsOnly(group.ids)
+    if (g.pinDrag === undefined && area.current)
+      g.pinDrag = startPinDrag(area.current, g.items, moving, g.v)
     const parent = inline.at(at, moving)
     // Do not drop onto a closed folder hidden behind another Box's canvas.
     const target = group.boxes.find(
@@ -2318,6 +2357,7 @@ function App() {
     const g = gesture.current,
       p = local(e)
     if (!g) {
+      if (colorSampler.current) return colorSampler.current.move(p)
       docs.moveTopic(p, e.clientX, e.clientY)
       return
     }
@@ -2342,12 +2382,17 @@ function App() {
         g.moveFrame = requestAnimationFrame(() => {
           g.moveFrame = undefined
           if (gesture.current !== g) return
-          const next = moveResult(g, g.movePoint!)
+          const point = g.movePoint!
+          const next = moveResult(g, point)
+          const pins = !next.target ? g.pinDrag?.(next.items) : undefined
+          pins?.pending?.then((apply) => {
+            if (gesture.current === g && g.movePoint === point) preview(apply(pins.items))
+          })
           flushSync(() => {
             drag(true)
             highlightBox(next.highlight)
             setGuides(next.guides)
-            preview(next.items)
+            preview(pins?.items ?? next.items)
           })
         })
       return
@@ -2419,13 +2464,13 @@ function App() {
         break
       }
       case 'box': {
-        const r = box(p, g.start)
-        outline(r)
+        outline(box(p, g.start))
+        const selection = box(world(p, g.v), world(g.start, g.v))
         S([
           ...new Set([
             ...g.add,
             ...grouped(
-              g.items.filter((a) => intersects(r, display(a, g.v))),
+              g.items.filter((a) => marqueeHits(a, selection)),
               e.altKey,
             ),
           ]),
@@ -2453,12 +2498,16 @@ function App() {
     }
   }
   function end(cancel = false, release?: Point) {
+    if (!gesture.current && colorSampler.current) return colorSampler.current.end(cancel, release)
     if (docs.endTopic(cancel || !release)) return
     if (!gesture.current) return
     const g = gesture.current
     if (g.moveFrame !== undefined) cancelAnimationFrame(g.moveFrame)
     if (cancel && browser && g.type === 'box') S(g.ids)
-    if (!cancel && !g.moved && g.right) {
+    const rightClick = !cancel && !g.moved && g.right
+    if (rightClick && tool === 'eyedropper') {
+      chooseTool('select')
+    } else if (rightClick) {
       const a = g.items.find((i) => i.id === g.target)
       // Only the hit target chooses the menu. A blank click preserves selection.
       if (a) {
@@ -2486,7 +2535,16 @@ function App() {
       // A release can arrive before the last preview, or across a Box boundary.
       const next = moveResult(g, release ?? g.movePoint)
       if (next.target) moveInto(next.target)
-      else change(next.items, undefined, next.drop)
+      else {
+        const pins = g.pinDrag?.(next.items)
+        const moved = change(pins?.items ?? next.items, undefined, next.drop)
+        // Finish an asynchronous read in the same undo step. Never overwrite
+        // a later edit, tab change or undo with a stale result.
+        if (moved && pins?.pending)
+          pins.pending.then((apply) =>
+            B((current) => (current === moved ? { ...current, items: apply(current.items) } : current)),
+          )
+      }
     } else if (g.type === 'noteResize' && g.moved && release && !cancel) {
       const a = g.items.find((a) => a.id === g.ids[0])!
       change(
@@ -2590,7 +2648,9 @@ function App() {
       })
     clipboard.current = { tree, token, project, ready }
   }
-  const pasteHere = useRef<(tree: Item[], at: Point, destination: string, parent?: string) => void>(() => {})
+  const pasteHere = useRef<(tree: Item[] | Item, at: Point, destination: string, parent?: string) => void>(
+    () => {},
+  )
   pasteHere.current = (tree, at, destination, parent) => {
     if (
       busy ||
@@ -2605,6 +2665,9 @@ function App() {
       parent !== folder?.id
     )
       return
+    // New clipboard content uses normal import sizing. Only copied GoRef
+    // trees need their IDs, groups and hierarchy remapped.
+    if (!Array.isArray(tree)) return add([tree], undefined, at)
     const target = inline.at(at)
     const origin = target && inline.panels.get(target)?.origin
     const { copies, roots } = pasteTree(
@@ -2867,6 +2930,7 @@ function App() {
     const shortcuts: Record<string, Tool> = {
       v: 'select',
       h: 'pan',
+      i: 'eyedropper',
       p: 'pen',
       t: 'text',
       e: 'erase',
@@ -2977,7 +3041,15 @@ function App() {
     },
     wheel: (e) => {
       const scroll = (e.target as Element).closest('.docEditor,.mdPage')
-      if (scroll && scroll.scrollHeight > scroll.clientHeight && !e.ctrlKey) return
+      if (scroll && scroll.scrollHeight > scroll.clientHeight && !e.ctrlKey) {
+        // Native pixel deltas are divided by CSS zoom. Scroll the preview in
+        // document units so higher paint density never slows down the wheel.
+        if (scroll.matches('.mdScale > .mdPage') && e.deltaMode === 0 && e.cancelable) {
+          e.preventDefault()
+          scroll.scrollBy(e.deltaX, e.deltaY)
+        }
+        return
+      }
       e.preventDefault()
       if (busy || draft || gesture.current) return
       if (!viewer && docs.pdfWheel(e)) return
@@ -3016,12 +3088,14 @@ function App() {
         return
       const files = Array.from(e.clipboardData?.files || [])
       const point = pasteAt()
-      const text = e.clipboardData?.getData('text')
+      const text = e.clipboardData?.getData('text/plain') ?? ''
+      const markdown = e.clipboardData && clipboardMarkdown(e.clipboardData)
       const pastedURL = e.clipboardData && transferURL(e.clipboardData)
       e.preventDefault()
       if (
         (desktop ||
-          (clipboard.current &&
+          (!markdown &&
+            clipboard.current &&
             text ===
               (plainText(clipboard.current.tree) ||
                 clipboard.current.tree.map((a) => a.name).join('\r\n')))) &&
@@ -3029,9 +3103,19 @@ function App() {
       )
         return
       if (files.length && (!pastedURL || files.some((f) => kindOf(f.name) !== 'link')))
-        void importFiles(files, point)
-      else if (pastedURL) void addURL(pastedURL.url, 'auto', '', point, undefined, pastedURL.hint)
-      else if (text) dropText(text, point)
+        return void importFiles(files, point)
+      const at = world(point, view)
+      // Check the source before acting on media URLs in an HTML preview.
+      if (markdown || text) {
+        try {
+          const note = await pastedNote(markdown || text, !!markdown)
+          if (note) return pasteHere.current(note, at, project, folder?.id)
+        } catch (e) {
+          return error(e)
+        }
+      }
+      if (pastedURL) void addURL(pastedURL.url, 'auto', '', point, undefined, pastedURL.hint)
+      else if (text.trim()) pasteHere.current(textEntry(text), at, project, folder?.id)
     },
   }
   useEffect(() => {
@@ -3135,6 +3219,21 @@ function App() {
     pick([a.id])
     if (kind !== 'palette') docs.start(a)
   }
+  function placeColorPin(hex: string, p: Point) {
+    if (editLocked) return notify(tr('Unlock editing to place a color pin.'))
+    const at = world(p, view)
+    // The pin starts at the same screen size, then scales with the board.
+    const w = pinWidth / view.z
+    const h = pinHeight / view.z
+    const pin = item(
+      'palette',
+      tr('Color pin') + ' ' + hex.toUpperCase(),
+      rect(at.x - w / 2, at.y - h, w, h),
+      { colorPin: true, palette: [hex], pinCorner: pinCorner(p, aw, ah, options.colorFormats.length) },
+    )
+    change([...items, pin], undefined, undefined, at)
+    pick([pin.id])
+  }
   const pinned = (k: string) => options.toolbar.includes(k as Pin)
   const imports = (p?: Point, filter: (k: Pin) => boolean = () => true): Command[] => {
     const rows: Array<[Pin, Command]> = [
@@ -3148,10 +3247,10 @@ function App() {
       rows.push([
         'link',
         [
-          '新增連結',
+          tr('Add link'),
           () => {
             uploadAt.current = p
-            modalOpen('新增連結')
+            modalOpen('Add link')
           },
           '',
           editLocked,
@@ -3175,6 +3274,7 @@ function App() {
     pen: () => chooseTool('pen'),
     text: () => chooseTool('text'),
     erase: () => chooseTool('erase'),
+    eyedropper: () => chooseTool(tool === 'eyedropper' ? 'select' : 'eyedropper'),
     rectangle: () => chooseTool('rectangle'),
     line: () => chooseTool('line'),
     arrow: () => chooseTool('arrow'),
@@ -3197,16 +3297,15 @@ function App() {
     mindmap: tr('Add mind map'),
   }
   const coarse = browser?.useMatch('(any-pointer: coarse)')
-  const rowHeight = coarse ? clamp((innerHeight - 120) / 13, 28, 40) : innerHeight <= 470 ? 26 : 31
-  const room = Math.max(1, Math.floor((ah - 48) / (rowHeight + 1)) - 2)
+  const rowHeight = coarse ? clamp((innerHeight - 120) / 14, 28, 40) : innerHeight <= 470 ? 26 : 31
+  const rightRail = options.toolbarSide === 'right'
+  // Reserve the lower corner for zoom and settings when sharing that edge.
+  const reserve = rightRail ? (coarse ? 98 : 82) : 48
+  const room = Math.max(1, Math.floor((ah - reserve) / (rowHeight + 1)) - 2)
   const visible = options.toolbar.slice(0, options.toolbar.length > room ? room - 1 : room)
   const overflow = options.toolbar.slice(visible.length)
   const railRef = useRef<HTMLElement>(null)
-  const railHold = useRef(0)
-  const didHold = useRef(false)
-  function configureRail() {
-    modalOpen('tools')
-  }
+  const configureRail = () => modalOpen('tools')
   function moreTools() {
     const r = railRef.current!.getBoundingClientRect()
     menus.popup(
@@ -3214,11 +3313,11 @@ function App() {
         tooltip[k],
         buttons[k],
         '',
-        k !== 'snap' && editLocked,
+        k !== 'snap' && k !== 'eyedropper' && editLocked,
         undefined,
         k === 'snap' ? options.snapObjects : tool === k,
       ]),
-      { x: r.right + 4, y: r.bottom - 32 },
+      { x: rightRail ? r.left - 236 : r.right + 4, y: r.bottom - 32 },
     )
   }
   const undo: Command = [tr('Undo'), () => history(), 'Ctrl+Z', editLocked || !past.current.length, 'undo']
@@ -3314,12 +3413,23 @@ function App() {
     'rename',
     showNames,
   ]
+  const toggleGridSnap = () => updatePrefs({ snapGrid: !options.snapGrid })
+  const { showCanvasControls, snapGrid } = options
   const viewRows: Command[] = [
     ...fitRows,
     [tr('Snap to objects'), snapAction, '', false, undefined, options.snapObjects],
+    [tr('Snap to grid'), toggleGridSnap, '', false, 'grid', snapGrid],
     null,
     libraryRow,
     namesRow,
+    [
+      tr('Show bottom-right controls'),
+      () => updatePrefs({ showCanvasControls: !showCanvasControls }),
+      '',
+      false,
+      undefined,
+      showCanvasControls,
+    ],
     [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), 'Tab', false, 'view'],
     canvasGrid,
     ...(tabs.enabled && !detached
@@ -3720,7 +3830,7 @@ function App() {
           label.split('  ')[0],
           () => chooseTool(id),
           label.split('  ')[1],
-          editLocked,
+          editLocked && id !== 'eyedropper',
           id === 'box' ? 'newBox' : id,
         ])
     const more: Command[] = [...imports(undefined, (k) => k !== 'import' && !pinned(k)), ...drawing(false)]
@@ -4195,7 +4305,6 @@ function App() {
   useLayoutEffect(() => {
     actions.current = handlers
   })
-  const screenRect = rect(-80, -80, size.w + 160, size.h + 160)
   const plane = { x: 0, y: 0, z: view.z }
   // A fractional translation blends adjacent pixels across the whole layer.
   // Snap only the final paint offset, keeping zoom anchors and board coordinates precise.
@@ -4389,7 +4498,7 @@ function App() {
                 } else {
                   const text = e.dataTransfer.getData('text/plain')
                   if (url) void addURL(url.url, 'auto', '', at, undefined, url.hint)
-                  else dropText(text, at)
+                  else if (text.trim()) add([textEntry(text)], at)
                 }
               }}
               style={{
@@ -4463,7 +4572,7 @@ function App() {
                   <h2>{tr('Drop images, videos, audio, or 3D models here')}</h2>
                   <p>
                     {projects && !folder && !path
-                      ? '草稿會自動儲存在此瀏覽器。選「檔案 → 儲存」可下載專案檔。'
+                      ? tr('Drafts are saved in this browser. Choose File → Save to download the project.')
                       : tr('Press Ctrl + V to paste an image, text, or a URL')}
                   </p>
                   <div>
@@ -4486,9 +4595,12 @@ function App() {
                 }}
               >
                 {[...frames.values()].map(({ box, area, depth }) => {
-                  const r = display(area, plane)
+                  // Cull at the live zoom, but lay out the frame at the same
+                  // zoom as its children. The shared plane applies the rest.
+                  const live = display(area, plane)
+                  const r = scaleFrom ? display(area, { ...plane, z: layoutZoom }) : live
                   return (
-                    intersects(r, planeClip) && (
+                    intersects(live, planeClip) && (
                       <div
                         key={box.id}
                         data-expanded-box={box.id}
@@ -4523,7 +4635,7 @@ function App() {
                         const a =
                           !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
                         if (!viewer && !s && draft?.id === a.id) return null
-                        const r = display(a, plane)
+                        const r = display(a.colorPin ? pinBounds(a, options.colorFormats.length) : a, plane)
                         if (
                           a.kind !== 'video' &&
                           a.kind !== 'audio' &&
@@ -4536,6 +4648,7 @@ function App() {
                           <CanvasNode
                             key={(s?.project ?? project) + ':' + a.id}
                             a={playheads.pdfView(a)}
+                            pinFormats={a.colorPin ? options.colorFormats : undefined}
                             topicEditor={
                               a.kind === 'mindmap' && one?.id === a.id ? docs.topicEditor : undefined
                             }
@@ -4715,6 +4828,17 @@ function App() {
                 />
               )}
             </div>
+            {tool === 'eyedropper' && !space && !viewer && !busy && !modal && !picker && (
+              <ColorSampler
+                key={project + '/' + (folder?.id ?? '')}
+                ref={colorSampler}
+                width={aw}
+                height={ah}
+                formats={options.colorFormats}
+                place={placeColorPin}
+                notify={notify}
+              />
+            )}
             {!hidden && (
               <>
                 {folder && !inBoxTab && (
@@ -4730,30 +4854,12 @@ function App() {
                     {moveOut}
                   </div>
                 )}
-                <nav
-                  className="panel rail"
-                  ref={railRef}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    configureRail()
-                  }}
-                  onPointerDown={(e) => {
-                    didHold.current = false
-                    if (e.pointerType === 'touch')
-                      railHold.current = window.setTimeout(() => {
-                        didHold.current = true
-                        configureRail()
-                      }, 550)
-                  }}
-                  onPointerCancel={() => clearTimeout(railHold.current)}
-                  onPointerUp={() => clearTimeout(railHold.current)}
-                  onPointerLeave={() => clearTimeout(railHold.current)}
-                  onClickCapture={(e) => {
-                    if (didHold.current) {
-                      e.preventDefault()
-                      e.stopPropagation()
-                    }
-                  }}
+                <ToolRail
+                  key={options.toolbarSide + options.autoHideToolbar}
+                  side={options.toolbarSide}
+                  autoHide={options.autoHideToolbar}
+                  rail={railRef}
+                  configure={configureRail}
                 >
                   {tools.slice(0, 2).map(([k, Icon, title]) => (
                     <Button
@@ -4778,7 +4884,7 @@ function App() {
                                 key={k}
                                 cls={k === 'snap' ? 'snapToggle' : ''}
                                 title={tooltip[k]}
-                                disabled={editLocked && k !== 'snap'}
+                                disabled={editLocked && k !== 'snap' && k !== 'eyedropper'}
                                 active={k === 'snap' ? options.snapObjects : !space && tool === k}
                                 onClick={buttons[k]}
                               >
@@ -4795,7 +4901,7 @@ function App() {
                       <Ellipsis />
                     </Button>
                   )}
-                </nav>
+                </ToolRail>
                 {!draft && !active && (toolsStyle || tool === 'text') && (
                   <div
                     className="format quick panel"
@@ -4813,49 +4919,62 @@ function App() {
                     {format}
                   </div>
                 )}
-                <div className="bottom">
-                  <div className="panel zoom">
-                    <Button title={tr('Zoom out')} onClick={() => zoomBy(1 / 1.2)}>
-                      <Minus />
-                    </Button>
-                    <button
-                      title={tr('Reset to 100%')}
-                      className="percent"
-                      onClick={() => zoomBy(1 / view.z)}
-                    >
-                      {Math.round(view.z * 100)}%
-                    </button>
-                    <Button title={tr('Zoom in')} onClick={() => zoomBy(1.2)}>
-                      <Plus />
-                    </Button>
-                    <i />
-                    <Button title={tr('Fit all  0')} onClick={() => focus()}>
-                      <Scan />
-                    </Button>
-                    <Button
-                      cls="snapToggle"
-                      title={tr('Snap to grid')}
-                      active={options.snapGrid}
-                      onClick={() => updatePrefs({ snapGrid: !options.snapGrid })}
-                    >
-                      <Grid3X3 />
-                    </Button>
-                    <Button
-                      cls="editLock"
-                      active={editLocked}
-                      title={(editLocked ? tr('Unlock editing') : tr('Lock editing')) + '  Ctrl+R'}
-                      onClick={toggleEditLock}
-                    >
-                      {editLocked ? <Lock /> : <LockOpen />}
-                    </Button>
+                {(showCanvasControls || snapGrid || editLocked) && (
+                  <div className="bottom">
+                    <div className={showCanvasControls ? 'panel zoom' : 'floatingToggles'}>
+                      {showCanvasControls && (
+                        <>
+                          <Button title={tr('Zoom out')} onClick={() => zoomBy(1 / 1.2)}>
+                            <Minus />
+                          </Button>
+                          <button
+                            title={tr('Reset to 100%')}
+                            className="percent"
+                            onClick={() => zoomBy(1 / view.z)}
+                          >
+                            {Math.round(view.z * 100)}%
+                          </button>
+                          <Button title={tr('Zoom in')} onClick={() => zoomBy(1.2)}>
+                            <Plus />
+                          </Button>
+                          <i />
+                          <Button title={tr('Fit all  0')} onClick={() => focus()}>
+                            <Scan />
+                          </Button>
+                        </>
+                      )}
+                      {(showCanvasControls || snapGrid) && (
+                        <Button
+                          cls={showCanvasControls ? 'snapToggle' : 'snapToggle panel'}
+                          title={tr('Snap to grid')}
+                          active={snapGrid}
+                          onClick={toggleGridSnap}
+                        >
+                          <Grid3X3 />
+                        </Button>
+                      )}
+                      {(showCanvasControls || editLocked) && (
+                        <Button
+                          cls={showCanvasControls ? 'editLock' : 'editLock panel'}
+                          active={editLocked}
+                          title={(editLocked ? tr('Unlock editing') : tr('Lock editing')) + '  Ctrl+R'}
+                          onClick={toggleEditLock}
+                        >
+                          {editLocked ? <Lock /> : <LockOpen />}
+                        </Button>
+                      )}
+                    </div>
+                    {showCanvasControls && (
+                      <Button title={tr('Settings  Ctrl ,')} cls="panel" onClick={settings}>
+                        <Settings2 />
+                      </Button>
+                    )}
                   </div>
-                  <Button title={tr('Settings  Ctrl ,')} cls="panel" onClick={settings}>
-                    <Settings2 />
-                  </Button>
-                </div>
+                )}
                 {drawer && (
                   <Library
-                    key={folder?.id ?? project}
+                    rightRail={rightRail}
+                    key={'library:' + (folder?.id ?? project)}
                     list={
                       gesture.current?.type === 'orbit'
                         ? level
@@ -4899,7 +5018,8 @@ function App() {
                   !active &&
                   !modal && (
                     <QuickBar
-                      key={project}
+                      rightRail={rightRail}
+                      key={'quick:' + project}
                       revision={quickRevision}
                       drawer={drawer}
                       modelMode={canvasEdit?.modelMode}
@@ -4921,7 +5041,7 @@ function App() {
               </>
             )}
             {reader.controls}
-            {viewer && browser && <browser.OpenButton open={() => modalOpen('開啟專案')} />}
+            {viewer && browser && <browser.OpenButton open={() => modalOpen('Open project')} />}
             {hidden && !viewer && (
               <button
                 className="restore panel"
@@ -5056,8 +5176,8 @@ function App() {
               </div>
             </div>
           )}
-          {browser && projects && browser.panels.includes(modal) && (!viewer || modal === '開啟專案') && (
-            <Modal title={modal} close={() => D('')}>
+          {browser && projects && browser.isPanel(modal) && (!viewer || modal === 'Open project') && (
+            <Modal title={tr(modal)} close={() => D('')}>
               <browser.WebPanel
                 name={modal}
                 projects={projects}
@@ -5128,7 +5248,7 @@ function App() {
               <div className="panel" role="status">
                 {savePercent === undefined ? <span className="spin" /> : null}
                 {conversion?.status ?? busy}
-                {conversion && <CloseButton title="取消轉檔" onClick={() => conversion.controller.abort()} />}
+                {conversion && <CloseButton title={tr('Cancel conversion')} onClick={() => conversion.controller.abort()} />}
                 {savePercent !== undefined && (
                   <>
                     <div

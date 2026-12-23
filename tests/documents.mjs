@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { localBuild } from './webFixture.mjs'
@@ -70,11 +71,11 @@ const run = async (web) => {
     const basic = ['畫筆', '文字', '擦除筆跡', 'Box', '吸附物件']
     const checkPreview = async (expected) => {
       await use('預覽工具列')
-      assert.equal(await el('.pinGroup button').count(), 13)
+      assert.equal(await el('.pinGroup button').count(), 14)
       const names = await checked.evaluateAll((buttons) => buttons.map((b) => b.ariaLabel))
       assert.deepEqual(names.sort(), [...basic, ...expected].sort())
     }
-    const art = ['矩形', '直線', '箭頭', '匯入素材', '色票']
+    const art = ['取色器', '矩形', '直線', '箭頭', '匯入素材', '色票']
     const writing = ['連結', 'Markdown', '心智圖']
     await choose('插畫與設計')
     await checkPreview(art)
@@ -205,6 +206,20 @@ const run = async (web) => {
     const pick = async (node) => (web ? node.tap() : node.click())
     await p.mouse.click(125, 660)
     assert.equal(await el('.topicEditor').count(), 0)
+    // Folding can replace the QuickBar. The library must keep its own identity.
+    await key('Control+l')
+    const library = el('.library')
+    await library.waitFor()
+    const original = await library.elementHandle()
+    for (let i = 0; i < 8; i++) {
+      await pick(el('.node.mindmap [data-fold="0"]'))
+      assert.equal(await el('.node.mindmap [data-topic]').count(), i % 2 ? 4 : 1)
+      assert.equal(await library.count(), 1)
+      assert.ok(await original.evaluate((frame) => frame.isConnected))
+    }
+    await p.mouse.click(125, 660)
+    await key('Control+l')
+    assert.equal(await library.count(), 0)
     await pick(child)
     const plus = el('.node.mindmap [data-add="1"]')
     await plus.waitFor()
@@ -462,6 +477,57 @@ async function checkQuickPosition(web) {
     await p.close()
   }
 }
+async function checkNotePaste(web) {
+  const p = await launch(web, false, true)
+  const paste = (types, target = '.board') =>
+    p.locator(target).first().evaluate((el, types) => {
+      const data = new DataTransfer()
+      for (const [type, value] of Object.entries(types)) data.setData(type, value)
+      return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, types)
+  try {
+    await p.locator('.empty').waitFor()
+    await p.mouse.move(500, 386)
+    const note = p.locator('.node.markdown')
+    const source = '# 海岸\n\n- [x] **構圖**\n- 光影\n\n[參考](https://youtu.be/abcdefghijk)'
+    await paste({
+      'text/plain': source.replaceAll('\n', '\r\n'),
+      'text/html': '<a href="https://youtu.be/abcdefghijk">參考</a>',
+    })
+    await note.locator('strong').waitFor()
+    assert.equal(await note.locator('h1').innerText(), '海岸')
+    await note.locator('.mdLines span').first().waitFor()
+    assert.equal((await note.boundingBox()).width, 720)
+    assert.equal(await p.locator('.node.text, .node.video, .node.link').count(), 0)
+    await p.keyboard.press('Control+z')
+    await note.waitFor({ state: 'detached' })
+    assert.equal(await p.evaluate(() => CSS.highlights.has('goref-note-ink')), false)
+    await p.keyboard.press('Control+y')
+    await note.locator('strong').waitFor()
+    await note.click()
+    await p.getByRole('button', { name: '編輯 Markdown', exact: true }).first().click()
+    const input = p.locator('textarea.mdInput')
+    assert.equal(await input.inputValue(), source)
+    assert.equal(await paste({ 'text/plain': '# 只貼到編輯器' }, 'textarea.mdInput'), true)
+    assert.equal(await note.count(), 1)
+    await input.fill(source + '\n\n## 修改')
+    await p.getByRole('button', { name: '套用', exact: true }).first().click()
+    await note.locator('h2').waitFor()
+    await paste({ 'text/markdown': '沒有標記的筆記', 'text/plain': 'fallback' })
+    await note.filter({ hasText: '沒有標記的筆記' }).waitFor()
+    await paste({ 'text/plain': '普通文字\n第二行' })
+    await p.locator('.node.text').waitFor()
+    const { items } = parse(await download(p, () => p.keyboard.press('Control+s')))
+    assert.deepEqual(items.map((a) => a.kind), ['markdown', 'markdown', 'text'])
+    assert.equal(items[0].text, source + '\n\n## 修改')
+    assert.equal(items[0].noteWidth, 720)
+    assert.equal(items[1].text, '沒有標記的筆記')
+    assert.equal(items[2].text, '普通文字\n第二行')
+    console.log('PASS', web ? 'tablet' : 'desktop', 'Markdown paste, editor, undo, save and plain text')
+  } finally {
+    await p.close()
+  }
+}
 async function checkNoteSize(web) {
   const p = await launch(web, false, true)
   const save = () => download(p, () => p.keyboard.press('Control+s'))
@@ -520,7 +586,23 @@ async function checkNoteSize(web) {
     await p.getByRole('menuitem', { name: '其他工具' }).click()
     await p.getByRole('menuitem', { name: '新增 Markdown' }).click()
     await p.mouse.click(500, 380)
-    await p.locator('textarea.mdInput').fill(('## New\n\n' + '海岸'.repeat(14) + '1\n\n').repeat(60))
+    const table =
+      '|線索|篇號|畫面裡的變化|\n|---|---|---|\n' +
+      Array.from(
+        { length: 140 },
+        (_, i) =>
+          '|第 ' + (i + 1) + ' 列|002 → 018 → 037 → 062|一個人拿兩個，兩個人拿三個。最後一格用同一個鏡位。|',
+      ).join('\n')
+    // Mixed blocks exercise native checkbox metrics and line wrapping. Even
+    // a tiny change in block height can displace a table far down the note.
+    const section = [
+      '## New',
+      '海岸'.repeat(14) + '1',
+      '> 燈塔 **Light**',
+      '- [x] 草稿\n- [ ] second pass',
+      '---',
+    ].join('\n\n')
+    await p.locator('textarea.mdInput').fill((section + '\n\n').repeat(60) + table)
     await p.getByRole('button', { name: '套用', exact: true }).first().click()
     await node.locator('h2').nth(30).waitFor({ state: 'attached' })
     await node.click()
@@ -539,21 +621,13 @@ async function checkNoteSize(web) {
     await note.evaluate((el) => (el.scrollTop = el.querySelectorAll('h2')[30].offsetTop - 4))
     await drag(52, 42)
     assert.ok((await scale()) > 1)
-    await p.waitForFunction(() => {
-      const el = document.querySelector('.mdScale')
-      const style = getComputedStyle(el)
-      return style.transform === 'none' && Number(style.zoom) > 1
-    })
     assert.ok(Math.abs((await anchor()) - 4) < 2)
     assert.equal(await node.locator('.mdScale').evaluate((el) => el.offsetWidth), 485)
     assert.ok(
       Math.abs((await node.locator('.mdPage').boundingBox()).width - (await node.boundingBox()).width) < 1,
     )
     await p.keyboard.press('Control+z')
-    await p.waitForFunction(() => {
-      const style = getComputedStyle(document.querySelector('.mdScale'))
-      return style.transform === 'none' && Number(style.zoom) === 1
-    })
+    await p.waitForFunction(() => document.querySelector('.mdPage').getBoundingClientRect().width === 485)
     assert.equal(await scale(), 1)
     assert.ok(Math.abs((await anchor()) - 4) < 2)
     await p.mouse.move(105, 575)
@@ -561,24 +635,154 @@ async function checkNoteSize(web) {
     await p.waitForFunction(() => document.querySelector('.mdScale').getBoundingClientRect().width < 480)
     const sample = () =>
       note.evaluate((page) => {
-        const style = getComputedStyle(page.parentElement)
         const r = page.querySelectorAll('h2')[30].getBoundingClientRect()
-        return { zoom: Number(style.zoom), transform: style.transform, x: r.x, y: r.y, w: r.width }
+        return { zoom: page.getBoundingClientRect().width / page.offsetWidth, x: r.x, y: r.y, w: r.width }
       })
     const small = await sample()
     assert.ok(small.zoom < 1 && small.zoom > 0.5)
-    assert.equal(small.transform, 'none')
     await p.waitForTimeout(240)
     assert.deepEqual(await sample(), small)
     assert.ok(Math.abs((await anchor()) - 4) < 2)
+    // A table is a single reading block. Pinning its top alone cannot prevent
+    // small rounding errors accumulating across the rows above the viewport.
+    await p.locator('.percent').click()
+    await note.evaluate((page) => {
+      const row = page.querySelectorAll('tbody tr')[69]
+      page.scrollTop += row.getBoundingClientRect().top - page.getBoundingClientRect().top - 6
+    })
+    const reading = () =>
+      note.evaluate((page) => {
+        const r = page.getBoundingClientRect()
+        const rows = [...page.querySelectorAll('tbody tr')]
+        const row = rows[69]
+        const visible = rows.filter((el) => {
+          const cell = el.getBoundingClientRect()
+          return cell.top < r.bottom && cell.bottom > r.top
+        })
+        // Preserve half-pixel offsets instead of rounding 5.49999 and 5.5
+        // to different whole pixels after applying the inverse transform.
+        const offset = ((row.getBoundingClientRect().top - r.top) * page.offsetWidth) / r.width
+        return {
+          first: visible[0].rowIndex,
+          last: visible.at(-1).rowIndex,
+          offset: Math.round(offset * 100) / 100,
+          columns: [...row.cells].map((cell) => cell.offsetWidth),
+          height: page.scrollHeight,
+          scroll: page.scrollTop,
+          density: getComputedStyle(page.parentElement).zoom,
+        }
+      })
+    const initial = await reading()
+    assert.ok(Math.abs(initial.offset - 6) < 1)
+    const card = await node.boundingBox()
+    const clientX = card.x + card.width / 2,
+      clientY = card.y + card.height / 2
+    for (const [steps, deltaY, expected] of [
+      [1, 170, 0.75],
+      [2, 140, 0.46],
+      [5, -100, 1.09],
+      [2, -170, 1.94],
+      [2, -170, 3.46],
+      [2, -170, 6.17],
+      [6, 170, 1.09],
+      [5, 100, 0.46],
+      [2, -140, 0.75],
+    ]) {
+      for (let i = 0; i < steps; i++) {
+        await p.locator('.board').dispatchEvent('wheel', { clientX, clientY, deltaY })
+      }
+      await p.waitForTimeout(240)
+      assert.ok(Math.abs((await scale()) - expected) < 0.02)
+      assert.deepEqual(await reading(), initial)
+      if (expected < 1.25) {
+        // The final text must be native-sized, anchored to the visible table
+        // row, and bounded by the viewport even for hundreds of rows.
+        const ink = node.locator('.mdLines')
+        await ink.locator('span').first().waitFor()
+        const painted = await ink.evaluate((layer) => ({
+          zoom: Number(layer.style.zoom),
+          count: layer.childElementCount,
+          top: layer.getBoundingClientRect().top,
+          inert: layer.inert,
+        }))
+        assert.ok(Math.abs(painted.zoom - (await scale())) < 0.001)
+        assert.ok(painted.inert && painted.count < 140)
+        assert.ok(Math.abs(painted.top - (await note.boundingBox()).y) < 1)
+        const body = (await ink.textContent()).replaceAll(/\s/g, '')
+        assert.ok(body.includes('第70列') && !body.includes('第1列'))
+      } else {
+        assert.equal(await node.locator('.mdLines span').count(), 0)
+      }
+      if (expected === 0.75 || expected > 3) {
+        // Sample inside the table, away from selection handles and the
+        // scrollbar. Light grid lines cannot pass the contrast threshold.
+        assert.equal(await note.evaluate((page) => getComputedStyle(page).textRendering), 'auto')
+        const clip = { x: Math.round(clientX) - 130, y: Math.round(clientY) - 90, width: 260, height: 180 }
+        const pixels = await sharp(await p.screenshot({ clip, scale: 'css' })).greyscale().raw().toBuffer()
+        let edges = 0
+        for (let i = clip.width; i < pixels.length; i++) {
+          if (Math.abs(pixels[i] - pixels[i - clip.width]) > 115) edges++
+        }
+        assert.ok(edges > 50, 'Blurred Markdown glyphs after zoom: ' + edges + ' sharp edges')
+      }
+    }
     console.log(
       'PASS',
       web ? 'web' : 'desktop',
-      'import size, Alt resize, native text zoom, reading position, undo and cross-build reopen',
+      'import size, Alt resize, stable table zoom, reading position, undo and cross-build reopen',
     )
   } finally {
     await p.close()
   }
+}
+// A visible Markdown note triggers the shared zoom transform even on small
+// boards. Check intermediate frames, since the settled layout can look fine.
+async function checkBoxZoom(p) {
+  const result = await p.locator('.inlineBox').evaluate(async (panel) => {
+    const board = panel.closest('.board')
+    const folder = board.querySelector('.node.box')
+    const child = board.querySelector('.node.markdown')
+    const start = folder.getBoundingClientRect()
+    const area = panel.getBoundingClientRect()
+    const content = child.getBoundingClientRect()
+    let drift = 0,
+      smallest = 1
+    function sample() {
+      const box = folder.getBoundingClientRect()
+      const scale = box.width / start.width
+      smallest = Math.min(smallest, scale)
+      for (const [element, initial] of [
+        [panel, area],
+        [child, content],
+      ]) {
+        const r = element.getBoundingClientRect()
+        drift = Math.max(
+          drift,
+          Math.abs(r.x - box.x - (initial.x - start.x) * scale),
+          Math.abs(r.y - box.y - (initial.y - start.y) * scale),
+          Math.abs(r.width - initial.width * scale),
+          Math.abs(r.height - initial.height * scale),
+        )
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      board.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          clientX: start.x + start.width / 2,
+          clientY: start.y + start.height / 2,
+          deltaY: i < 6 ? 100 : -100,
+        }),
+      )
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      sample()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 220))
+    sample()
+    return { drift, smallest }
+  })
+  assert.ok(result.smallest < 0.5 && result.drift < 1, JSON.stringify(result))
 }
 async function checkBoxDocument(web, kind) {
   const p = await launch(web, false, true)
@@ -614,6 +818,7 @@ async function checkBoxDocument(web, kind) {
     await content.waitFor()
     await p.mouse.click(966, 630)
     if (md) {
+      await checkBoxZoom(p)
       const note = node.locator('.mdPage')
       const thumb = () => note.evaluate((el) => getComputedStyle(el).scrollbarColor)
       const idle = await thumb()
@@ -630,6 +835,7 @@ async function checkBoxDocument(web, kind) {
       await p.mouse.wheel(0, 112)
       await p.waitForFunction(() => document.querySelector('.mdPage').scrollTop > 0)
       const top = await note.evaluate((el) => el.scrollTop)
+      assert.ok(Math.abs(top - 112) < 1, 'Document density must not slow down wheel scrolling')
       await p.mouse.click(966, 630)
       assert.equal(await thumb(), idle)
       assert.equal(await note.evaluate((el) => el.scrollTop), top)
@@ -737,7 +943,7 @@ async function checkGuideAndExtraction(web) {
     await key('F1')
     const guide = p.locator('.controlsGuide')
     await guide.locator('.keys').waitFor()
-    assert.equal(await guide.locator('.gesture svg').count(), 13)
+    assert.equal(await guide.locator('.gesture svg').count(), 14)
     assert.doesNotMatch(await p.locator('dialog').innerText(), /第三方授權|拖入檔案/)
     await shot(p, 'guide-' + web)
     await p.setViewportSize({ width: 768, height: 1024 })
@@ -933,6 +1139,7 @@ async function checkTextAndPalette(web) {
 }
 try {
   for (const web of [true, false]) {
+    await checkNotePaste(web)
     await checkGuideAndExtraction(web)
     await checkTextZoom(web)
     await checkQuickPosition(web)

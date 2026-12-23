@@ -143,7 +143,7 @@ Drop a GLB, self-contained glTF, OBJ, or STL file onto the canvas, or use Ctrl +
 | Alt + middle-drag | Pan within the frame |
 | Alt + right-drag | Enable lighting and move the key light. A solid dot on the light sphere indicates the front, a hollow dot the back |
 | Alt + wheel with one model selected | Zoom the model inside its frame |
-| QuickBar sun | Toggle lighting. Unlit shows base colors, textures, vertex colors, and emission |
+| QuickBar sun | Toggle lighting. Unlit shows base colors, textures (including legacy glTF diffuse maps), and vertex colors. It also supports models that store their colors only in emission. |
 | QuickBar reset arrow | Reset the camera |
 | Esc during a drag | Cancel the adjustment |
 
@@ -218,7 +218,8 @@ Trimmed audio becomes 16-bit PCM WAV. Cropped stills, models, palettes, shapes, 
 ### Clipboard
 
 - **Ctrl + C** and **Ctrl + V** copy editable items between boards, Boxes, tabs, and detached windows in one GoRef session. The group is centered at the destination pointer, preserving relative positions, hierarchy, text runs, and the camera and lighting of uncropped models. The context menu also lets you paste at a specific location.
-- **Ctrl + D** duplicates directly without replacing the clipboard. While editing text, copy and paste operate on the text selection.
+- Paste Markdown onto the canvas with **Ctrl + V** to create an editable note. GoRef recognizes headings, bold text, lists, tables, and fenced code even when the source app only supplies plain text. Ordinary paragraphs create text objects and standalone URLs retain their usual behavior. Inside a text or Markdown editor, pasting inserts content at the cursor.
+- **Ctrl + D** duplicates directly without replacing the clipboard.
 - Independent GoRef processes exchange standard Windows clipboard formats. In Explorer, uncropped local images, videos, audio, and models paste as original files. Canvas scaling, grayscale previews, and camera changes are not applied to those files.
 - Other applications receive plain text, URLs, or a combined PNG for palettes, shapes, and strokes. Applications that only read bitmap data may show a white background. Drop external plain text to create a text object.
 - Embedded files are extracted to GoRef's Clipboard cache for Explorer. Large files need temporary space. A later cache write removes old staged files after seven days.

@@ -1,5 +1,32 @@
 # GoRef changelog
 
+## 1.12.0
+
+GoRef 1.12.0 adds an eyedropper and movable color pins to Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+### Sample colors on the canvas
+
+- Press **I** to use the eyedropper. Click to place a pin, or hold and drag to inspect pixels with a magnifier. Release the preview without leaving a pin. Grayscale preview also affects the sampled color.
+- Drag a pin to sample a new spot. Click a value on its card to copy it. Choose which of HLS, HSV, RGB and HEX to display in **Settings → Interaction**.
+
+### Customize the workspace
+
+- In **Settings → Appearance**, move the toolbar to either side, hide it automatically or turn off the bottom-right controls. Active indicators such as the canvas lock remain visible.
+- Move the pointer toward the edge to reveal the hidden toolbar. On a touchscreen, tap the edge handle.
+- Web menus, local project controls and touch preferences now follow the selected language.
+
+### Canvas improvements
+
+- Paste Markdown directly onto the canvas to create an editable note. Ordinary text and standalone links keep their usual behavior.
+- Zoom through long notes more smoothly while keeping line breaks, tables and reading positions stable. Small text is sharper in Chromium-based browsers and the Windows app.
+- Expanded Box frames stay aligned with their contents during rapid zooming. Dragging an open nested Box moves the folder and its contents together.
+- Dragging a selection entirely inside a hollow rectangle leaves the outline unselected. Folding mind map branches no longer duplicates the asset library.
+- Unlit mode restores diffuse textures in older glTF models and preserves base colors on materials with emission.
+
+### Windows downloads
+
+Choose `GoRef_1.12.0_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.12.0_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.11.1
 
 GoRef 1.11.1 fixes a Box layout issue when switching tabs on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).

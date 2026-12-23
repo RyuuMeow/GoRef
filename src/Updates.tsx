@@ -122,6 +122,11 @@ export function About({ auto, change }: { auto: boolean; change: (s: boolean) =>
         >
           {tr('Third-party licenses')}
         </button>
+        {webBuild && (
+          <a href={import.meta.env.BASE_URL + 'FFMPEG.txt'} target="_blank" rel="noreferrer">
+            FFmpeg <ArrowUpRight />
+          </a>
+        )}
       </div>
       {legal && (
         <pre tabIndex={0} className="legalCopy">

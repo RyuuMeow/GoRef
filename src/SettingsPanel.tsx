@@ -1,8 +1,9 @@
 import { FavoriteSettings } from './ToolSetup'
-import { PanelLeft } from 'lucide-react'
+import { PanelLeft, PanelRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { webBuild } from './platform.ts'
 import { Choice } from './Choice.tsx'
 import { Toggle } from './SettingsToggle.tsx'
+import { colorFormats } from './paint'
 import { About } from './Updates.tsx'
 import { tr, localized, parseLanguage, languages, systemLanguage } from './i18n.ts'
 import { invoke } from '@tauri-apps/api/core'
@@ -11,6 +12,10 @@ import {
   Info,
   Files,
   Grid2X2,
+  Minus,
+  Plus,
+  Lock,
+  Scan,
   Palette,
   MousePointer2,
   Check,
@@ -303,6 +308,9 @@ export function SettingsPanel({
     { ...studioDefault, modelBackground: canvasDefault.modelBackground, bakeWidth: 2048 },
     {
       autoHideTitlebar: appDefault.autoHideTitlebar,
+      toolbarSide: appDefault.toolbarSide,
+      autoHideToolbar: appDefault.autoHideToolbar,
+      showCanvasControls: appDefault.showCanvasControls,
       language: appDefault.language,
       theme: appDefault.theme,
       accent: appDefault.accent,
@@ -314,6 +322,7 @@ export function SettingsPanel({
       pauseTabs: true,
       wheel: appDefault.wheel,
       paletteSize: appDefault.paletteSize,
+      colorFormats: appDefault.colorFormats,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
       quick: appDefault.quick,
@@ -343,7 +352,7 @@ export function SettingsPanel({
           </div>
         ))}
       </nav>
-      <div className="preferencesBody" key={page}>
+      <div className={'preferencesBody' + (page === 4 ? ' interactionPrefs' : '')} key={page}>
         {v.editLocked && page < 3 && (
           <p>
             {tr('Editing is locked. Unlock it at the lower right of the canvas to change project settings.')}
@@ -499,12 +508,48 @@ export function SettingsPanel({
               on={v.autoHideTitlebar}
               change={(autoHideTitlebar) => update({ autoHideTitlebar })}
             />
+            <Segment
+              name={tr('Toolbar position')}
+              options={[
+                ['left', tr('Left'), PanelLeft],
+                ['right', tr('Right'), PanelRight],
+              ]}
+              value={v.toolbarSide}
+              change={(toolbarSide) => update({ toolbarSide })}
+            />
+            <Toggle
+              name={tr('Auto-hide toolbar')}
+              on={v.autoHideToolbar}
+              change={(autoHideToolbar) => update({ autoHideToolbar })}
+            />
+            <Toggle
+              name={tr('Show bottom-right controls')}
+              on={v.showCanvasControls}
+              change={(showCanvasControls) => update({ showCanvasControls })}
+            />
             <h4>{tr('Preview')}</h4>
-            <div className="stylePreview" style={gridStyle(v)}>
-              <div className="previewTools">
-                <MousePointer2 />
-                <Grid2X2 />
-                <Palette />
+            <div className="stylePreview" style={gridStyle(v)} data-side={v.toolbarSide}>
+              {v.autoHideToolbar ? (
+                <div className="previewHandle">
+                  {v.toolbarSide === 'left' ? <ChevronRight /> : <ChevronLeft />}
+                </div>
+              ) : (
+                <div className="previewTools">
+                  <MousePointer2 />
+                  <Grid2X2 />
+                  <Palette />
+                </div>
+              )}
+              <div className="previewControls" aria-hidden="true">
+                {v.showCanvasControls && (
+                  <>
+                    <Minus />
+                    <Plus />
+                    <Scan />
+                  </>
+                )}
+                {v.snapGrid && <Grid2X2 />}
+                {v.editLocked && <Lock />}
               </div>
               <div className="sampleSelection">
                 <span />
@@ -516,7 +561,6 @@ export function SettingsPanel({
           </>
         )}
         {page === 7 && <FavoriteSettings value={v.toolbar} change={(toolbar) => update({ toolbar })} />}
-        {extra?.(page)}
         {page === 6 && <About auto={v.autoUpdate} change={(autoUpdate) => update({ autoUpdate })} />}
         {page === 5 && (
           <>
@@ -614,6 +658,7 @@ export function SettingsPanel({
         )}
         {page === 4 && (
           <>
+            <h4>{tr('Startup and tabs')}</h4>
             <Segment
               name={tr('On startup')}
               value={v.blank}
@@ -650,6 +695,7 @@ export function SettingsPanel({
                 />
               </>
             )}
+            <h4>{tr('Canvas and tools')}</h4>
             <Range
               name={tr('Scroll zoom speed')}
               value={v.wheel}
@@ -666,22 +712,36 @@ export function SettingsPanel({
               unit=""
               change={(paletteSize) => update({ paletteSize })}
             />
+            <Row name={tr('Eyedropper values')}>
+              <div className="sampleFormats" role="group" aria-label={tr('Eyedropper values')}>
+                {colorFormats.map((key) => {
+                  const selected = v.colorFormats.includes(key)
+                  return (
+                    <button
+                      key={key}
+                      role="checkbox"
+                      aria-checked={selected}
+                      onClick={() =>
+                        update({
+                          colorFormats: selected
+                            ? v.colorFormats.filter((k) => k !== key)
+                            : [...v.colorFormats, key],
+                        })
+                      }
+                    >
+                      <span>{selected && <Check />}</span>
+                      {key}
+                    </button>
+                  )
+                })}
+              </div>
+            </Row>
             <Range
               name={tr('Stroke stabilization')}
               value={v.stabilization}
               lo={0}
               hi={100}
               change={(stabilization) => update({ stabilization })}
-            />
-            <Segment
-              name={tr('Double-click a Box')}
-              value={v.boxOpen}
-              options={[
-                ['page', tr('Switch page')],
-                ['tab', tr('Separate tab')],
-                ['expand', tr('Expand below')],
-              ]}
-              change={(boxOpen) => update({ boxOpen })}
             />
             <Segment
               name={tr('Show QuickBar after selecting')}
@@ -696,6 +756,17 @@ export function SettingsPanel({
               name={tr('Pan with Select when editing is locked')}
               on={v.panWhenLocked}
               change={(panWhenLocked) => update({ panWhenLocked })}
+            />
+            <h4>{tr('Objects and playback')}</h4>
+            <Segment
+              name={tr('Double-click a Box')}
+              value={v.boxOpen}
+              options={[
+                ['page', tr('Switch page')],
+                ['tab', tr('Separate tab')],
+                ['expand', tr('Expand below')],
+              ]}
+              change={(boxOpen) => update({ boxOpen })}
             />
             <Segment
               name={tr('Click an asset in the library to locate it')}
@@ -722,6 +793,7 @@ export function SettingsPanel({
             </p>
           </>
         )}
+        {extra?.(page)}
       </div>
     </section>
   )

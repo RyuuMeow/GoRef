@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import station from '../../tests/media/station.webp'
 import coat from '../../tests/media/coat.webp'
 import fog from '../../tests/media/fog.webp'
@@ -13,7 +14,14 @@ export async function example(): Promise<Board> {
   const narrow = innerWidth / innerHeight < 0.68
   const portrait = innerWidth / innerHeight < 1.1
   const files = { station, coat, fog, tower, structure, surf }
-  const names = ['海岸觀測站', '橘色防風衣', '海霧', '信號塔', '光影與結構', '浪潮']
+  const names = [
+    tr('Coastal observatory'),
+    tr('Orange windbreaker'),
+    tr('Sea mist'),
+    tr('Signal tower'),
+    tr('Light and structure'),
+    tr('Waves'),
+  ]
   const layout = narrow
     ? ([
         rect(0, 0, 420, 280),
@@ -49,7 +57,7 @@ export async function example(): Promise<Board> {
   const items = await Promise.all(
     Object.entries(files).map(async ([key, url], i) => {
       const response = await fetch(url)
-      if (!response.ok) throw Error('無法載入範例素材')
+      if (!response.ok) throw Error(tr('Could not load example assets'))
       const blob = await response.blob()
       const video = key === 'surf'
       const file = new File([blob], key + (video ? '.mp4' : '.webp'), {
@@ -84,10 +92,10 @@ export async function example(): Promise<Board> {
   ])
     arrow.append(pt(x + a * s, y + b * s))
   items.push(
-    item('palette', '海岸色票', layout[6], {
+    item('palette', tr('Coastal palette'), layout[6], {
       palette: ['#18383e', '#38616a', '#879fa0', '#bdccc6', '#eae0c7', '#ed5c24'],
     }),
-    { ...arrow.draw(), name: '箭頭' },
+    { ...arrow.draw(), name: tr('Arrow') },
     item('text', 'Warm accent', rect(x + 84 * s, y + 9 * s, 173 * s, 46 * s), {
       script: true,
       color,
@@ -100,7 +108,7 @@ export async function example(): Promise<Board> {
 
 export async function openBoard(file: File) {
   const data = await load(file, false, true)
-  if (!data) throw Error('無法開啟專案')
+  if (!data) throw Error(tr('Could not open the project'))
   const { board } = data
   if (
     board.items.some(
@@ -112,7 +120,7 @@ export async function openBoard(file: File) {
     )
   ) {
     await discard(board.items.flatMap((a) => (a.asset ? [a.asset] : [])))
-    throw Error('專案包含尚未支援的物件或設定，請用桌面版開啟。')
+    throw Error(tr('This project contains unsupported objects or settings. Open it in the desktop app.'))
   }
   return board
 }
@@ -124,13 +132,14 @@ export async function media(files: File[], signal?: AbortSignal, progress?: (i: 
     for (const file of files) {
       signal?.throwIfAborted()
       const kind = kindOf(file.name)
-      if (kind === 'link') throw Error('請選擇圖片、影片、音訊、3D 模型、PDF 或 Markdown')
+      if (kind === 'link')
+        throw Error(tr('Choose an image, video, audio file, 3D model, PDF or Markdown file'))
       const asset = await fromFile(file)
       assets.push(asset)
       const a = await probe(item(kind, file.name, rect(0, 0, 1, 1), { asset }), signal)
       signal?.throwIfAborted()
       if (kind === 'audio' ? !a.duration : !['model', 'markdown', 'pdf'].includes(kind) && !a.naturalW)
-        throw Error('瀏覽器無法解碼「' + file.name + '」')
+        throw Error(tr('This browser cannot decode “{name}”').replace('{name}', () => file.name))
       if (kind === 'markdown') await discard([asset])
       elements.push(a)
       progress?.(elements.length)

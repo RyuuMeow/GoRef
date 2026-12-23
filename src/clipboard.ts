@@ -2,6 +2,7 @@ import { tr } from './i18n.ts'
 import { bounds, inkScale, type Item } from './model.ts'
 import { uncrop } from './crop.ts'
 import { strokePattern, shapePaths } from './paths.ts'
+import { pinPath } from './paint.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from './storage.ts'
 
@@ -43,7 +44,19 @@ export function raster(tree: Item[]) {
       ctx.clip()
     }
     ctx.translate(full.x, full.y)
-    if (a.kind === 'palette') {
+    if (a.colorPin && a.palette) {
+      const pin = new Path2D(pinPath)
+      ctx.scale(full.w / 32, full.h / 40)
+      ctx.fillStyle = 'white'
+      ctx.fill(pin)
+      ctx.beginPath()
+      ctx.arc(16, 16, 11, 0, 2 * Math.PI)
+      ctx.fillStyle = a.palette[0]
+      ctx.fill()
+      ctx.strokeStyle = '#16191e40'
+      ctx.lineWidth = 1
+      ctx.stroke()
+    } else if (a.kind === 'palette') {
       const colors = a.palette ?? []
       for (const [i, color] of colors.entries()) {
         ctx.fillStyle = color

@@ -18,7 +18,7 @@ export type Kind =
   | 'mindmap'
   | 'pdf'
 export type PlaceTool = 'palette' | 'markdown' | 'mindmap'
-export type Tool = Shape | PlaceTool | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase'
+export type Tool = Shape | PlaceTool | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase' | 'eyedropper'
 export type Clip = { start: number; end: number; name: string }
 export type Asset = { id: string; name: string; size: number; missing: boolean }
 export type Pattern = 'solid' | 'dashed' | 'dotted'
@@ -66,6 +66,9 @@ export type Item = Rect & TextEffects & {
   points?: Point[]
   inkScale?: number
   palette?: string[]
+  // A sampled pin is a single swatch, readable as a palette by older versions.
+  colorPin?: boolean
+  pinCorner?: 'above-left' | 'above-right' | 'below-left' | 'below-right'
   spareColors?: string[]
   clips?: Clip[]
   duration?: number

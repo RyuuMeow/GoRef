@@ -6,6 +6,8 @@ import { CropView } from './CropView.tsx'
 import { InlineName } from './InlineName.tsx'
 import { MindMap, type MapProps } from './DocumentTile'
 import { BoxFace, Content } from './Media.tsx'
+import { PinInfo } from './ColorSampler'
+import type { ColorFormat } from './paint'
 
 export type NodeActions = {
   notify: (message: string) => void
@@ -19,6 +21,7 @@ export type NodeActions = {
 
 type Props = {
   a: Item
+  pinFormats?: ColorFormat[]
   topicEditor?: Omit<MapProps, 'nodes'>
   zoom: number
   named: boolean
@@ -43,6 +46,7 @@ type Props = {
 // content while the pointer handlers read the current board and selection.
 export const CanvasNode = memo(function CanvasNode({
   a,
+  pinFormats,
   topicEditor,
   zoom,
   named,
@@ -132,6 +136,9 @@ export const CanvasNode = memo(function CanvasNode({
           />
         )}
       </CropView>
+      {pinFormats && a.palette && (
+        <PinInfo a={a} zoom={zoom} formats={pinFormats} notify={actions.current.notify} />
+      )}
     </div>
   )
 })

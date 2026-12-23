@@ -2,7 +2,7 @@
   "name": "goref",
   "private": true,
   "license": "GPL-3.0-only",
-  "version": "1.11.1",
+  "version": "1.12.0",
   "type": "module",
   "scripts": {
     "icons": "node --experimental-strip-types tools/menu-icons.mjs",

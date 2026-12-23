@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { restoreMapBounds } from '../documents'
 import { browserFile, remember } from '../storage'
 import { uid, type Board } from '../model'
@@ -42,7 +43,7 @@ function read<T>(req: IDBRequest<T>) {
 function complete(tx: IDBTransaction) {
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve()
-    tx.onabort = () => reject(tx.error || Error('資料已在其他分頁更新，請下載副本。'))
+    tx.onabort = () => reject(tx.error || Error(tr('Another tab updated this project. Download a copy.')))
   })
 }
 export async function listDrafts(): Promise<Entry[]> {
@@ -89,7 +90,7 @@ export async function restoreDraft(id?: string) {
   const files: StoredMedia[] = await Promise.all(
     row.media.map((key) => read(tx.objectStore('media').get([row.id, key]))),
   )
-  if (files.some((file) => !file)) throw Error('草稿素材缺失')
+  if (files.some((file) => !file)) throw Error(tr('Missing draft assets'))
   row.media.forEach((key, i) => {
     if (browserFile(key)) return
     const file = files[i]
@@ -105,7 +106,7 @@ export async function write(session: Session, board: Board, backup: Backup) {
   const media = [...new Set(board.items.flatMap((a) => (a.asset && !a.asset.missing ? [a.asset.id] : [])))]
   const files: StoredMedia[] = media.map((key) => {
     const file = browserFile(key)
-    if (!file) throw Error('缺少素材')
+    if (!file) throw Error(tr('Missing asset'))
     return file
   })
   const db = await connect()

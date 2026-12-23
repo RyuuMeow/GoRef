@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { Choice } from '../Choice'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { pt, zoom, type Point, type View } from '../model'
@@ -25,7 +26,12 @@ export function useScreen(onEnter?: () => void) {
 }
 export function OpenButton({ open }: { open: () => void }) {
   return (
-    <button className="openBoard panel" aria-label="開啟專案" title="開啟專案" onClick={open}>
+    <button
+      className="openBoard panel"
+      aria-label={tr('Open project')}
+      title={tr('Open project')}
+      onClick={open}
+    >
       <FolderOpen />
     </button>
   )
@@ -239,10 +245,12 @@ export function useTouch(input: Input) {
       e.preventDefault()
       return
     }
-    const drawing = input.tool !== 'select' && input.tool !== 'pan'
+    const drawing = input.tool !== 'select' && input.tool !== 'pan' && input.tool !== 'eyedropper'
     if (
       !input.viewer &&
-      ((drawing && !options.pencil) || el.closest('.corner,.shapeHandle,[data-crop-item]'))
+      (input.tool === 'eyedropper' ||
+        (drawing && !options.pencil) ||
+        el.closest('.corner,.shapeHandle,[data-crop-item]'))
     ) {
       g.mode = 'native'
       input.down(e)
@@ -330,23 +338,23 @@ export function useTouch(input: Input) {
   }
   const settings = (
     <>
-      <h4>觸控操作</h4>
+      <h4>{tr('Touch controls')}</h4>
       <label className="pref">
-        長按開啟右鍵選單
+        {tr('Hold to open the menu')}
         <Choice
-          label="長按時間"
+          label={tr('Long-press duration')}
           value={String(options.hold)}
           onChange={(n) => configure({ hold: +n })}
           options={[350, 450, 600, 800].map((n) => [String(n), n + ' ms'])}
         />
       </label>
       <Toggle
-        name="雙指點兩下復原、三指點兩下重做"
+        name={tr('Double-tap with two fingers to undo or three to redo')}
         on={options.history}
         change={(history) => configure({ history })}
       />
       <Toggle
-        name="只用觸控筆繪圖，手指平移"
+        name={tr('Draw with the stylus only and pan with a finger')}
         on={options.pencil}
         change={(pencil) => configure({ pencil })}
       />

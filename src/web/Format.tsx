@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { useState } from 'react'
 import type { Item, Pattern } from '../model'
 type EditorProps = { a: Item; apply: (a: Item) => void }
@@ -7,7 +8,7 @@ export function LineStyle({ value, change }: { value?: Pattern; change: (p: Patt
     <div className="row">
       {(['solid', 'dashed', 'dotted'] as const).map((k, i) => (
         <button key={k} aria-pressed={k === (value ?? 'solid')} onClick={() => change(k)}>
-          {['實線', '虛線', '點線'][i]}
+          {[tr('Solid'), tr('Dashed'), tr('Dotted')][i]}
         </button>
       ))}
     </div>
@@ -19,21 +20,21 @@ export function Properties({ a, apply }: EditorProps) {
   return (
     <div className="editor">
       <label>
-        名稱
+        {tr('Name')}
         <input
           className="field"
-          aria-label="素材名稱"
+          aria-label={tr('Asset name')}
           maxLength={128}
           value={v.name}
           onChange={(e) => set({ ...v, name: e.target.value })}
         />
       </label>
       <label>
-        標籤
+        {tr('Tags')}
         <input
           className="field"
-          aria-label="標籤"
-          placeholder="以逗號分隔"
+          aria-label={tr('Tags')}
+          placeholder={tr('Separate with commas')}
           defaultValue={v.tags?.join(', ')}
           onChange={(e) =>
             set({
@@ -54,7 +55,7 @@ export function Properties({ a, apply }: EditorProps) {
         <div className="row">
           <input
             type="color"
-            aria-label="物件顏色"
+            aria-label={tr('Object color')}
             value={v.color ?? '#94efd1'}
             onChange={(e) => set({ ...v, color: e.target.value })}
           />
@@ -62,7 +63,7 @@ export function Properties({ a, apply }: EditorProps) {
             <>
               <input
                 type="range"
-                aria-label="線寬"
+                aria-label={tr('Line width')}
                 min={0.25}
                 step={0.25}
                 max={Math.max(32, a.weight ?? 1)}
@@ -80,7 +81,7 @@ export function Properties({ a, apply }: EditorProps) {
         disabled={!v.name.trim()}
         onClick={() => apply({ ...v, name: v.name.trim() })}
       >
-        套用
+        {tr('Apply')}
       </button>
     </div>
   )

@@ -69,6 +69,12 @@ export function validDocument(a: Item) {
           (Number.isFinite(a.noteWidth) && a.noteWidth >= 160 && a.noteWidth <= 8192))
     : validTopics(a.topics)
 }
+
+// Keep one typographic layout across the entire camera gesture. A 4x layout
+// gives composited scroll views headroom at large scales, while the browser
+// can still hint small text at its final size. This is not a bitmap cache.
+export const noteDensity = 4
+
 // The layout width controls wrapping. Scaling a card changes only its world
 // bounds, so notes saved before this field existed still render at 420px.
 export const noteWidth = (a: Item) => a.noteWidth ?? 420

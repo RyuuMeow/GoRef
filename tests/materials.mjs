@@ -17,6 +17,7 @@ async function materialStrip() {
   const bytes = Buffer.concat([verts, uv, colors].map((v) => Buffer.from(v.buffer)))
   const black = { baseColorFactor: [0, 0, 0, 1] },
     tex = { index: 0 }
+  const legacy = 'KHR_materials_pbrSpecularGlossiness'
   const materials = [
     { pbrMetallicRoughness: { baseColorFactor: [0.96, 0.12, 0.02, 1] } },
     { pbrMetallicRoughness: { baseColorTexture: tex } },
@@ -25,14 +26,35 @@ async function materialStrip() {
     { pbrMetallicRoughness: black },
     { pbrMetallicRoughness: {} },
     { pbrMetallicRoughness: { baseColorTexture: tex }, extensions: { KHR_materials_unlit: {} } },
+    // Older GLBs can supply diffuse color solely through the spec/gloss extension.
+    {
+      extensions: {
+        [legacy]: {
+          diffuseTexture: tex,
+          specularGlossinessTexture: tex,
+          specularFactor: [0.11, 0.11, 0.11],
+          glossinessFactor: 0.9,
+        },
+      },
+    },
+    {
+      pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1] },
+      extensions: { [legacy]: { diffuseFactor: [0.96, 0.12, 0.02, 1] } },
+    },
+    {
+      pbrMetallicRoughness: { baseColorTexture: tex },
+      emissiveFactor: [1, 1, 1],
+    },
+    { emissiveFactor: [1, 1, 1], emissiveTexture: tex },
   ]
   return Buffer.from(
     JSON.stringify({
       asset: { version: '2.0' },
-      extensionsUsed: ['KHR_materials_unlit'],
+      extensionsUsed: ['KHR_materials_unlit', legacy],
+      extensionsRequired: [legacy],
       scene: 0,
       scenes: [{ nodes: materials.map((_, i) => i) }],
-      nodes: materials.map((_, i) => ({ mesh: i, translation: [i - 3, 0, 0] })),
+      nodes: materials.map((_, i) => ({ mesh: i, translation: [i - (materials.length - 1) / 2, 0, 0] })),
       meshes: materials.map((_, i) => ({
         primitives: [
           { material: i, attributes: { POSITION: 0, TEXCOORD_0: 1, ...(i === 5 ? { COLOR_0: 2 } : {}) } },
@@ -151,6 +173,10 @@ export async function verifyMaterials(page) {
     [41, 188, 130],
     [0, 0, 0],
     [48, 132, 234],
+    [41, 188, 130],
+    [41, 188, 130],
+    [250, 97, 39],
+    [41, 188, 130],
     [41, 188, 130],
   ]
   assert.equal(result.swatches.length, expected.length)

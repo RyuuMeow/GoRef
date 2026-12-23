@@ -11,10 +11,11 @@ import {
 import { ChevronLeft, ChevronRight, FolderSync } from 'lucide-react'
 import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
-import { noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
+import { noteDensity, noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
 import { tr } from './i18n'
 import { usePlayhead } from './Playback'
 import type { Playheads } from './playheads'
+import { nativeNoteText, paintNoteLines } from './noteLines'
 import './documents.css'
 
 function useMarkdown(text: string) {
@@ -251,7 +252,7 @@ export function usePdfReader(
 }
 
 // Store a one-based block number plus progress within that block. This
-// survives reflow at a different zoom, font or note width. Zero means unseen.
+// survives reflow at a different font or note width. Zero means unseen.
 function blockTop(blocks: HTMLCollection, index: number) {
   if (!index) return 0
   if (index < blocks.length) return (blocks[index] as HTMLElement).offsetTop
@@ -279,27 +280,6 @@ function restorePosition(page: HTMLElement, position: number) {
   const start = blockTop(blocks, index)
   return start + Math.min(1, position - index - 1) * (blockTop(blocks, index + 1) - start)
 }
-// Keep the first visible block in place if glyph rounding changes line breaks.
-// Skip synchronous layout reads for notes that haven't been scrolled.
-function zoomArticle(page: HTMLElement, scale: number, scrolled: boolean) {
-  const blocks = page.firstElementChild!.children
-  const top = scrolled && blocks.length ? page.scrollTop : 0
-  let anchor: HTMLElement | undefined
-  if (top > 0) {
-    let lo = 0,
-      hi = blocks.length - 1
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1
-      const child = blocks[mid] as HTMLElement
-      if (child.offsetTop + child.offsetHeight <= top) lo = mid + 1
-      else hi = mid
-    }
-    anchor = blocks[lo] as HTMLElement
-  }
-  const offset = anchor ? top - anchor.offsetTop : 0
-  page.parentElement!.style.zoom = String(scale)
-  if (anchor) page.scrollTop = anchor.offsetTop + offset
-}
 
 function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const head = usePlayhead(a)
@@ -307,13 +287,8 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
   const html = useMarkdown(text)
   const width = noteWidth(a)
   const scale = (a.w * zoom) / width
-  // Lay out at the live scale in the same frame as the board. A delayed
-  // second pass would shift glyphs after the user has stopped zooming.
-  const live = useContext(PreviewZoom) ?? zoom
-  const renderScale = Math.max(0.5, (a.w * live) / width)
   const page = useRef<HTMLElement>(null)
   const scrolled = useRef(false)
-  useLayoutEffect(() => zoomArticle(page.current!, renderScale, scrolled.current), [renderScale])
   useLayoutEffect(() => {
     // The plain text placeholder has a different height. Wait for real blocks.
     if (html === undefined) return
@@ -322,28 +297,57 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
     if (mark > 1 || scrolled.current) node.scrollTop = restorePosition(node, mark)
     scrolled.current = mark > 1
   }, [head, html])
+  const layer = useRef<HTMLDivElement>(null)
+  const moving = useContext(PreviewZoom) !== undefined
+  useLayoutEffect(() => {
+    if (moving || html === undefined || !nativeNoteText(scale)) return
+    const node = page.current!
+    let clear: (() => void) | undefined
+    let timer: number
+    function schedule() {
+      clear?.()
+      clear = undefined
+      clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        clear = paintNoteLines(node, layer.current!, scale)
+      }, 65)
+    }
+    schedule()
+    node.addEventListener('scroll', schedule)
+    return () => {
+      node.removeEventListener('scroll', schedule)
+      clearTimeout(timer)
+      clear?.()
+    }
+  }, [moving, html, scale, width, a.h, a.w, head])
   return (
-    <div
-      className="mdScale"
-      style={{
-        width,
-        height: (width * a.h) / a.w,
-        transform: scale === renderScale ? undefined : 'scale(' + scale / renderScale + ')',
-      }}
-    >
-      <article
-        ref={page}
-        className="mdPage"
-        style={{ '--note-width': width + 'px' } as CSSProperties}
-        onScroll={(e) => {
-          if (html === undefined) return
-          scrolled.current = e.currentTarget.scrollTop > 0
-          head.update(readingPosition(e.currentTarget))
+    <>
+      <div
+        className="mdScale"
+        style={{
+          width,
+          height: (width * a.h) / a.w,
+          // Changing CSS zoom even after a gesture can rewrap lines and move
+          // the reading position. Keep scrolling and layout in document units.
+          zoom: noteDensity,
+          transform: 'scale(' + scale / noteDensity + ')',
         }}
       >
-        <Note text={text} html={html} />
-      </article>
-    </div>
+        <article
+          ref={page}
+          className="mdPage"
+          style={{ '--note-width': width + 'px' } as CSSProperties}
+          onScroll={(e) => {
+            if (html === undefined) return
+            scrolled.current = e.currentTarget.scrollTop > 0
+            head.update(readingPosition(e.currentTarget))
+          }}
+        >
+          <Note text={text} html={html} />
+        </article>
+      </div>
+      <div className="mdLines" inert aria-hidden="true" ref={layer} />
+    </>
   )
 }
 

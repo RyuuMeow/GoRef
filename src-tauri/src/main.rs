@@ -968,6 +968,7 @@ fn main() {
             tabs::tab_record,
             tabs::tab_window,
             tabs::tab_hit,
+            overlay::sample_window,
             tab_drag::tab_drag,
             tab_drag::end_tab_drag,
             tabs::tab_focus,

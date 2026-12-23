@@ -1,5 +1,23 @@
 .mdScale {
+  /* The reader has an explicit size. Its long, scrollable contents never
+     need to enlarge the area the canvas lays out or paints. */
+  contain: strict;
   transform-origin: top left;
+}
+::highlight(goref-note-ink) {
+  color: transparent;
+}
+.mdLines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+  border-radius: 8px;
+  contain: strict;
+}
+.mdLines span {
+  position: absolute;
+  white-space: nowrap;
 }
 .mdPage,
 .mdInput,
@@ -27,7 +45,7 @@
   scrollbar-width: thin;
 }
 .node.markdown .mdPage {
-  /* Keep block offsets local to the reader for zoomArticle. */
+  /* Keep offsets relative to the reader for saved reading positions. */
   position: relative;
   overflow-anchor: none;
   border: 0;
@@ -62,13 +80,18 @@ main:not(.hide) .node.markdown:not(.selected) .mdPage {
   width: calc(var(--note-width) - 50px);
   margin: 0;
 }
+/* Use the same fractional document units at each paint density. Rounding
+   a line or margin independently adds up over hundreds of rows. */
+.mdPage {
+  line-height: 24.75px;
+}
 .mdPage > *,
 .mdText > * {
-  margin: 0 0 0.65em;
+  margin: 0 0 10.5px;
 }
-.mdPage :is(h1, h2, h3, h4) {
-  line-height: 1.25;
-  margin-block: 1em 0.4em;
+.mdPage :is(h1, h2, h3, h4, h5, h6) {
+  line-height: round(1.25em, 0.25px);
+  margin-block: round(1em, 0.25px) round(0.4em, 0.25px);
 }
 .mdPage h1 {
   font-size: 1.65em;
@@ -84,8 +107,8 @@ main:not(.hide) .node.markdown:not(.selected) .mdPage {
   padding-left: 1.5em;
 }
 .mdPage blockquote {
-  border-left: 3px solid var(--mint);
-  padding-left: 12px;
+  box-shadow: inset 3px 0 var(--mint);
+  padding-left: 15px;
   color: var(--sub);
 }
 .mdPage code,
@@ -96,7 +119,7 @@ main:not(.hide) .node.markdown:not(.selected) .mdPage {
   white-space: pre-wrap;
 }
 .mdPage pre {
-  padding: 0.7em;
+  padding: 11.25px;
 }
 .mdPage input {
   accent-color: var(--mint);
@@ -104,12 +127,16 @@ main:not(.hide) .node.markdown:not(.selected) .mdPage {
   height: auto;
 }
 .mdPage table {
-  border-collapse: collapse;
+  /* Borders and border-spacing snap to whole physical pixels. Reserve
+     space in the padding and paint the rules without affecting row height. */
+  border-spacing: 0;
+  padding: 0 1px 1px 0;
+  box-shadow: inset -1px -1px var(--edge);
 }
 .mdPage th,
 .mdPage td {
-  padding: 4px;
-  border: 1px solid var(--edge);
+  padding: 5px 4px 4px 5px;
+  box-shadow: inset 1px 1px var(--edge);
 }
 .mdInput {
   font-family: Consolas, monospace;

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Box } from 'lucide-react'
@@ -39,8 +40,8 @@ function ModelToggle({ active, toggle }: { active: boolean; toggle: () => void }
   return (
     <button
       type="button"
-      title="3D 模式"
-      aria-label="3D 模式"
+      title={tr('3D mode')}
+      aria-label={tr('3D mode')}
       aria-pressed={active}
       className={active ? 'icon active' : 'icon'}
       onPointerDown={(e) => {

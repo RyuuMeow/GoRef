@@ -177,8 +177,10 @@ export function inlineBoxes(
       const { box, area } = panel
       const next = byId.get(id)
       if (!next) continue
+      // Subtract like coordinates first. A rounding residue on a stationary
+      // parent would override the actual displacement of its dragged child.
       const delta =
-        (box.parent && moved.get(box.parent)) || pt(next.x - box.x, next.y + next.h - box.y - box.h)
+        (box.parent && moved.get(box.parent)) || pt(next.x - box.x, next.y - box.y + (next.h - box.h))
       if (!delta.x && !delta.y) continue
       moved.set(id, delta)
       frames.set(id, { ...panel, area: { ...area, x: area.x + delta.x, y: area.y + delta.y } })

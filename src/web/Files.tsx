@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { isDocument } from '../documents'
 import { Choice } from '../Choice'
 import { useState } from 'react'
@@ -24,13 +25,13 @@ export function Relink({
   const [loading, busy] = useState(false)
   const missing = unavailable(list)
   async function choose(a: Asset, file: File) {
-    if (kindOf(file.name) !== kindOf(a.name)) return report('請選擇相同類型的素材。')
+    if (kindOf(file.name) !== kindOf(a.name)) return report(tr('Choose an asset of the same type'))
     busy(true)
     try {
       const [next] = await media([file])
       if (list.some((i) => i.asset?.id === a.id && i.trim && i.trim.end > (next.duration ?? 0) + 0.01)) {
         await discard([next.asset!])
-        throw Error('音訊短於原剪輯範圍，請選擇原檔。')
+        throw Error(tr('The audio is shorter than the trimmed range. Choose the original file.'))
       }
       replace(a, next)
       report('')
@@ -44,8 +45,10 @@ export function Relink({
     <div className="list">
       <p>
         {missing.length
-          ? '瀏覽器無法存取原電腦的路徑。請選擇對應檔案，同一來源的所有副本都會更新。'
-          : '素材已補齊。下載專案即可保存內嵌素材的副本。'}
+          ? tr(
+              'This browser cannot access the original file paths. Choose the matching files to update all copies from the same source.',
+            )
+          : tr('All assets are linked. Download the project to save a copy with embedded assets.')}
       </p>
       {missing.map((a) => (
         <label className="locator" key={a.id}>
@@ -53,13 +56,13 @@ export function Relink({
           <span>
             {a.name}
             <small>
-              {bytes(a.size)} · {list.filter((i) => i.asset?.id === a.id).length} 個物件
+              {bytes(a.size)} · {tr('Objects')} {list.filter((i) => i.asset?.id === a.id).length}
             </small>
           </span>
           <input
             type="file"
             disabled={loading}
-            aria-label={'選擇 ' + a.name}
+            aria-label={tr('Choose {name}').replace('{name}', () => a.name)}
             onChange={(e) => {
               const f = e.target.files?.[0]
               e.target.value = ''
@@ -92,7 +95,7 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
       const flat = list.map((a) => ({ ...a, parent: undefined }))
       const { boardCanvas } = await import('../preview')
       const image = await boardCanvas({ ...board, canvas, items: flat }, false, edge, clear)
-      if (!image) throw Error('畫布沒有可匯出的內容')
+      if (!image) throw Error(tr('There is nothing to export on this canvas'))
       const file = await png(image, board.name)
       const link = document.createElement('a')
       link.download = file.name
@@ -104,7 +107,7 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
   function share(legacy = false) {
     run(async (encode) => {
       if (board.items.some((a) => !a.asset && a.src && (a.crop || a.trim)))
-        throw Error('請先將有裁切的線上素材匯入本機，才能匯出分享副本。')
+        throw Error(tr('Import cropped online assets locally before exporting a copy for sharing.'))
       const result = await materialize(board.items, canvas, encode, legacy)
       try {
         await save({ ...board, items: result.items }, 'copy', '', true, () => {})
@@ -118,7 +121,7 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
       {missing.length > 0 && (
         <button onClick={relink}>
           <FileWarning />
-          重新連結遺失素材（{missing.length}）
+          {tr('Relink missing assets ({count})').replace('{count}', String(missing.length))}
         </button>
       )}
       {single && !single.asset?.missing && !single.src && single.kind !== 'box' && (
@@ -130,44 +133,50 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
           }
         >
           <Download />
-          匯出單一素材
+          {tr('Export selected asset')}
         </button>
       )}
       <button disabled={!items.length} onClick={() => picture(items)}>
         <FileImage />
-        下載目前畫布 PNG
+        {tr('Download canvas as PNG')}
       </button>
       {!!chosen.length && (
         <button onClick={() => picture(chosen)}>
           <FileImage />
-          下載選取範圍 PNG
+          {tr('Download selection as PNG')}
         </button>
       )}
       <div className="row">
         <Choice
-          label="PNG 長邊"
+          label={tr('PNG long edge')}
           value={String(edge)}
           onChange={(n) => set(+n)}
           options={[1024, 2048, 4096].map((n) => [String(n), n + ' px'])}
         />
         <label>
-          <input type="checkbox" checked={clear} onChange={(e) => toggle(e.target.checked)} /> 透明背景
+          <input type="checkbox" checked={clear} onChange={(e) => toggle(e.target.checked)} />{' '}
+          {tr('Transparent background')}
         </label>
       </div>
-      <p>PNG 只包含目前這一層的畫面。Box 和未載入的素材會顯示名稱。影片請先停在要保留的畫面。</p>
+      <p>
+        {tr(
+          'The PNG includes only the current level. Boxes and unloaded assets show their names. Pause videos on the frame you want to keep.',
+        )}
+      </p>
       <button onClick={() => share()} disabled={!!missing.length}>
         <PackageOpen />
-        匯出分享副本 .goref
+        {tr('Export .goref for sharing')}
       </button>
       {board.items.some(isDocument) && (
         <button disabled={!!missing.length} onClick={() => share(true)}>
           <PackageOpen />
-          匯出舊版相容副本（文件轉為圖片）
+          {tr('Export for older versions (documents as images)')}
         </button>
       )}
       <p>
-        分享副本會套用裁切與音訊剪輯，包含所有 Box、連結及其他未裁切的原檔。裁切影片與 GIF
-        會在這台裝置轉檔，請保持頁面開啟。一般下載會保留完整原檔。
+        {tr(
+          'Shared copies apply crops and audio trims and include all Boxes, links and other original files. Keep this page open while cropped videos and GIFs convert on this device. Regular downloads keep the full originals.',
+        )}
       </p>
     </div>
   )

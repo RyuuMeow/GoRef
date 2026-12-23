@@ -11,7 +11,7 @@ function read(): Frame {
 }
 // x and y are relative to the available travel, not the window dimensions.
 // Resizing the main window never overwrites the user's preferred panel size.
-export function LibraryFrame({ children }: { children: ReactNode }) {
+export function LibraryFrame({ children, rightRail }: { children: ReactNode; rightRail: boolean }) {
   const el = useRef<HTMLElement>(null)
   const [area, resize] = useState({ w: innerWidth, h: innerHeight - 28 })
   const [saved, set] = useState(read)
@@ -30,7 +30,8 @@ export function LibraryFrame({ children }: { children: ReactNode }) {
     observer.observe(stage)
     return () => observer.disconnect()
   }, [])
-  const aw = area.w - 16,
+  const inset = Math.min(58, Math.max(0, area.w - 266))
+  const aw = area.w - 16 - inset,
     ah = area.h - 16
   const width = clamp(saved.w, 250, aw),
     height = clamp(saved.h, 242, ah)
@@ -47,7 +48,7 @@ export function LibraryFrame({ children }: { children: ReactNode }) {
     <aside
       ref={el}
       className="library panel"
-      style={{ left: x + 8, top: y + 8, width, height }}
+      style={{ left: x + 8 + (rightRail ? 0 : inset), top: y + 8, width, height }}
       onPointerDown={(e) => {
         const t = e.target as HTMLElement
         if (e.button !== 0 || t.closest('button,input,select') || drag.current) return

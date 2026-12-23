@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { appPrefs } from '../src/preferences.ts'
 import { originalPins, pins, presets, readPins } from '../src/toolbar.ts'
 import { kindOf, resizable } from '../src/model.ts'
+import { detectMarkdown } from '../src/markdown.ts'
+import { clipboardMarkdown, pastedNote } from '../src/paste.ts'
 import {
   canAttach,
   moveBranch,
@@ -21,7 +23,10 @@ import {
 
 test('favorite tools migrate, deduplicate, and stay independent of snapping', () => {
   assert.deepEqual(appPrefs({}).toolbar, originalPins)
-  assert.equal(pins.length, 13)
+  assert.equal(pins.length, 14)
+  const legacy = originalPins.filter((key) => key !== 'eyedropper')
+  assert.deepEqual(appPrefs({ toolbar: legacy }).toolbar, originalPins)
+  assert.deepEqual(appPrefs({ toolbar: legacy, colorFormats: [] }).toolbar, legacy)
   assert.deepEqual(readPins(['pen', 'unknown', 'text', 'pen', 'pan']), ['pen', 'text'])
   assert.deepEqual(appPrefs({ toolbar: [] }).toolbar, [])
   assert.equal(appPrefs({ toolbar: [], snapObjects: true }).snapObjects, true)
@@ -44,6 +49,46 @@ test('documents are resizable and local file types are distinct from web links',
   for (const page of [0, -1, 4.5, 21, Infinity]) assert.equal(validDocument({ ...pdf, page }), false)
   assert.equal(validDocument({ kind: 'markdown', text: 'test' }), true)
   assert.equal(validDocument({ kind: 'markdown', text: 'test', asset: pdf.asset }), false)
+})
+test('clipboard detects Markdown source without treating everyday text and URLs as notes', async () => {
+  for (const source of [
+    '# 企劃',
+    '海岸\n===',
+    '- [x] sketch',
+    '1. 草稿\n2. 上色',
+    '> 引用',
+    '~~~ts\nconst a = 1\n~~~',
+    '| name | value |\n|---|---|\n| a | b |',
+    '段落中的 **粗體** 和 *斜體*',
+    '~~刪除~~',
+    '用 `Ctrl+V` 貼上',
+    '[範例](https://example.org)',
+    '![封面](cover.png)',
+  ])
+    assert.ok(detectMarkdown(source), source)
+  for (const source of [
+    '一般段落\n\n第二段',
+    'a_b_c.png',
+    '2*3*4',
+    '#94EFD1',
+    '12:00 ~ 13:00',
+    '    縮排',
+    '一封信 user@example.org',
+    'https://example.org/foo_bar#link',
+    '<b>plain HTML</b>',
+    '\\*\\*literal\\*\\*',
+  ]) {
+    assert.equal(detectMarkdown(source), undefined, source)
+    assert.equal(await pastedNote(source, false), undefined, source)
+  }
+})
+test('explicit clipboard Markdown takes priority and respects the UTF-8 import limit', async () => {
+  for (const type of ['text/markdown', 'text/x-markdown', 'web text/markdown', 'text/markdown;charset=utf-8']) {
+    const data = { types: ['text/plain', type], getData: (key) => key === type ? '筆記' : 'fallback' }
+    assert.equal(clipboardMarkdown(data), '筆記')
+  }
+  assert.equal(clipboardMarkdown({ types: ['text/markdown'], getData: () => '  ' }), undefined)
+  await assert.rejects(pastedNote('字'.repeat(700000), true), /2 MB/)
 })
 test('Markdown formatting preserves the selected Unicode text and toggles', () => {
   const text = 'A\n窗光\n🎨'

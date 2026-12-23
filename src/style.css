@@ -1217,11 +1217,45 @@ input.inlineName[type='text'] {
   padding: 0 7px;
   color: var(--mint);
 }
+.railHandle {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0;
+  cursor: pointer;
+}
+.railHandle[data-side='left'] {
+  left: -1px;
+  border-radius: 0 7px 7px 0;
+}
+.railHandle[data-side='right'] {
+  right: -1px;
+  border-radius: 7px 0 0 7px;
+}
+.railHandle:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--mint);
+}
+@media (any-pointer: coarse) {
+  .railHandle {
+    display: inline-flex;
+    width: 28px;
+    height: 68px;
+  }
+  .railHandle::before {
+    content: '';
+    position: absolute;
+    inset: 0 -12px;
+  }
+}
 .rail {
+  --rail-inset: 9px;
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  left: 9px;
+  left: var(--rail-inset);
   padding: 3px;
   display: flex;
   flex-direction: column;
@@ -1235,6 +1269,26 @@ input.inlineName[type='text'] {
   .stage .rail svg {
     width: 16px;
     height: 16px;
+  }
+}
+.rail[data-side='right'] {
+  left: auto;
+  right: var(--rail-inset);
+  top: calc(50% - 20px);
+}
+.rail[aria-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rail {
+    transition: transform 80ms ease-out, visibility 80ms;
+  }
+  .rail[aria-hidden='true'] {
+    transform: translate(calc(-100% - 16px), -50%);
+  }
+  .rail[data-side='right'][aria-hidden='true'] {
+    transform: translate(calc(100% + 16px), -50%);
   }
 }
 .rail > div {
@@ -1295,6 +1349,17 @@ input.inlineName[type='text'] {
 .bottom > .icon.panel {
   height: 28px;
   width: 28px;
+}
+.floatingToggles {
+  display: contents;
+}
+.floatingToggles > .icon.panel {
+  width: var(--control-size, 28px);
+  height: 100%;
+  color: var(--mint);
+}
+.floatingToggles .icon.active::after {
+  display: none;
 }
 .floatingTitle {
   position: absolute;
@@ -2140,7 +2205,7 @@ kbd {
 }
 @media (max-height: 470px) {
   .rail {
-    left: 6px;
+    --rail-inset: 6px;
   }
   .format {
     left: 54%;

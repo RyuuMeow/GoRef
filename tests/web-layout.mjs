@@ -43,7 +43,7 @@ try {
         '排列',
         '檢視',
       ])
-      assert.equal(await p.locator('.rail button').count(), 13)
+      assert.equal(await p.locator('.rail button').count(), 14)
       assert.equal(await p.getByRole('tab').count(), 1)
       assert.ok(
         await p.locator('.rail').evaluate((el) => el.scrollHeight <= el.clientHeight + 1),

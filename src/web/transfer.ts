@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import { uid, type Item } from '../model'
 import { browserFile, remember } from '../storage'
@@ -72,7 +73,7 @@ export function useTransfer() {
       const timeout = window.setTimeout(() => {
         waiting.current = undefined
         announce({ key: current.current.key, when: current.current.when })
-        reject(Error('找不到複製來源，請保持原分頁開啟並重新複製。'))
+        reject(Error(tr('Copy source unavailable. Keep the original tab open and copy again.')))
       }, 3500)
       waiting.current = {
         key,
