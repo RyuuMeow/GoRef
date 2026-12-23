@@ -121,6 +121,7 @@ function read() {
 }
 export function useTouch(input: Input) {
   const [options, setOptions] = useState(read)
+  const [movingView, setMovingView] = useState(false)
   function configure(change: Partial<typeof options>) {
     const next = { ...options, ...change }
     setOptions(next)
@@ -161,6 +162,7 @@ export function useTouch(input: Input) {
   }
   const reset = () => {
     resetTimer()
+    setMovingView(false)
     if (state.current || pen.current !== undefined) input.end(true)
     pen.current = undefined
     state.current = last.current = undefined
@@ -280,6 +282,7 @@ export function useTouch(input: Input) {
       if (points.size !== 2 || g.candidate || !g.base) return
       const { center, span } = pair(points)
       const v = zoom(g.view, g.base.center, span / g.base.span)
+      setMovingView(true)
       input.setView({ ...v, x: v.x + center.x - g.base.center.x, y: v.y + center.y - g.base.center.y })
       return
     }
@@ -320,6 +323,7 @@ export function useTouch(input: Input) {
     g.released = true
     if (cancel) g.candidate = false
     if (points.size) return
+    setMovingView(false)
     state.current = undefined
     const now = performance.now()
     if (g.mode === 'multi') {
@@ -361,6 +365,7 @@ export function useTouch(input: Input) {
     </>
   )
   return {
+    movingView,
     historyEnabled: options.history,
     handlers: {
       onPointerDown: down,

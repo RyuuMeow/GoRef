@@ -208,6 +208,11 @@ async function fixture(kind = 'gallery', density = 1) {
       .png()
       .toBuffer()
     add('stripes', 'stripes.png', data, 'image', 0, 0, 224 / density, 112 / density, 3584, 1792)
+  } else if (kind === 'video') {
+    add('still', 'surf.mp4', await readFile('tests/media/surf.mp4'), 'video', 0, 0, 300, 200, 750, 500)
+    items.push({ ...items[0], id: 'live', x: 360 })
+    items.push({ ...items[0], id: 'small', x: 360, y: 225, w: 150, h: 100 })
+    items[0].crop = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
   } else if (kind === 'grid') {
     const data = await readFile('tests/media/coat.webp')
     add('tile0', 'coat.webp', data, 'image', 0, 0, 100, 120, 100, 120)
@@ -246,6 +251,102 @@ async function fixture(kind = 'gallery', density = 1) {
   const len = Buffer.alloc(8)
   len.writeBigUInt64LE(BigInt(index.length))
   return Buffer.concat([...chunks, index, len])
+}
+
+async function videoPan(page, web) {
+  await page.locator('input[accept=".goref"]').setInputFiles({
+    name: 'Pan.goref',
+    mimeType: 'application/octet-stream',
+    buffer: await fixture('video'),
+  })
+  const paused = page.locator('.node[data-item=still] video')
+  const live = page.locator('.node[data-item=live] video')
+  const small = page.locator('.node[data-item=small]')
+  const poster = page.locator('.node[data-item=still] .videoStill')
+  await page.waitForFunction(() => {
+    const videos = [...document.querySelectorAll('.node video')]
+    return videos.length === 3 && videos.every((v) => v.readyState >= 2)
+  })
+  await small.locator('video').evaluate((v) => (v.currentTime = 2))
+  await live.evaluate(async (v) => {
+    v.muted = true
+    v.loop = true
+    await v.play()
+    window.playingClip = v
+    window.interruptions = 0
+    v.onpause = () => window.interruptions++
+  })
+  for (const t of [1, 3]) {
+    await paused.evaluate((v, t) => (v.currentTime = t), t)
+    await page.waitForFunction((t) => {
+      const tile = document.querySelector('.node[data-item=still]')
+      const v = tile.querySelector('video')
+      const c = tile.querySelector('canvas')
+      if (v.seeking || Math.abs(v.currentTime - t) > 0.01 || !c.width) return false
+      const copy = document.createElement('canvas')
+      copy.width = c.width
+      copy.height = c.height
+      copy.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+      const sample = (el) => el.getContext('2d').getImageData(25, 25, 32, 32).data
+      const actual = sample(c)
+      return sample(copy).every((n, i) => Math.abs(n - actual[i]) <= 2)
+    }, t)
+  }
+  const start = await live.evaluate((v) => v.currentTime)
+  await page.mouse.move(80, 670)
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(120, 660)
+  await poster.waitFor()
+  assert.deepEqual(await poster.boundingBox(), await paused.boundingBox())
+  assert.equal(await live.isVisible(), true)
+  await page.mouse.move(1690, 670)
+  await page.waitForFunction(
+    () => !document.querySelector('.node[data-item=still] video').hasAttribute('src'),
+  )
+  await page.waitForFunction(
+    () => !document.querySelector('.node[data-item=small] video').hasAttribute('src'),
+  )
+  await page.mouse.move(80, 670, { steps: 8 })
+  assert.equal(await paused.getAttribute('src'), null)
+  assert.equal(await poster.isVisible(), true)
+  await page.mouse.up({ button: 'right' })
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.node[data-item=still] video')
+    return v.paused && v.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - 3) < 0.01
+  })
+  await poster.waitFor({ state: 'hidden' })
+  assert.ok(
+    await live.evaluate(
+      (v, start) => window.playingClip === v && !v.paused && !window.interruptions && v.currentTime > start,
+      start,
+    ),
+  )
+  assert.equal(await small.locator('.videoStill').isVisible(), true)
+  assert.equal(await small.locator('video').getAttribute('src'), null)
+  // A touch or keyboard activation need not be preceded by hover.
+  await small.locator('.startPlay').evaluate((button) => button.click())
+  await page.waitForFunction(() => {
+    const v = document.querySelector('.node[data-item=small] video')
+    return !v.paused && !v.seeking && v.currentTime > 2 && v.currentTime < 3
+  })
+  await small.locator('.videoStill').waitFor({ state: 'hidden' })
+  if (web) {
+    const session = await page.context().newCDPSession(page)
+    const touch = (type, dx) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: dx === undefined ? [] : [100, 250].map((x, id) => ({ id, x: x + dx, y: 680 })),
+      })
+    await touch('touchStart', 0)
+    await touch('touchMove', 52)
+    await poster.waitFor()
+    await touch('touchEnd')
+    await poster.waitFor({ state: 'hidden' })
+  }
+  await paused.evaluate((v) => v.play())
+  await page.waitForFunction(() => document.querySelector('.node[data-item=still] canvas').width === 0)
+  await page.close()
+  console.log('PASS pan with uninterrupted playback, cropped snapshots, seek and offscreen resume')
 }
 
 // Check the composited pixels. A preview can be sharp but turn blurry when
@@ -373,6 +474,7 @@ try {
     await page.close()
   }
   if (!prior) {
+    for (const web of [false, true]) await videoPan(await open(web, 1200, 800), web)
     await zoomClarity(false, 1)
     await zoomClarity(true, 1.25)
     await boxClarity(await open(false, 1250, 810), 1)

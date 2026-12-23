@@ -5,7 +5,7 @@ import { toolGroups, type Pin } from './toolbar'
 import { useDocuments } from './useDocuments'
 import { initialMapSize, initialRootOffset, isDocument, resizeNote } from './documents'
 import { Bold, Italic, Underline, Blend, Ellipsis } from 'lucide-react'
-import { appendHistory, viewportIndex } from './performance.ts'
+import { appendHistory, planeRegion, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
 import { discard } from './storage.ts'
@@ -15,6 +15,7 @@ import { LightBall } from './LightBall.tsx'
 import { bake } from './bake.ts'
 import { CanvasNode, type NodeActions } from './CanvasNode.tsx'
 import { PreviewZoom } from './Picture.tsx'
+import { Panning } from './videoStill'
 import { CropEdges, cropCursor } from './CropView.tsx'
 import { fitModel } from './framing.ts'
 import { uncrop, cropped, trimEdge, edgeAt } from './crop.ts'
@@ -300,6 +301,7 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
     </dialog>
   )
 }
+const activeSheet = [null]
 function App() {
   const [tabs] = useState(() => new Tabs())
   const [, refreshTabs] = useState(0)
@@ -413,7 +415,7 @@ function App() {
       window.removeEventListener('focus', refresh)
     }
   }, [saved, savedMode])
-  const [, refreshReading] = useReducer((n: number) => n + 1, 0)
+  const [pageRevision, refreshReading] = useReducer((n: number) => n + 1, 0)
   function turnPage(a: Item, page: number) {
     if (a.kind !== 'pdf' || !Number.isSafeInteger(page) || page < 1 || page > a.pages! || page === a.page) return
     playheads.forItem(a).update(page, true)
@@ -4277,7 +4279,7 @@ function App() {
           .slice()
           .sort((a, b) => a.sheet.project.localeCompare(b.sheet.project))
           .map((t) => (t === tabs.active ? null : t.sheet))
-      : [null]
+      : activeSheet
   const handlers: NodeActions = {
     notify,
     finishName,
@@ -4305,19 +4307,25 @@ function App() {
   useLayoutEffect(() => {
     actions.current = handlers
   })
-  const plane = { x: 0, y: 0, z: view.z }
+  const plane = useMemo(() => ({ x: 0, y: 0, z: view.z }), [view.z])
   // A fractional translation blends adjacent pixels across the whole layer.
   // Snap only the final paint offset, keeping zoom anchors and board coordinates precise.
   const pixel = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio
   const pan = 'translate3d(' + pixel(view.x) + 'px,' + pixel(view.y) + 'px,0)'
   const layoutZoom = scaleFrom ?? view.z
-  const planeClip = { ...screenRect, x: screenRect.x - view.x, y: screenRect.y - view.y }
+  const panning = (active && gesture.current?.type === 'pan') || !!touch?.movingView
+  // Translate one repeat of overscan instead of repainting a screen-sized
+  // gradient on every move. Keep the same phase as the stationary grid.
+  const pitch = panning && grid !== 'none' ? gridStep(canvas.pitch, view.z) * view.z : 0
+  const border = Math.ceil(pitch)
+  const region = planeRegion(view, screenRect, panning)
+  const planeClip = useMemo(() => region, [region.x, region.y, region.w, region.h])
   const indexLevel = useMemo(() => (temp ? undefined : viewportIndex(layers)), [layers, temp])
   const pinSelection = active && gesture.current?.type !== 'pan' && idSet.size > 0
   const onScreen = useMemo(
     () =>
-      !indexLevel || pinSelection || renaming || canvasEdit?.mode ? layers : indexLevel(view, screenRect),
-    [indexLevel, pinSelection, renaming, canvasEdit?.mode, layers, view, size.w, size.h],
+      !indexLevel || pinSelection || renaming || canvasEdit?.mode ? layers : indexLevel(plane, planeClip),
+    [indexLevel, pinSelection, renaming, canvasEdit?.mode, layers, plane, planeClip],
   )
   const nameLayers =
     (showNames && !hidden) || renaming?.where === 'canvas' ? (onScreen === layers ? items : onScreen) : []
@@ -4332,6 +4340,106 @@ function App() {
   )
   const inBoxTab = !!folder && folder.id === (boxViews?.active || tabs.linkedKey)
   const drawn = selected.length > 0 && intersects(frame, screenRect) && tool === 'select' && !hidden
+  const orbiting = active && gesture.current?.type === 'orbit'
+  const language = options.language === 'system' ? systemLanguage : options.language
+  const topicEditor = docs.topicEditor
+  // Reuse the whole list between region changes. Each tile still receives
+  // current events via actions.current, and media can update independently.
+  const sheetNodes = useMemo(
+    () =>
+      renderSheets.map((s) => (
+        <PlaybackContext.Provider
+          key={s?.project ?? project}
+          value={s ? { ...playback, playheads: s.playheads } : playback}
+        >
+          {(s
+            ? s.board.items.filter((a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'))
+            : onScreen
+          ).map((original) => {
+            const a = !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
+            if (!viewer && !s && draft?.id === a.id) return null
+            const r = display(a.colorPin ? pinBounds(a, options.colorFormats.length) : a, plane)
+            if (
+              a.kind !== 'video' &&
+              a.kind !== 'audio' &&
+              renaming?.id !== a.id &&
+              !intersects(r, planeClip) &&
+              !(pinSelection && idSet.has(a.id))
+            )
+              return null
+            return (
+              <CanvasNode
+                key={(s?.project ?? project) + ':' + a.id}
+                a={playheads.pdfView(a)}
+                pinFormats={a.colorPin ? options.colorFormats : undefined}
+                topicEditor={a.kind === 'mindmap' && one?.id === a.id ? topicEditor : undefined}
+                zoom={layoutZoom}
+                named={hasTag(a) && r.w >= 48}
+                selected={drawn && idSet.has(a.id)}
+                background={!!s}
+                editing={!s && !!canvasEdit?.mode && one?.id === a.id}
+                target={a.id === destination}
+                expanded={frames.has(a.id)}
+                layer={
+                  frames.size
+                    ? active && idSet.has(a.id)
+                      ? frames.size * 3 + 3
+                      : frames.has(a.id)
+                        ? frames.get(a.id)!.depth * 3 + 2
+                        : ((a.parent && frames.get(a.parent)?.depth) || 0) * 3 + 1
+                    : undefined
+                }
+                contents={contents.get(a.id)}
+                renaming={renaming?.where === 'canvas' && renaming.id === a.id}
+                editable={!editLocked && !a.locked}
+                selectTool={!viewer && tool === 'select'}
+                alt={a.kind === 'audio' && alt}
+                nearby={a.kind !== 'video' || !!s || idSet.has(a.id) || intersects(r, planeClip)}
+                live={
+                  (orbiting && idSet.has(a.id)) ||
+                  wheelModel?.id === a.id ||
+                  (canvasEdit?.mode === 'model' && !s && a.id === one.id)
+                }
+                language={language}
+                actions={actions}
+              />
+            )
+          })}
+        </PlaybackContext.Provider>
+      )),
+    [
+      renderSheets,
+      project,
+      playback,
+      onScreen,
+      plane,
+      planeClip,
+      layoutZoom,
+      options.colorFormats,
+      canvasEdit?.preview,
+      canvasEdit?.mode,
+      viewer,
+      draft?.id,
+      renaming,
+      pinSelection,
+      idSet,
+      pageRevision,
+      topicEditor,
+      one,
+      showNames,
+      drawn,
+      destination,
+      frames,
+      active,
+      contents,
+      editLocked,
+      tool,
+      alt,
+      orbiting,
+      wheelModel,
+      language,
+    ],
+  )
   return (
     <PlaybackContext.Provider value={playback}>
       <StudioContext.Provider value={previewPrefs}>
@@ -4502,11 +4610,23 @@ function App() {
                 }
               }}
               style={{
-                ...gridStyle(canvas, view.z, view.x, view.y),
+                ...(pitch ? {} : gridStyle(canvas, view.z, view.x, view.y)),
                 cursor:
                   active && gesture.current?.type === 'crop' ? cropCursor(gesture.current.edge!) : undefined,
               }}
             >
+              {pitch > 0 && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    pointerEvents: 'none',
+                    inset: -border,
+                    ...gridStyle(canvas, view.z, border, border),
+                    transform: `translate3d(${pixel(view.x % pitch)}px,${pixel(view.y % pitch)}px,0)`,
+                  }}
+                />
+              )}
               {placing && !space && !active && (
                 <div
                   className="placePreview"
@@ -4620,79 +4740,11 @@ function App() {
                     )
                   )
                 })}
-                <PreviewZoom.Provider value={scaleFrom ? view.z : undefined}>
-                  {renderSheets.map((s) => (
-                    <PlaybackContext.Provider
-                      key={s?.project ?? project}
-                      value={s ? { ...playback, playheads: s.playheads } : playback}
-                    >
-                      {(s
-                        ? s.board.items.filter(
-                            (a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
-                          )
-                        : onScreen
-                      ).map((original) => {
-                        const a =
-                          !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
-                        if (!viewer && !s && draft?.id === a.id) return null
-                        const r = display(a.colorPin ? pinBounds(a, options.colorFormats.length) : a, plane)
-                        if (
-                          a.kind !== 'video' &&
-                          a.kind !== 'audio' &&
-                          renaming?.id !== a.id &&
-                          !intersects(r, planeClip) &&
-                          !(pinSelection && idSet.has(a.id))
-                        )
-                          return null
-                        return (
-                          <CanvasNode
-                            key={(s?.project ?? project) + ':' + a.id}
-                            a={playheads.pdfView(a)}
-                            pinFormats={a.colorPin ? options.colorFormats : undefined}
-                            topicEditor={
-                              a.kind === 'mindmap' && one?.id === a.id ? docs.topicEditor : undefined
-                            }
-                            zoom={layoutZoom}
-                            named={hasTag(a) && r.w >= 48}
-                            selected={drawn && idSet.has(a.id)}
-                            background={!!s}
-                            editing={!s && !!canvasEdit?.mode && one?.id === a.id}
-                            target={a.id === destination}
-                            expanded={frames.has(a.id)}
-                            layer={
-                              frames.size
-                                ? active && idSet.has(a.id)
-                                  ? frames.size * 3 + 3
-                                  : frames.has(a.id)
-                                    ? frames.get(a.id)!.depth * 3 + 2
-                                    : ((a.parent && frames.get(a.parent)?.depth) || 0) * 3 + 1
-                                : undefined
-                            }
-                            contents={contents.get(a.id)}
-                            renaming={renaming?.where === 'canvas' && renaming.id === a.id}
-                            editable={!editLocked && !a.locked}
-                            selectTool={!viewer && tool === 'select'}
-                            alt={a.kind === 'audio' && alt}
-                            nearby={
-                              a.kind !== 'video' ||
-                              !!s ||
-                              !options.pauseTabs ||
-                              idSet.has(a.id) ||
-                              intersects(r, planeClip)
-                            }
-                            live={
-                              (active && gesture.current?.type === 'orbit' && idSet.has(a.id)) ||
-                              wheelModel?.id === a.id ||
-                              (canvasEdit?.mode === 'model' && !s && a.id === one.id)
-                            }
-                            language={options.language === 'system' ? systemLanguage : options.language}
-                            actions={actions}
-                          />
-                        )
-                      })}
-                    </PlaybackContext.Provider>
-                  ))}
-                </PreviewZoom.Provider>
+                <Panning.Provider value={panning}>
+                  <PreviewZoom.Provider value={scaleFrom ? view.z : undefined}>
+                    {sheetNodes}
+                  </PreviewZoom.Provider>
+                </Panning.Provider>
               </div>
               <div className="canvasPlane" style={{ transform: pan }}>
                 {nameLayers.map((a) => {

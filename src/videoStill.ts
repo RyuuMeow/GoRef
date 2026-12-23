@@ -1,0 +1,141 @@
+import { createContext, useLayoutEffect, useRef, useState } from 'react'
+
+// Moving the camera must never remount a playing media element or
+// change its playback position.
+export const Panning = createContext(false)
+
+// A dozen decoders starting on the same pointerup can block the next drag.
+// Keep the still visible and spread cold starts over subsequent frames.
+const wakeups = new Set<() => void>()
+let wakeTimer = 0
+function wakeNext() {
+  const next = wakeups.values().next().value
+  if (next) {
+    wakeups.delete(next)
+    next()
+  }
+  wakeTimer = wakeups.size ? window.setTimeout(wakeNext, 80) : 0
+}
+export function queueWake(wake: () => void) {
+  wakeups.add(wake)
+  if (!wakeTimer) wakeTimer = window.setTimeout(wakeNext, 80)
+  return () => {
+    wakeups.delete(wake)
+    if (!wakeups.size) {
+      clearTimeout(wakeTimer)
+      wakeTimer = 0
+    }
+  }
+}
+
+// Limit both the total RGBA pixels and the number of backing stores. Eviction
+// leaves the native player in charge, including on devices without a 2D context.
+const cache = new Map<HTMLCanvasElement, () => void>()
+const maxPixels = 6 * 1024 * 1024
+let pixels = 0
+function release(canvas: HTMLCanvasElement) {
+  if (!cache.delete(canvas)) return
+  pixels -= canvas.width * canvas.height
+  canvas.width = canvas.height = 0
+}
+
+// Opening a project can produce dozens of loadeddata events at once. Copy
+// at most one paused frame per paint, never synchronously on pointerdown.
+const queue = new Set<() => void>()
+let scheduled = false
+function drain() {
+  const next = queue.values().next().value
+  if (next) {
+    queue.delete(next)
+    next()
+  }
+  scheduled = queue.size > 0
+  if (scheduled) requestAnimationFrame(drain)
+}
+
+export function useVideoStill(enabled: boolean) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const pending = useRef<() => void>(undefined)
+  const captured = useRef<number>(undefined)
+  const [state, setState] = useState<'empty' | 'saved' | 'restoring'>('empty')
+
+  function cancel() {
+    if (pending.current) queue.delete(pending.current)
+    pending.current = undefined
+  }
+  function clear() {
+    cancel()
+    if (canvas.current) release(canvas.current)
+    captured.current = undefined
+    setState('empty')
+  }
+  useLayoutEffect(() => {
+    const element = canvas.current
+    return () => {
+      cancel()
+      if (element) release(element)
+      captured.current = undefined
+    }
+  }, [enabled])
+
+  function seeking(video: HTMLVideoElement) {
+    // A seek back to our saved frame after reloading must keep it visible.
+    if (captured.current !== video.currentTime) clear()
+  }
+  function ready(video: HTMLVideoElement, edge: number) {
+    const element = canvas.current
+    if (!element || !video.paused || video.seeking || video.readyState < 2) return
+    if (captured.current === video.currentTime) {
+      setState('saved')
+      return
+    }
+    clear()
+    const capture = () => {
+      pending.current = undefined
+      if (!video.paused || video.seeking || video.readyState < 2 || !video.videoWidth || !video.videoHeight)
+        return
+      const scale = Math.min(
+        1,
+        Math.min(768, Math.max(320, edge)) / Math.max(video.videoWidth, video.videoHeight),
+      )
+      try {
+        element.width = Math.max(1, Math.round(video.videoWidth * scale))
+        element.height = Math.max(1, Math.round(video.videoHeight * scale))
+        const ctx = element.getContext('2d')
+        if (!ctx) return
+        ctx.drawImage(video, 0, 0, element.width, element.height)
+        captured.current = video.currentTime
+        cache.set(element, clear)
+        pixels += element.width * element.height
+        while (pixels > maxPixels || cache.size > 96) {
+          const [oldest, forget] = cache.entries().next().value!
+          release(oldest)
+          forget()
+        }
+        setState('saved')
+      } catch {
+        // A protected or unavailable frame can still use native playback.
+      } finally {
+        if (!cache.has(element)) element.width = element.height = 0
+      }
+    }
+    if (!scheduled) {
+      scheduled = true
+      requestAnimationFrame(drain)
+    }
+    pending.current = capture
+    queue.add(capture)
+  }
+  return {
+    canvas,
+    clear,
+    ready,
+    seeking,
+    saved: state !== 'empty',
+    restoring: state === 'restoring',
+    suspend() {
+      cancel()
+      if (captured.current !== undefined) setState('restoring')
+    },
+  }
+}

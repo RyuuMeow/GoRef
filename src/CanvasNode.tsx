@@ -123,6 +123,7 @@ export const CanvasNode = memo(function CanvasNode({
           <Content
             zoom={zoom}
             nearby={nearby}
+            selected={selected}
             audioEdit={
               a.kind === 'audio' && selectTool && editable
                 ? { alt, change: (trim) => actions.current.trim(a.id, trim) }

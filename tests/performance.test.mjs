@@ -5,6 +5,7 @@ import {
   coverPixels,
   imageEdge,
   modelEdge,
+  planeRegion,
   previewPixels,
   viewportIndex,
 } from '../src/performance.ts'
@@ -44,6 +45,20 @@ test('retain normal undo depth while bounding large snapshot lists', () => {
   assert.equal(appendHistory(Array(60).fill(frame), frame).length, 60)
   assert.equal(appendHistory(Array(60).fill(large), large).length, 24)
   assert.equal(appendHistory([frame], { items: Array(250000) }).length, 1)
+})
+
+test('the reusable pan region covers every edge and returns to exact culling at rest', () => {
+  const screen = { x: -80, y: -80, w: 1537, h: 981 }
+  const region = (x, y, moving) => planeRegion({ x, y, z: 0.23 }, screen, moving)
+  assert.deepEqual(region(0, 0, true), region(6, 7, true))
+  for (let x = -740.25; x < 740; x += 2.25) {
+    const y = -x * 4
+    const still = region(x, y, false)
+    const pan = region(x, y, true)
+    assert.deepEqual(still, { ...screen, x: screen.x - x, y: screen.y - y })
+    assert.ok(pan.x <= still.x && pan.y <= still.y)
+    assert.ok(pan.x + pan.w >= still.x + still.w && pan.y + pan.h >= still.y + still.h)
+  }
 })
 
 test('indexed pan matches brute force with large items, negative positions, playback and stacking', () => {
