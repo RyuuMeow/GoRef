@@ -1,4 +1,3 @@
-import { noteDensity } from './documents.ts'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 
@@ -25,9 +24,6 @@ export function measureNote(text: string) {
   page.className = 'mdPage'
   page.style.cssText =
     'position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;height:auto;width:' + w + 'px'
-  // Use the same glyph metrics as the canvas preview.
-  page.style.zoom = String(noteDensity)
-  page.style.textRendering = 'geometricPrecision'
   page.innerHTML = formatMarkdown(text)
   document.body.append(page)
   try {

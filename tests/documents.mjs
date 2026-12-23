@@ -599,10 +599,13 @@ async function checkNoteSize(web) {
           const cell = el.getBoundingClientRect()
           return cell.top < r.bottom && cell.bottom > r.top
         })
+        // Preserve half-pixel offsets instead of rounding 5.49999 and 5.5
+        // to different whole pixels after applying the inverse transform.
+        const offset = ((row.getBoundingClientRect().top - r.top) * page.offsetWidth) / r.width
         return {
           first: visible[0].rowIndex,
           last: visible.at(-1).rowIndex,
-          offset: Math.round(((row.getBoundingClientRect().top - r.top) * page.offsetWidth) / r.width),
+          offset: Math.round(offset * 100) / 100,
           columns: [...row.cells].map((cell) => cell.offsetWidth),
           height: page.scrollHeight,
           scroll: page.scrollTop,
@@ -616,7 +619,8 @@ async function checkNoteSize(web) {
     for (const [steps, deltaY, expected] of [
       [3, 150, 0.46],
       [5, -100, 1.09],
-      [4, -170, 3.46],
+      [2, -170, 1.94],
+      [2, -170, 3.46],
       [6, 190, 0.5],
     ]) {
       for (let i = 0; i < steps; i++) {
@@ -625,6 +629,14 @@ async function checkNoteSize(web) {
       await p.waitForTimeout(240)
       assert.ok(Math.abs((await scale()) - expected) < 0.02)
       assert.deepEqual(await reading(), initial)
+      // Keep small glyphs at their native resolution, including on the way
+      // back down after reading an enlarged note.
+      const render = await node.locator('.mdScale').evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { density: Number(style.zoom), text: style.textRendering }
+      })
+      assert.equal(render.density, expected > 3 ? 4 : expected > 1.5 ? 2 : 1)
+      assert.equal(render.text, 'auto')
       if (expected > 3) {
         // At this scale the centre of the viewport contains only table text
         // and light grid lines. A stretched 1x bitmap cannot produce sharp

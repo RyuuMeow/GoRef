@@ -8,14 +8,15 @@ import { browserFile } from './storage.ts'
 export const PreviewZoom = createContext<number | undefined>(undefined)
 
 // Zoom can cross several resolution thresholds in one gesture. Keep the
-// previous frame until the user settles on a size.
-export function useSettledSize(wanted: number) {
+// previous frame until the user settles on a size. For expensive document
+// reflows, wait for the scale itself to settle even within a single tier.
+export function useSettledSize(wanted: number, scale = wanted) {
   const [size, resize] = useState(wanted)
   useEffect(() => {
     if (wanted === size) return
     const timer = setTimeout(() => resize(wanted), 140)
     return () => clearTimeout(timer)
-  }, [wanted, size])
+  }, [wanted, size, scale])
   return size
 }
 
