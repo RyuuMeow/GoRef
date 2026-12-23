@@ -1282,7 +1282,7 @@ input.inlineName[type='text'] {
 }
 @media (prefers-reduced-motion: no-preference) {
   .rail {
-    transition: transform 120ms ease-out, visibility 120ms;
+    transition: transform 80ms ease-out, visibility 80ms;
   }
   .rail[aria-hidden='true'] {
     transform: translate(calc(-100% - 16px), -50%);
@@ -1349,6 +1349,17 @@ input.inlineName[type='text'] {
 .bottom > .icon.panel {
   height: 28px;
   width: 28px;
+}
+.floatingToggles {
+  display: contents;
+}
+.floatingToggles > .icon.panel {
+  width: var(--control-size, 28px);
+  height: 100%;
+  color: var(--mint);
+}
+.floatingToggles .icon.active::after {
+  display: none;
 }
 .floatingTitle {
   position: absolute;

@@ -40,6 +40,9 @@ test('clean profile and reset use tabs, full stabilization and the system UI lan
   assert.equal(appDefault.tabs, true)
   assert.equal(appDefault.toolbarSide, 'left')
   assert.equal(appDefault.autoHideToolbar, false)
+  assert.equal(appDefault.showCanvasControls, true)
+  assert.equal(appPrefs({ showCanvasControls: false }).showCanvasControls, false)
+  assert.equal(appPrefs({ showCanvasControls: 'false' }).showCanvasControls, true)
   assert.deepEqual(appPrefs({ toolbarSide: 'bottom', autoHideToolbar: 'true' }), appDefault)
   const right = { toolbarSide: 'right', autoHideToolbar: true }
   assert.deepEqual(appPrefs(right), { ...appDefault, ...right })

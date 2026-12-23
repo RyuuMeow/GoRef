@@ -1,4 +1,5 @@
 .mdScale {
+  text-rendering: geometricPrecision;
   transform-origin: top left;
 }
 .mdPage,

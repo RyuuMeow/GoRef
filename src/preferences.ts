@@ -16,6 +16,7 @@ export type AppPrefs = {
   toolbar: Pin[]
   toolbarSide: 'left' | 'right'
   autoHideToolbar: boolean
+  showCanvasControls: boolean
   tabs: boolean
   hideSingleTab: boolean
   restoreTabs: boolean
@@ -50,6 +51,7 @@ export const appDefault: AppPrefs = {
   toolbar: originalPins,
   toolbarSide: 'left',
   autoHideToolbar: false,
+  showCanvasControls: true,
   tabs: true,
   hideSingleTab: false,
   restoreTabs: true,
@@ -129,6 +131,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     toolbar: oldDefault ? originalPins : toolbar,
     toolbarSide: v.toolbarSide === 'right' ? 'right' : appDefault.toolbarSide,
     autoHideToolbar: v.autoHideToolbar === true,
+    showCanvasControls: v.showCanvasControls !== false,
     tabs: typeof v.tabs === 'boolean' ? v.tabs : appDefault.tabs,
     hideSingleTab: v.hideSingleTab === true,
     restoreTabs: v.restoreTabs !== false,

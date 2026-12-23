@@ -11,7 +11,7 @@ import {
 import { ChevronLeft, ChevronRight, FolderSync } from 'lucide-react'
 import { PreviewZoom, useSettledSize } from './Picture'
 import type { Item } from './model'
-import { noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
+import { noteDensity, noteWidth, layoutTopics, topicWidth, topicHeight, type Topic } from './documents'
 import { tr } from './i18n'
 import { usePlayhead } from './Playback'
 import type { Playheads } from './playheads'
@@ -302,9 +302,8 @@ function MarkdownTile({ a, zoom }: { a: Item; zoom: number }) {
       style={{
         width,
         height: (width * a.h) / a.w,
-        // Keep text, table borders and scroll offsets in document units.
-        // CSS zoom rounds each row independently and can change line breaks.
-        transform: 'scale(' + scale + ')',
+        zoom: noteDensity,
+        transform: 'scale(' + scale / noteDensity + ')',
       }}
     >
       <article

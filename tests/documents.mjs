@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { localBuild } from './webFixture.mjs'
@@ -624,6 +625,18 @@ async function checkNoteSize(web) {
       await p.waitForTimeout(240)
       assert.ok(Math.abs((await scale()) - expected) < 0.02)
       assert.deepEqual(await reading(), initial)
+      if (expected > 3) {
+        // At this scale the centre of the viewport contains only table text
+        // and light grid lines. A stretched 1x bitmap cannot produce sharp
+        // dark-to-light glyph edges within one pixel.
+        const clip = { x: 290, y: 260, width: 420, height: 240 }
+        const pixels = await sharp(await p.screenshot({ clip, scale: 'css' })).greyscale().raw().toBuffer()
+        let edges = 0
+        for (let i = clip.width; i < pixels.length; i++) {
+          if (Math.abs(pixels[i] - pixels[i - clip.width]) > 115) edges++
+        }
+        assert.ok(edges > 50, 'Blurred Markdown glyphs after zoom: ' + edges + ' sharp edges')
+      }
     }
     console.log(
       'PASS',
@@ -684,6 +697,7 @@ async function checkBoxDocument(web, kind) {
       await p.mouse.wheel(0, 112)
       await p.waitForFunction(() => document.querySelector('.mdPage').scrollTop > 0)
       const top = await note.evaluate((el) => el.scrollTop)
+      assert.ok(Math.abs(top - 112) < 1, 'Document density must not slow down wheel scrolling')
       await p.mouse.click(966, 630)
       assert.equal(await thumb(), idle)
       assert.equal(await note.evaluate((el) => el.scrollTop), top)

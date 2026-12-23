@@ -69,6 +69,11 @@ export function validDocument(a: Item) {
           (Number.isFinite(a.noteWidth) && a.noteWidth >= 160 && a.noteWidth <= 8192))
     : validTopics(a.topics)
 }
+// Give browsers that composite the scroller as a bitmap enough pixels for
+// enlarged type. Keep this density independent of camera zoom: changing CSS
+// zoom per frame rounds borders and can rewrap lines throughout a long note.
+export const noteDensity = 4
+
 // The layout width controls wrapping. Scaling a card changes only its world
 // bounds, so notes saved before this field existed still render at 420px.
 export const noteWidth = (a: Item) => a.noteWidth ?? 420

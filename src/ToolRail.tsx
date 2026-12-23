@@ -24,6 +24,16 @@ export function ToolRail({ side, autoHide, rail, configure, children }: Props) {
     if (!autoHide) return
     const nav = rail.current!
     const stage = nav.parentElement!
+    // offsetLeft ignores the slide-out transform. Start opening just before
+    // the cursor reaches the buttons, including on wider touch layouts.
+    let reveal = 0
+    function measure() {
+      reveal = (side === 'left' ? nav.offsetLeft + nav.offsetWidth : stage.clientWidth - nav.offsetLeft) + 12
+    }
+    const resize = new ResizeObserver(measure)
+    resize.observe(nav)
+    resize.observe(stage)
+    measure()
     let timer = 0
     function cancel() {
       clearTimeout(timer)
@@ -40,10 +50,8 @@ export function ToolRail({ side, autoHide, rail, configure, children }: Props) {
       // Never reveal over an in-progress stroke, pan or drag.
       if (e.pointerType === 'touch' || e.buttons) return
       const x = side === 'left' ? e.clientX : innerWidth - e.clientX
-      // Match the title bar's 20px reveal zone. Keep the full rail reachable
-      // while the pointer crosses from the edge to a tool.
       if (
-        (x <= (open ? 70 : 20) && stage.contains(e.target as Node)) ||
+        (x <= reveal + (open ? 10 : 0) && stage.contains(e.target as Node)) ||
         handle.current?.contains(e.target as Node)
       ) {
         cancel()
@@ -64,6 +72,7 @@ export function ToolRail({ side, autoHide, rail, configure, children }: Props) {
     document.documentElement.addEventListener('pointerleave', leave)
     return () => {
       cancel()
+      resize.disconnect()
       stage.removeEventListener('pointerenter', move)
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerdown', outside, true)

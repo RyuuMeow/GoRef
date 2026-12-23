@@ -3026,7 +3026,15 @@ function App() {
     },
     wheel: (e) => {
       const scroll = (e.target as Element).closest('.docEditor,.mdPage')
-      if (scroll && scroll.scrollHeight > scroll.clientHeight && !e.ctrlKey) return
+      if (scroll && scroll.scrollHeight > scroll.clientHeight && !e.ctrlKey) {
+        // Native pixel deltas are divided by CSS zoom. Scroll the preview in
+        // document units so higher paint density never slows down the wheel.
+        if (scroll.matches('.mdScale > .mdPage') && e.deltaMode === 0 && e.cancelable) {
+          e.preventDefault()
+          scroll.scrollBy(e.deltaX, e.deltaY)
+        }
+        return
+      }
       e.preventDefault()
       if (busy || draft || gesture.current) return
       if (!viewer && docs.pdfWheel(e)) return
@@ -3378,12 +3386,23 @@ function App() {
     'rename',
     showNames,
   ]
+  const toggleGridSnap = () => updatePrefs({ snapGrid: !options.snapGrid })
+  const { showCanvasControls, snapGrid } = options
   const viewRows: Command[] = [
     ...fitRows,
     [tr('Snap to objects'), snapAction, '', false, undefined, options.snapObjects],
+    [tr('Snap to grid'), toggleGridSnap, '', false, 'grid', snapGrid],
     null,
     libraryRow,
     namesRow,
+    [
+      tr('Show bottom-right controls'),
+      () => updatePrefs({ showCanvasControls: !showCanvasControls }),
+      '',
+      false,
+      undefined,
+      showCanvasControls,
+    ],
     [hidden ? tr('Exit focus mode') : tr('Focus mode'), () => hide(!hidden), 'Tab', false, 'view'],
     canvasGrid,
     ...(tabs.enabled && !detached
@@ -4871,46 +4890,58 @@ function App() {
                     {format}
                   </div>
                 )}
-                <div className="bottom">
-                  <div className="panel zoom">
-                    <Button title={tr('Zoom out')} onClick={() => zoomBy(1 / 1.2)}>
-                      <Minus />
-                    </Button>
-                    <button
-                      title={tr('Reset to 100%')}
-                      className="percent"
-                      onClick={() => zoomBy(1 / view.z)}
-                    >
-                      {Math.round(view.z * 100)}%
-                    </button>
-                    <Button title={tr('Zoom in')} onClick={() => zoomBy(1.2)}>
-                      <Plus />
-                    </Button>
-                    <i />
-                    <Button title={tr('Fit all  0')} onClick={() => focus()}>
-                      <Scan />
-                    </Button>
-                    <Button
-                      cls="snapToggle"
-                      title={tr('Snap to grid')}
-                      active={options.snapGrid}
-                      onClick={() => updatePrefs({ snapGrid: !options.snapGrid })}
-                    >
-                      <Grid3X3 />
-                    </Button>
-                    <Button
-                      cls="editLock"
-                      active={editLocked}
-                      title={(editLocked ? tr('Unlock editing') : tr('Lock editing')) + '  Ctrl+R'}
-                      onClick={toggleEditLock}
-                    >
-                      {editLocked ? <Lock /> : <LockOpen />}
-                    </Button>
+                {(showCanvasControls || snapGrid || editLocked) && (
+                  <div className="bottom">
+                    <div className={showCanvasControls ? 'panel zoom' : 'floatingToggles'}>
+                      {showCanvasControls && (
+                        <>
+                          <Button title={tr('Zoom out')} onClick={() => zoomBy(1 / 1.2)}>
+                            <Minus />
+                          </Button>
+                          <button
+                            title={tr('Reset to 100%')}
+                            className="percent"
+                            onClick={() => zoomBy(1 / view.z)}
+                          >
+                            {Math.round(view.z * 100)}%
+                          </button>
+                          <Button title={tr('Zoom in')} onClick={() => zoomBy(1.2)}>
+                            <Plus />
+                          </Button>
+                          <i />
+                          <Button title={tr('Fit all  0')} onClick={() => focus()}>
+                            <Scan />
+                          </Button>
+                        </>
+                      )}
+                      {(showCanvasControls || snapGrid) && (
+                        <Button
+                          cls={showCanvasControls ? 'snapToggle' : 'snapToggle panel'}
+                          title={tr('Snap to grid')}
+                          active={snapGrid}
+                          onClick={toggleGridSnap}
+                        >
+                          <Grid3X3 />
+                        </Button>
+                      )}
+                      {(showCanvasControls || editLocked) && (
+                        <Button
+                          cls={showCanvasControls ? 'editLock' : 'editLock panel'}
+                          active={editLocked}
+                          title={(editLocked ? tr('Unlock editing') : tr('Lock editing')) + '  Ctrl+R'}
+                          onClick={toggleEditLock}
+                        >
+                          {editLocked ? <Lock /> : <LockOpen />}
+                        </Button>
+                      )}
+                    </div>
+                    {showCanvasControls && (
+                      <Button title={tr('Settings  Ctrl ,')} cls="panel" onClick={settings}>
+                        <Settings2 />
+                      </Button>
+                    )}
                   </div>
-                  <Button title={tr('Settings  Ctrl ,')} cls="panel" onClick={settings}>
-                    <Settings2 />
-                  </Button>
-                </div>
+                )}
                 {drawer && (
                   <Library
                     rightRail={rightRail}

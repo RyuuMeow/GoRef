@@ -12,6 +12,10 @@ import {
   Info,
   Files,
   Grid2X2,
+  Minus,
+  Plus,
+  Lock,
+  Scan,
   Palette,
   MousePointer2,
   Check,
@@ -306,6 +310,7 @@ export function SettingsPanel({
       autoHideTitlebar: appDefault.autoHideTitlebar,
       toolbarSide: appDefault.toolbarSide,
       autoHideToolbar: appDefault.autoHideToolbar,
+      showCanvasControls: appDefault.showCanvasControls,
       language: appDefault.language,
       theme: appDefault.theme,
       accent: appDefault.accent,
@@ -347,7 +352,7 @@ export function SettingsPanel({
           </div>
         ))}
       </nav>
-      <div className="preferencesBody" key={page}>
+      <div className={'preferencesBody' + (page === 4 ? ' interactionPrefs' : '')} key={page}>
         {v.editLocked && page < 3 && (
           <p>
             {tr('Editing is locked. Unlock it at the lower right of the canvas to change project settings.')}
@@ -517,6 +522,11 @@ export function SettingsPanel({
               on={v.autoHideToolbar}
               change={(autoHideToolbar) => update({ autoHideToolbar })}
             />
+            <Toggle
+              name={tr('Show bottom-right controls')}
+              on={v.showCanvasControls}
+              change={(showCanvasControls) => update({ showCanvasControls })}
+            />
             <h4>{tr('Preview')}</h4>
             <div className="stylePreview" style={gridStyle(v)} data-side={v.toolbarSide}>
               {v.autoHideToolbar ? (
@@ -530,6 +540,17 @@ export function SettingsPanel({
                   <Palette />
                 </div>
               )}
+              <div className="previewControls" aria-hidden="true">
+                {v.showCanvasControls && (
+                  <>
+                    <Minus />
+                    <Plus />
+                    <Scan />
+                  </>
+                )}
+                {v.snapGrid && <Grid2X2 />}
+                {v.editLocked && <Lock />}
+              </div>
               <div className="sampleSelection">
                 <span />
                 <span />
@@ -540,7 +561,6 @@ export function SettingsPanel({
           </>
         )}
         {page === 7 && <FavoriteSettings value={v.toolbar} change={(toolbar) => update({ toolbar })} />}
-        {extra?.(page)}
         {page === 6 && <About auto={v.autoUpdate} change={(autoUpdate) => update({ autoUpdate })} />}
         {page === 5 && (
           <>
@@ -638,6 +658,7 @@ export function SettingsPanel({
         )}
         {page === 4 && (
           <>
+            <h4>{tr('Startup and tabs')}</h4>
             <Segment
               name={tr('On startup')}
               value={v.blank}
@@ -674,6 +695,7 @@ export function SettingsPanel({
                 />
               </>
             )}
+            <h4>{tr('Canvas and tools')}</h4>
             <Range
               name={tr('Scroll zoom speed')}
               value={v.wheel}
@@ -722,16 +744,6 @@ export function SettingsPanel({
               change={(stabilization) => update({ stabilization })}
             />
             <Segment
-              name={tr('Double-click a Box')}
-              value={v.boxOpen}
-              options={[
-                ['page', tr('Switch page')],
-                ['tab', tr('Separate tab')],
-                ['expand', tr('Expand below')],
-              ]}
-              change={(boxOpen) => update({ boxOpen })}
-            />
-            <Segment
               name={tr('Show QuickBar after selecting')}
               value={v.quick}
               options={[
@@ -744,6 +756,17 @@ export function SettingsPanel({
               name={tr('Pan with Select when editing is locked')}
               on={v.panWhenLocked}
               change={(panWhenLocked) => update({ panWhenLocked })}
+            />
+            <h4>{tr('Objects and playback')}</h4>
+            <Segment
+              name={tr('Double-click a Box')}
+              value={v.boxOpen}
+              options={[
+                ['page', tr('Switch page')],
+                ['tab', tr('Separate tab')],
+                ['expand', tr('Expand below')],
+              ]}
+              change={(boxOpen) => update({ boxOpen })}
             />
             <Segment
               name={tr('Click an asset in the library to locate it')}
@@ -770,6 +793,7 @@ export function SettingsPanel({
             </p>
           </>
         )}
+        {extra?.(page)}
       </div>
     </section>
   )

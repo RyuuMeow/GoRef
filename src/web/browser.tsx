@@ -254,14 +254,6 @@ export function settings(page: number, status: string) {
         <Offline />
       </div>
     )
-  if (page === 6)
-    return (
-      <p>
-        <a href={import.meta.env.BASE_URL + 'FFMPEG.txt'} target="_blank" rel="noreferrer">
-          FFmpeg
-        </a>
-      </p>
-    )
 }
 export function extras(
   a: Item,
