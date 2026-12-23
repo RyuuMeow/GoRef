@@ -2,7 +2,7 @@ import { DocumentTile } from './DocumentTile'
 import { isDocument } from './documents'
 import { FileText, FilePenLine, Network } from 'lucide-react'
 import { coverPixels, previewPixels } from './performance.ts'
-import { Panning, queueWake, useVideoStill } from './videoStill'
+import { Panning, queueWake, useLibraryPoster, useVideoStill } from './videoStill'
 import { flushSync } from 'react-dom'
 import { Picture, PreviewZoom } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
@@ -441,7 +441,7 @@ export function Content({
     return yt ? (
       <img draggable={false} alt={a.name} src={ytPoster(yt)} />
     ) : (
-      <video muted playsInline src={src} preload="metadata" onError={() => setFailed(true)} />
+      <LibraryVideo key={src} src={src} local={!!a.asset} fail={() => setFailed(true)} />
     )
   return (
     <InlineVideo
@@ -454,6 +454,20 @@ export function Content({
       yt={yt}
       notify={notify}
       fail={() => setFailed(true)}
+    />
+  )
+}
+
+function LibraryVideo({ src, local, fail }: { src?: string; local: boolean; fail: () => void }) {
+  const ready = useLibraryPoster(local ? src : undefined)
+  return (
+    <video
+      muted
+      playsInline
+      src={src}
+      preload="metadata"
+      onLoadedData={(e) => ready(e.currentTarget)}
+      onError={fail}
     />
   )
 }
@@ -594,7 +608,13 @@ function InlineVideo({
   notify: (s: string) => void
   fail: () => void
 }) {
-  const crop = a.crop ? { position: 'absolute' as const, ...cropStyle(a.crop) } : undefined
+  const full = a.crop && cropStyle(a.crop)
+  const crop = full && {
+    position: 'absolute' as const,
+    ...full,
+    minWidth: `round(up, ${full.width}, 1px)`,
+    minHeight: `round(up, ${full.height}, 1px)`,
+  }
   const { loopVideo } = useContext(PlaybackContext)
   const loop = useRef(loopVideo)
   loop.current = loopVideo
@@ -619,7 +639,7 @@ function InlineVideo({
   const [readyToSeek, allowSeek] = useState(false)
   const panning = useContext(Panning)
   const localVideo = !!a.asset && !yt && !a.audioOnly
-  const still = useVideoStill(localVideo)
+  const still = useVideoStill(localVideo, localVideo && nearby && !started && !playing ? src : undefined)
   const pixels = previewPixels(a, zoom, devicePixelRatio)
   function frameReady(video: HTMLVideoElement) {
     if (localVideo && !restoring.current && !dragging.current) still.ready(video, pixels)
@@ -664,7 +684,7 @@ function InlineVideo({
     return () => clearTimeout(timer)
   }, [idle, asleep, deferWake])
   const videoUrl = asleep && (idle || deferWake) ? undefined : src
-  const showStill = still.restoring || (!playing && still.saved && panning)
+  const showStill = still.restoring || (!playing && still.saved && (panning || still.poster))
   useEffect(() => {
     if (!videoUrl) movie.current?.load()
   }, [videoUrl])
@@ -923,13 +943,17 @@ function InlineVideo({
           }}
           onProgress={(e) => canSeek(e.currentTarget)}
           onDurationChange={(e) => canSeek(e.currentTarget)}
-          onSeeking={(e) => still.seeking(e.currentTarget)}
+          onSeeking={(e) => {
+            start(true)
+            still.seeking(e.currentTarget)
+          }}
           onSeeked={(e) => {
             syncMovie(e.currentTarget, true)
             frameReady(e.currentTarget)
           }}
           onTimeUpdate={(e) => syncMovie(e.currentTarget)}
           onPlay={(e) => {
+            start(true)
             if (!still.restoring) still.clear()
             canSeek(e.currentTarget)
             play(true)

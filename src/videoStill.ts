@@ -1,4 +1,5 @@
-import { createContext, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { findOpening } from './videoPoster.ts'
 
 // Moving the camera must never remount a playing media element or
 // change its playback position.
@@ -87,11 +88,43 @@ function hasPixels(ctx: CanvasRenderingContext2D, width: number, height: number)
   return false
 }
 
-export function useVideoStill(enabled: boolean) {
+// The library's muted thumbnail is independent of the canvas playhead.
+export function useLibraryPoster(src: string | undefined) {
+  const pending = useRef<() => void>(undefined)
+  useLayoutEffect(() => () => pending.current?.(), [src])
+  return (video: HTMLVideoElement) => {
+    if (!src || video.currentTime !== 0) return
+    pending.current?.()
+    pending.current = schedule(
+      video,
+      () => {
+        pending.current = findOpening(src, video, (frame) => {
+          video.currentTime = frame.currentTime
+        })
+      },
+      100,
+    )
+  }
+}
+
+export function useVideoStill(enabled: boolean, openingSrc?: string) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const pending = useRef<() => void>(undefined)
   const captured = useRef<number>(undefined)
   const [state, setState] = useState<'empty' | 'saved' | 'restoring'>('empty')
+  const [poster, setPoster] = useState(false)
+
+  useEffect(() => {
+    const element = canvas.current
+    if (!openingSrc || !element || state === 'empty' || captured.current !== 0 || poster) return
+    return findOpening(openingSrc, element, (frame) => {
+      if (captured.current !== 0 || !cache.has(element)) return
+      const ctx = element.getContext('2d')
+      if (!ctx) return
+      ctx.drawImage(frame, 0, 0, element.width, element.height)
+      setPoster(true)
+    })
+  }, [state, openingSrc, poster])
 
   function cancel() {
     pending.current?.()
@@ -101,6 +134,7 @@ export function useVideoStill(enabled: boolean) {
     cancel()
     if (canvas.current) release(canvas.current)
     captured.current = undefined
+    setPoster(false)
     setState('empty')
   }
   useLayoutEffect(() => {
@@ -114,7 +148,7 @@ export function useVideoStill(enabled: boolean) {
 
   function seeking(video: HTMLVideoElement) {
     // A seek back to our saved frame after reloading must keep it visible.
-    if (captured.current !== video.currentTime) clear()
+    if (poster || captured.current !== video.currentTime) clear()
   }
   function ready(video: HTMLVideoElement, edge: number) {
     const element = canvas.current
@@ -166,6 +200,7 @@ export function useVideoStill(enabled: boolean) {
     clear,
     ready,
     seeking,
+    poster,
     saved: state !== 'empty',
     restoring: state === 'restoring',
     suspend() {

@@ -717,6 +717,13 @@ input.inlineName[type='text'] {
   object-fit: cover;
   pointer-events: none;
 }
+/* Native video rounds its surface independently of the clipping rectangle.
+   Round outwards so a fractional tile never exposes its dark backing. */
+.inlineVideo > video,
+.inlineVideo > .videoStill {
+  min-width: round(up, 100%, 1px);
+  min-height: round(up, 100%, 1px);
+}
 .inlineVideo.showStill video {
   visibility: hidden;
 }
