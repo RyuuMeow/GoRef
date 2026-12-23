@@ -39,6 +39,7 @@ async function check(engine, web) {
           colorFormats: ['HLS', 'HSV', 'RGB', 'HEX'],
           tabs: true,
           blank: true,
+          continuousTools: false,
           theme: web ? 'light' : 'dark',
           language: 'zh-TW',
         }),

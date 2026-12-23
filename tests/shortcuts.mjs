@@ -27,7 +27,7 @@ async function check(engine, web) {
     process.env.SHOTS && p.screenshot({ path: process.env.SHOTS + '/' + label + '-' + name + '.png' })
   await p.addInitScript(() => {
     if (!localStorage.getItem('goref-preferences'))
-      localStorage.setItem('goref-preferences', JSON.stringify({ blank: true, language: 'zh-TW' }))
+      localStorage.setItem('goref-preferences', JSON.stringify({ blank: true, language: 'zh-TW', continuousTools: false }))
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: async (text) => (window.copied = text) },
     })

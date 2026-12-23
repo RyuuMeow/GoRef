@@ -584,12 +584,12 @@ function App() {
     if (cols !== canvas.cols || gap !== canvas.gap) updatePrefs({ cols, gap })
   }
   const colorSampler = useRef<SamplerHandle>(null)
-  const [tool, T] = useState<Tool>('select'),
+  const [chosenTool, T] = useState<Tool>('select'),
     [space, setSpace] = useState(false)
   const navigationTool = useRef<'select' | 'pan'>('select')
   useLayoutEffect(() => {
-    if (tool === 'select' || tool === 'pan') navigationTool.current = tool
-  }, [tool])
+    if (chosenTool === 'select' || chosenTool === 'pan') navigationTool.current = chosenTool
+  }, [chosenTool])
   const [drawer, library] = useState(false),
     [focused, hide] = useState(false)
   const hidden = focused || viewer
@@ -601,8 +601,6 @@ function App() {
   const [active, drag] = useState(false),
     [marquee, outline] = useState<Rect | null>(null)
   const { family, color: textColor } = defaults.text
-  const drawingTool = tool === 'line' || tool === 'rectangle' || tool === 'arrow' ? tool : 'pen'
-  const { color, weight, pattern } = defaults[drawingTool]
   const [previewColor, previewPaint] = useState<string>()
   const [picker, setPicker] = useState<ColorSession>()
   const [draft, edit] = useState<Item | null>(null)
@@ -636,6 +634,17 @@ function App() {
     notify,
     undo: history,
   })
+  // Let inline editors handle clicks until they close. The toolbar keeps
+  // the placement tool and remembers the user's last navigation tool.
+  const editingPlacement =
+    (chosenTool === 'box' && renaming?.where === 'canvas') ||
+    ((chosenTool === 'markdown' || chosenTool === 'mindmap') && docs.active)
+  const tool = editingPlacement ? 'select' : chosenTool
+  useLayoutEffect(() => {
+    if ((tool === 'markdown' || tool === 'mindmap') && ids.length) S([])
+  }, [tool, ids.length])
+  const drawingTool = tool === 'line' || tool === 'rectangle' || tool === 'arrow' ? tool : 'pen'
+  const { color, weight, pattern } = defaults[drawingTool]
   // A new branch may extend past a screen edge. Bring the text field into
   // reach without fitting the whole map or changing the canvas zoom.
   useLayoutEffect(() => {
@@ -1290,8 +1299,10 @@ function App() {
       ),
     )
   }
+  const repeatText = useRef(false)
   function beginText(p: Point, a?: Item, content = '') {
     if (editLocked) return
+    repeatText.current = !a && tool === 'text' && options.continuousTools
     const b =
       (a ? uncrop(a) : undefined) ||
       item('text', tr('Text'), rect(p.x, p.y, 200, 36), {
@@ -1322,11 +1333,11 @@ function App() {
   function finishText() {
     if (!draft) return
     edit(null)
-    T('select')
+    if (!repeatText.current) T('select')
     const a = textItem()
     if (!a) return
     change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a], undefined, undefined, a)
-    S([a.id])
+    if (!repeatText.current) S([a.id])
   }
   const targetText =
     draft ?? (tool === 'select' && selected.length === 1 && !one.locked && one.kind === 'text' ? one : null)
@@ -1791,6 +1802,19 @@ function App() {
   const awaitingPlacement =
     tool === 'eyedropper' || !!placing || tool === 'box' || (tool === 'text' && !draft) || toolsStyle
   const boxPreview = useRef<HTMLDivElement>(null)
+  // An inline editor can unmount the ghost. Don't show it over the newly
+  // created item when editing ends, even if the pointer is still there.
+  const previewAt = useRef<Point | undefined>(undefined)
+  function movePreview(pos?: Point) {
+    previewAt.current = pos
+    const ghost = boxPreview.current
+    if (!ghost) return
+    ghost.hidden = !pos
+    if (pos) {
+      ghost.style.left = pos.x + 'px'
+      ghost.style.top = pos.y + 'px'
+    }
+  }
   const packBox = useRef(false)
   function requestBox(pack = false) {
     if (editLocked) return
@@ -1816,7 +1840,8 @@ function App() {
     })
     const next = [...board.items, inline.local({ ...box, parent: inline.at(at) })]
     commit({ ...board, items: pack ? transfer(next, inline.rootsOnly(idSet), box.id) : next })
-    pick([box.id])
+    if (pack || !options.continuousTools) pick([box.id])
+    else movePreview()
     setRename({ where: 'canvas', id: box.id, name })
     const r = display(box, view)
     if (r.x < 0 || r.y < 0 || r.x + r.w > aw || r.y + r.h > ah || view.z < 0.28 || view.z > 3)
@@ -2525,7 +2550,7 @@ function App() {
     if (cancel && browser && g.type === 'box') S(g.ids)
     const rightClick =
       !cancel && !g.moved && g.rightClickUntil !== undefined && performance.now() <= g.rightClickUntil
-    if (rightClick && tool !== 'select' && tool !== 'pan') {
+    if (rightClick && chosenTool !== 'select' && chosenTool !== 'pan') {
       if (draft) finishText()
       chooseTool(navigationTool.current)
     } else if (rightClick) {
@@ -2579,7 +2604,7 @@ function App() {
       change([...g.items, g.pen.draw()])
     } else if (temp && !cancel) {
       change(temp)
-      if (g.type === 'shape') pick([temp[temp.length - 1].id])
+      if (g.type === 'shape' && !options.continuousTools) pick([temp[temp.length - 1].id])
     }
     setGuides([])
     highlightBox(undefined)
@@ -3274,7 +3299,10 @@ function App() {
           ? item(kind, 'Markdown', size, { text: '' })
           : item(kind, tr('Mind map'), size, { topics: initialTopics() })
     change([...items, a], undefined, undefined, at)
-    pick([a.id])
+    if (options.continuousTools && tool === kind) {
+      if (kind !== 'palette') S([a.id])
+      movePreview()
+    } else pick([a.id])
     if (kind !== 'palette') docs.start(a)
   }
   function placeColorPin(hex: string, p: Point) {
@@ -3290,7 +3318,7 @@ function App() {
       { colorPin: true, palette: [hex], pinCorner: pinCorner(p, aw, ah, options.colorFormats, hex) },
     )
     change([...items, pin], undefined, undefined, at)
-    pick([pin.id])
+    if (!options.continuousTools) pick([pin.id])
   }
   const pinned = (k: string) => options.toolbar.includes(k as Pin)
   const imports = (p?: Point, filter: (k: Pin) => boolean = () => true): Command[] => {
@@ -4140,6 +4168,7 @@ function App() {
         setSpace(false)
         setAlt(false)
         pointer.current = undefined
+        movePreview()
         adjustment.current = null
         multiClick.current = null
         dismiss()
@@ -4663,16 +4692,9 @@ function App() {
               ref={area}
               onPointerMoveCapture={(e) => {
                 const pos = (pointer.current = local(e))
-                const ghost = boxPreview.current
-                if (ghost) {
-                  ghost.style.left = pos.x + 'px'
-                  ghost.style.top = pos.y + 'px'
-                  ghost.hidden = e.pointerType === 'touch'
-                }
+                movePreview(e.pointerType === 'touch' || editingPlacement ? undefined : pos)
               }}
-              onPointerLeave={() => {
-                if (boxPreview.current) boxPreview.current.hidden = true
-              }}
+              onPointerLeave={() => movePreview()}
               onPointerDownCapture={(e) => {
                 pointer.current = local(e)
               }}
@@ -4728,10 +4750,10 @@ function App() {
                   className="placePreview"
                   ref={boxPreview}
                   aria-hidden="true"
-                  hidden={!pointer.current}
+                  hidden={!previewAt.current}
                   style={{
-                    left: pointer.current?.x,
-                    top: pointer.current?.y,
+                    left: previewAt.current?.x,
+                    top: previewAt.current?.y,
                     marginLeft: placing === 'mindmap' ? initialRootOffset * view.z : 0,
                     width: placeSize[placing].w,
                     height: placeSize[placing].h,
@@ -4756,10 +4778,10 @@ function App() {
                   className="boxPreview"
                   ref={boxPreview}
                   aria-hidden="true"
-                  hidden={!pointer.current}
+                  hidden={!previewAt.current}
                   style={{
-                    left: pointer.current?.x,
-                    top: pointer.current?.y,
+                    left: previewAt.current?.x,
+                    top: previewAt.current?.y,
                     transform: 'translate(-50%, -50%) scale(' + view.z + ')',
                   }}
                 >
@@ -5015,7 +5037,7 @@ function App() {
                     <Button
                       key={k}
                       title={titleFor(k, title)}
-                      active={space ? k === 'pan' : tool === k}
+                      active={space ? k === 'pan' : chosenTool === k}
                       onClick={() => chooseTool(k)}
                     >
                       <Icon fill={k === 'select' ? 'currentColor' : 'none'} />
@@ -5035,7 +5057,7 @@ function App() {
                                 cls={k === 'snap' ? 'snapToggle' : ''}
                                 title={titleFor(k, tooltip[k])}
                                 disabled={editLocked && k !== 'snap' && k !== 'eyedropper'}
-                                active={k === 'snap' ? options.snapObjects : !space && tool === k}
+                                active={k === 'snap' ? options.snapObjects : !space && chosenTool === k}
                                 onClick={buttons[k]}
                               >
                                 <Icon />

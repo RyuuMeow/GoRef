@@ -45,7 +45,7 @@ async function launch(web, isPhone = false, returning = false) {
     await p.addInitScript(() => {
       localStorage.setItem(
         'goref-preferences',
-        JSON.stringify({ tabs: true, language: 'zh-TW', theme: 'light' }),
+        JSON.stringify({ tabs: true, language: 'zh-TW', theme: 'light', continuousTools: false }),
       )
     })
   await p.goto('http://localhost/')

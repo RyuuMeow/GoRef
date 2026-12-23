@@ -24,6 +24,7 @@ async function verify(web) {
           theme: 'light',
           tabs: true,
           blank: true,
+          continuousTools: false,
           toolbar: ['box', 'palette', 'mindmap', 'markdown', 'text', 'rectangle'],
         }),
       )
