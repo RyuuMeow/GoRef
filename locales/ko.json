@@ -458,6 +458,7 @@
   "When hover-only playback is off, GIFs play automatically while visible on the canvas.": "마우스 오버 제한을 끄면 캔버스에 보이는 GIF가 자동으로 재생됩니다.",
   "Startup and tabs": "시작 및 탭",
   "Canvas and tools": "캔버스 및 도구",
+  "Keep tools active after use": "도구 연속 사용",
   "Objects and playback": "개체 및 재생",
   "On startup": "시작할 때",
   "Last opened project": "마지막으로 연 프로젝트",

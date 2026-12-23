@@ -458,6 +458,7 @@
   "When hover-only playback is off, GIFs play automatically while visible on the canvas.": "关闭仅悬停播放后，画布可见范围内的 GIF 将自动播放。",
   "Startup and tabs": "启动与标签页",
   "Canvas and tools": "画布与工具",
+  "Keep tools active after use": "连续使用工具",
   "Objects and playback": "对象与播放",
   "On startup": "启动时打开",
   "Last opened project": "上次打开的项目",

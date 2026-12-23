@@ -458,6 +458,7 @@
   "When hover-only playback is off, GIFs play automatically while visible on the canvas.": "When hover-only playback is off, GIFs play automatically while visible on the canvas.",
   "Startup and tabs": "Startup and tabs",
   "Canvas and tools": "Canvas and tools",
+  "Keep tools active after use": "Keep tools active after use",
   "Objects and playback": "Objects and playback",
   "On startup": "On startup",
   "Last opened project": "Last opened project",

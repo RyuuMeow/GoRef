@@ -458,6 +458,7 @@
   "When hover-only playback is off, GIFs play automatically while visible on the canvas.": "マウスオーバーの制限をオフにすると、表示中の GIF が自動再生されます。",
   "Startup and tabs": "起動とタブ",
   "Canvas and tools": "キャンバスとツール",
+  "Keep tools active after use": "ツールを連続使用",
   "Objects and playback": "オブジェクトと再生",
   "On startup": "起動時",
   "Last opened project": "最後に開いたプロジェクト",

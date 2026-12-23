@@ -328,6 +328,7 @@ export function SettingsPanel({
       colorFormats: appDefault.colorFormats,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
+      continuousTools: appDefault.continuousTools,
       quick: appDefault.quick,
       panWhenLocked: appDefault.panWhenLocked,
       boxOpen: appDefault.boxOpen,
@@ -700,6 +701,11 @@ export function SettingsPanel({
               </>
             )}
             <h4>{tr('Canvas and tools')}</h4>
+            <Toggle
+              name={tr('Keep tools active after use')}
+              on={v.continuousTools}
+              change={(continuousTools) => update({ continuousTools })}
+            />
             <Range
               name={tr('Scroll zoom speed')}
               value={v.wheel}

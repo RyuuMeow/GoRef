@@ -44,6 +44,7 @@ export type AppPrefs = {
   loopVideo: boolean
   gifHover: boolean
   videoClick: boolean
+  continuousTools: boolean
   quick: boolean
 }
 export type Settings = AppPrefs &
@@ -81,6 +82,7 @@ export const appDefault: AppPrefs = {
   loopVideo: false,
   gifHover: false,
   videoClick: true,
+  continuousTools: true,
   quick: true,
 }
 export const canvasDefault: CanvasPrefs = {
@@ -168,6 +170,7 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     loopVideo: v.loopVideo === true,
     gifHover: v.gifHover === true,
     videoClick: v.videoClick !== false,
+    continuousTools: v.continuousTools !== false,
     quick: v.quick !== false,
   }
 }
