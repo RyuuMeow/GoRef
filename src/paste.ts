@@ -1,5 +1,31 @@
-import { bounds, uid, type Item, type Point } from './model.ts'
+import { bounds, item, uid, type Item, type Point } from './model.ts'
 import { subTree } from './objects.ts'
+import { maxNote } from './documents.ts'
+import { tr } from './i18n.ts'
+
+// Clipboard data can only be read during the paste event, before awaiting
+// the native object clipboard or loading the Markdown parser.
+export function clipboardMarkdown(data: DataTransfer) {
+  for (const type of data.types) {
+    if (!/^(?:web )?(?:text|application)\/(?:x-)?markdown(?:;|$)/i.test(type)) continue
+    const source = data.getData(type)
+    if (source.trim()) return source
+  }
+}
+
+export async function pastedNote(raw: string, explicit: boolean) {
+  // Keep the parser lazy for ordinary sentences and bare URLs. Only the
+  // actual Markdown grammar decides whether a potential marker is meaningful.
+  if (!explicit && (!/[#>*_`~\[|\r\n+-]|^\s*\d+[.)]\s/.test(raw) || /^https?:\/\/\S+$/i.test(raw.trim())))
+    return
+  const text = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const { detectMarkdown, measureNote } = await import('./markdown.ts')
+  const tokens = explicit ? undefined : detectMarkdown(text.slice(0, maxNote))
+  if (!explicit && !tokens) return
+  if (text.length > maxNote || new Blob([text]).size > maxNote) throw Error(tr('Markdown exceeds 2 MB'))
+  const name = text.trimStart().split('\n', 1)[0].replace(/^#{1,6}\s+/, '').trim().slice(0, 60)
+  return item('markdown', name || 'Markdown', { x: 0, y: 0, ...measureNote(text, tokens) }, { text })
+}
 
 export function rebindMedia(tree: Item[], keys: Record<string, string>) {
   return tree.map((a) => (a.asset ? { ...a, asset: { ...a.asset, id: keys[a.asset.id] } } : a))

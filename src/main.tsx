@@ -10,7 +10,7 @@ import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { hasCut, materialize, exportOne } from './output.ts'
 import { discard } from './storage.ts'
 import { publish, plainText } from './clipboard.ts'
-import { captureTree, pasteTree, rebindMedia } from './paste.ts'
+import { captureTree, clipboardMarkdown, pastedNote, pasteTree, rebindMedia } from './paste.ts'
 import { LightBall } from './LightBall.tsx'
 import { bake } from './bake.ts'
 import { CanvasNode, type NodeActions } from './CanvasNode.tsx'
@@ -1258,10 +1258,9 @@ function App() {
     urlAt.current = undefined
     await importer.run({ link: a, auto: k === 'auto', editURL, pinPreview, at: world(at ?? mid, view) })
   }
-  function dropText(raw: string, p: Point) {
-    if (editLocked || !raw.trim()) return
+  function textEntry(raw: string) {
     const text = raw.replace(/\r\n?/g, '\n')
-    const entry = measure(
+    return measure(
       item(
         'text',
         text
@@ -1276,7 +1275,6 @@ function App() {
         },
       ),
     )
-    add([entry], p)
   }
   function beginText(p: Point, a?: Item, content = '') {
     if (editLocked) return
@@ -2650,7 +2648,9 @@ function App() {
       })
     clipboard.current = { tree, token, project, ready }
   }
-  const pasteHere = useRef<(tree: Item[], at: Point, destination: string, parent?: string) => void>(() => {})
+  const pasteHere = useRef<(tree: Item[] | Item, at: Point, destination: string, parent?: string) => void>(
+    () => {},
+  )
   pasteHere.current = (tree, at, destination, parent) => {
     if (
       busy ||
@@ -2665,6 +2665,9 @@ function App() {
       parent !== folder?.id
     )
       return
+    // New clipboard content uses normal import sizing. Only copied GoRef
+    // trees need their IDs, groups and hierarchy remapped.
+    if (!Array.isArray(tree)) return add([tree], undefined, at)
     const target = inline.at(at)
     const origin = target && inline.panels.get(target)?.origin
     const { copies, roots } = pasteTree(
@@ -3085,12 +3088,14 @@ function App() {
         return
       const files = Array.from(e.clipboardData?.files || [])
       const point = pasteAt()
-      const text = e.clipboardData?.getData('text')
+      const text = e.clipboardData?.getData('text/plain') ?? ''
+      const markdown = e.clipboardData && clipboardMarkdown(e.clipboardData)
       const pastedURL = e.clipboardData && transferURL(e.clipboardData)
       e.preventDefault()
       if (
         (desktop ||
-          (clipboard.current &&
+          (!markdown &&
+            clipboard.current &&
             text ===
               (plainText(clipboard.current.tree) ||
                 clipboard.current.tree.map((a) => a.name).join('\r\n')))) &&
@@ -3098,9 +3103,19 @@ function App() {
       )
         return
       if (files.length && (!pastedURL || files.some((f) => kindOf(f.name) !== 'link')))
-        void importFiles(files, point)
-      else if (pastedURL) void addURL(pastedURL.url, 'auto', '', point, undefined, pastedURL.hint)
-      else if (text) dropText(text, point)
+        return void importFiles(files, point)
+      const at = world(point, view)
+      // Check the source before acting on media URLs in an HTML preview.
+      if (markdown || text) {
+        try {
+          const note = await pastedNote(markdown || text, !!markdown)
+          if (note) return pasteHere.current(note, at, project, folder?.id)
+        } catch (e) {
+          return error(e)
+        }
+      }
+      if (pastedURL) void addURL(pastedURL.url, 'auto', '', point, undefined, pastedURL.hint)
+      else if (text.trim()) pasteHere.current(textEntry(text), at, project, folder?.id)
     },
   }
   useEffect(() => {
@@ -4483,7 +4498,7 @@ function App() {
                 } else {
                   const text = e.dataTransfer.getData('text/plain')
                   if (url) void addURL(url.url, 'auto', '', at, undefined, url.hint)
-                  else dropText(text, at)
+                  else if (text.trim()) add([textEntry(text)], at)
                 }
               }}
               style={{

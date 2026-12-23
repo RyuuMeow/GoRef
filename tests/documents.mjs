@@ -477,6 +477,55 @@ async function checkQuickPosition(web) {
     await p.close()
   }
 }
+async function checkNotePaste(web) {
+  const p = await launch(web, false, true)
+  const paste = (types, target = '.board') =>
+    p.locator(target).first().evaluate((el, types) => {
+      const data = new DataTransfer()
+      for (const [type, value] of Object.entries(types)) data.setData(type, value)
+      return el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, types)
+  try {
+    await p.locator('.empty').waitFor()
+    await p.mouse.move(500, 386)
+    const note = p.locator('.node.markdown')
+    const source = '# 海岸\n\n- [x] **構圖**\n- 光影\n\n[參考](https://youtu.be/abcdefghijk)'
+    await paste({
+      'text/plain': source.replaceAll('\n', '\r\n'),
+      'text/html': '<a href="https://youtu.be/abcdefghijk">參考</a>',
+    })
+    await note.locator('strong').waitFor()
+    assert.equal(await note.locator('h1').innerText(), '海岸')
+    assert.equal((await note.boundingBox()).width, 720)
+    assert.equal(await p.locator('.node.text, .node.video, .node.link').count(), 0)
+    await p.keyboard.press('Control+z')
+    await note.waitFor({ state: 'detached' })
+    await p.keyboard.press('Control+y')
+    await note.locator('strong').waitFor()
+    await note.click()
+    await p.getByRole('button', { name: '編輯 Markdown', exact: true }).first().click()
+    const input = p.locator('textarea.mdInput')
+    assert.equal(await input.inputValue(), source)
+    assert.equal(await paste({ 'text/plain': '# 只貼到編輯器' }, 'textarea.mdInput'), true)
+    assert.equal(await note.count(), 1)
+    await input.fill(source + '\n\n## 修改')
+    await p.getByRole('button', { name: '套用', exact: true }).first().click()
+    await note.locator('h2').waitFor()
+    await paste({ 'text/markdown': '沒有標記的筆記', 'text/plain': 'fallback' })
+    await note.filter({ hasText: '沒有標記的筆記' }).waitFor()
+    await paste({ 'text/plain': '普通文字\n第二行' })
+    await p.locator('.node.text').waitFor()
+    const { items } = parse(await download(p, () => p.keyboard.press('Control+s')))
+    assert.deepEqual(items.map((a) => a.kind), ['markdown', 'markdown', 'text'])
+    assert.equal(items[0].text, source + '\n\n## 修改')
+    assert.equal(items[0].noteWidth, 720)
+    assert.equal(items[1].text, '沒有標記的筆記')
+    assert.equal(items[2].text, '普通文字\n第二行')
+    console.log('PASS', web ? 'tablet' : 'desktop', 'Markdown paste, editor, undo, save and plain text')
+  } finally {
+    await p.close()
+  }
+}
 async function checkNoteSize(web) {
   const p = await launch(web, false, true)
   const save = () => download(p, () => p.keyboard.press('Control+s'))
@@ -1019,6 +1068,7 @@ async function checkTextAndPalette(web) {
 }
 try {
   for (const web of [true, false]) {
+    await checkNotePaste(web)
     await checkGuideAndExtraction(web)
     await checkTextZoom(web)
     await checkQuickPosition(web)
