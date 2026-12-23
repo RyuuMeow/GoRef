@@ -120,6 +120,7 @@ import './boxViews.css'
 import { Tabs, detached, type Sheet, type BoxViews, type BoxPosition } from './tabs.ts'
 import { TabBar } from './TabBar.tsx'
 import { beginStroke } from './ink.ts'
+import { refineHandwriting } from './handwriting.ts'
 import { marqueeHits } from './paths.ts'
 import { extract } from './colors.ts'
 import { source, droppedFiles, win, desktop, release, load, save, visit } from './storage.ts'
@@ -669,7 +670,7 @@ function App() {
   const hasTag = (a: Item) =>
     showNames &&
     !a.colorPin &&
-    !['text', 'shape', 'box'].includes(a.kind) &&
+    !['text', 'shape', 'ink', 'box'].includes(a.kind) &&
     !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
   const [quickRevision, repositionQuick] = useReducer((n: number) => n + 1, 0)
@@ -793,6 +794,27 @@ function App() {
     commit(next, key)
     return next
   }
+  // Only refine a burst of fresh strokes on its exact board revision. A new
+  // gesture suspends the timer. Switching tabs, undoing or saving cancels it.
+  const writing = useRef<{ board: Board; ids: Set<string> } | undefined>(undefined)
+  const writingEnabled = defaults.handwriting && tool === 'pen' && !editLocked && !busy && !modal
+  const drawing = active || !!temp
+  useLayoutEffect(() => {
+    const batch = writing.current
+    if (!batch) return
+    if (!writingEnabled || batch.board !== board || board === saved) {
+      writing.current = undefined
+      return
+    }
+    if (drawing) return
+    const timer = window.setTimeout(() => {
+      if (gesture.current || writing.current !== batch) return
+      writing.current = undefined
+      const items = refineHandwriting(board.items, batch.ids)
+      if (items !== board.items) commit({ ...board, items })
+    }, 700)
+    return () => clearTimeout(timer)
+  }, [board, saved, writingEnabled, drawing])
   function toggleItemLock(members: string[]) {
     if (editLocked || !members.length) return
     const targets = new Set(members)
@@ -1539,6 +1561,18 @@ function App() {
           )
         })}
       </div>
+      {tool === 'pen' && (
+        <>
+          <i />
+          <Button
+            title={tr('Refine handwriting')}
+            active={defaults.handwriting}
+            onClick={() => remember({ handwriting: !defaults.handwriting })}
+          >
+            <Type />
+          </Button>
+        </>
+      )}
     </>
   ) : selectedBox ? (
     <ColorDots
@@ -2326,7 +2360,10 @@ function App() {
       g.type = 'shape'
     } else if (tool === 'pen') {
       g.type = 'pen'
-      g.pen = beginStroke(world(p, view), defaults.pen, options.stabilization, view.z)
+      // Restrict live smoothing to about two screen pixels in writing mode.
+      // The second pass works at letter scale, after the stroke is complete.
+      const stabilization = writingEnabled ? Math.min(30, options.stabilization) : options.stabilization
+      g.pen = beginStroke(world(p, view), defaults.pen, stabilization, view.z)
       preview([...items, g.pen.draw()])
     } else if (tool === 'erase') {
       g.type = 'erase'
@@ -2601,7 +2638,14 @@ function App() {
       )
     } else if (g.pen && !cancel) {
       if (release) g.pen.append(world(release, g.v))
-      change([...g.items, g.pen.draw()])
+      const ink = g.pen.draw()
+      const next = change([...g.items, ink])
+      if (next && writingEnabled) {
+        const batch = writing.current
+        const ids = batch?.board === board ? batch.ids : new Set<string>()
+        ids.add(ink.id)
+        writing.current = { board: next, ids }
+      }
     } else if (temp && !cancel) {
       change(temp)
       if (g.type === 'shape' && !options.continuousTools) pick([temp[temp.length - 1].id])
