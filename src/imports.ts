@@ -1,10 +1,11 @@
+import { invoke } from '@tauri-apps/api/core'
 import { tr } from './i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { PreviewPrefs } from './orbit.ts'
 import { importPin } from './pinterest.ts'
 import { resolveLink } from './links.ts'
-import { choose, discard, fromFile, importAssets } from './storage.ts'
-import { type Asset, type Item, type Point, kindOf } from './model.ts'
+import { choose, discard, fromFile, importAssets, probe } from './storage.ts'
+import { type Asset, type Item, type Point, kindOf, item, rect } from './model.ts'
 
 type Request = {
   data?: File[] | string[]
@@ -14,6 +15,7 @@ type Request = {
   editURL?: string
   at: Point
   relink?: string
+  reload?: string[]
   bake?: { id: string; render: (signal: AbortSignal) => Promise<File> }
 }
 type Progress = { done: number; total: number }
@@ -22,13 +24,14 @@ type Progress = { done: number; total: number }
 // Cancellation releases only this batch, never assets referenced by undo/redo.
 export function useImports(
   accept: (items: Item[], request: Request) => boolean,
+  acceptReload: (sources: ReadonlyMap<string, Item>, total: number) => Set<string>,
   blocked: () => boolean,
   error: (e: unknown) => void,
   preview: PreviewPrefs,
 ) {
   const active = useRef<AbortController | null>(null)
-  const current = useRef({ accept, blocked })
-  current.current = { accept, blocked }
+  const current = useRef({ accept, acceptReload, blocked })
+  current.current = { accept, acceptReload, blocked }
   const [progress, display] = useState<Progress>()
   function cancel() {
     active.current?.abort()
@@ -41,7 +44,8 @@ export function useImports(
     const job = new AbortController()
     const { signal } = job
     active.current = job
-    const { link, relink } = request
+    const { link, relink, reload } = request
+    let retained: Set<string> | undefined
     const assets: Asset[] = []
     let accepted = false,
       visible = false,
@@ -55,8 +59,29 @@ export function useImports(
       if (visible && !signal.aborted) display(latest)
     }
     try {
-      let items: Item[]
-      if (link) {
+      let items: Item[] = []
+      const replacements = new Map<string, Item>()
+      if (reload) {
+        let done = 0
+        report(0, reload.length)
+        for (let i = 0; i < reload.length; i += 4) {
+          signal.throwIfAborted()
+          await Promise.all(
+            reload.slice(i, i + 4).map(async (id) => {
+              try {
+                const asset = await invoke<Asset>('reload_media', { id })
+                assets.push(asset)
+                const entry = item(kindOf(asset.name), asset.name, rect(0, 0, 360, 220), { asset })
+                replacements.set(id, await probe(entry, signal, undefined, preview, true))
+              } catch {
+                // One missing or unreadable file must not replace the old tile or stop the batch.
+              } finally {
+                report(++done, reload.length)
+              }
+            }),
+          )
+        }
+      } else if (link) {
         const pin =
           request.auto || link.kind === 'image'
             ? await importPin(link, request.pinPreview, signal)
@@ -87,7 +112,9 @@ export function useImports(
       while (current.current.blocked() && !signal.aborted) {
         await new Promise((r) => setTimeout(r, 60))
       }
-      if (!signal.aborted) accepted = current.current.accept(items, request)
+      if (signal.aborted) return
+      if (reload) retained = current.current.acceptReload(replacements, reload.length)
+      else accepted = current.current.accept(items, request)
     } catch (e) {
       if (!signal.aborted) error(e)
     } finally {
@@ -97,7 +124,9 @@ export function useImports(
         display(undefined)
       }
       // Markdown becomes editable text. Only binary media need a backing asset.
-      const unused = accepted ? assets.filter((a) => kindOf(a.name) === 'markdown') : assets
+      const unused = assets.filter((a) =>
+        retained ? !retained.has(a.id) : !accepted || kindOf(a.name) === 'markdown',
+      )
       if (unused.length) await discard(unused).catch(error)
     }
   }

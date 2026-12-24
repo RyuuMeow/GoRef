@@ -110,6 +110,7 @@ export async function probe(
   signal?: AbortSignal,
   timeout = 6500,
   preview?: PreviewPrefs,
+  strict = false,
 ): Promise<Item> {
   signal?.throwIfAborted()
   const src = source(a)
@@ -124,7 +125,7 @@ export async function probe(
   }
   if (src && a.kind === 'pdf' && a.asset) {
     const { measurePDF } = await import('./pdf')
-    return { ...a, ...(await measurePDF(src, signal)) }
+    return { ...a, ...(await measurePDF(src, signal, strict)) }
   }
   if (src && a.kind === 'model' && a.asset) {
     const { snapshot, measureModel } = await import('./studio.ts')
@@ -136,7 +137,7 @@ export async function probe(
   if (!src || !['image', 'video', 'audio'].includes(a.kind)) return a
   if (a.kind === 'audio') a = { ...a, w: 384, h: 104 }
   const el = a.kind === 'image' ? new Image() : document.createElement('video')
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let complete = false
     const done = (ok = false) => {
       if (complete) return
@@ -162,7 +163,9 @@ export async function probe(
       }
       el.removeAttribute('src')
       if (el instanceof HTMLVideoElement) el.load()
-      resolve(a)
+      if (strict && !(a.kind === 'audio' ? a.duration : a.naturalW && a.naturalH))
+        reject(Error(tr('Invalid asset data')))
+      else resolve(a)
     }
     const cancel = () => done()
     signal?.addEventListener('abort', cancel, { once: true })

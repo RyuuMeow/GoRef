@@ -9,7 +9,8 @@ import { initialMapSize, initialRootOffset, isDocument, resizeNote } from './doc
 import { Bold, Italic, Underline, Blend, Ellipsis } from 'lucide-react'
 import { appendHistory, planeRegion, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
-import { hasCut, materialize, exportOne } from './output.ts'
+import { hasCut, materialize, exportOne, openInDefaultApp } from './output.ts'
+import { hasMediaFile, isLinked, withSource } from './linkedAssets.ts'
 import { discard } from './storage.ts'
 import { publish, plainText } from './clipboard.ts'
 import { captureTree, clipboardMarkdown, pastedNote, pasteTree, rebindMedia } from './paste.ts'
@@ -394,6 +395,11 @@ function App() {
   const [destination, highlightBox] = useState<string>()
   const [renaming, setRename] = useState<Rename>()
   const [showNames, setShowNames] = useState(() => localStorage.getItem('goref-object-names') !== 'off')
+  const savedAssets = useMemo(
+    () => new Set(saved.items.flatMap((a) => (a.asset ? [a.asset.id] : []))),
+    [saved],
+  )
+  const linked = (a: Item) => isLinked(a, mode, savedMode, savedAssets)
   const [linkStatus, setLinkStatus] = useState<Record<string, boolean>>({})
   useEffect(() => {
     if (!desktop) return
@@ -401,7 +407,7 @@ function App() {
       setLinkStatus({})
       return
     }
-    const ids = [...new Set(saved.items.flatMap((a) => (a.asset ? [a.asset.id] : [])))]
+    const ids = [...savedAssets]
     if (!ids.length) return
     let version = 0
     function refresh() {
@@ -418,7 +424,7 @@ function App() {
       version++
       window.removeEventListener('focus', refresh)
     }
-  }, [saved, savedMode])
+  }, [savedAssets, savedMode])
   const [pageRevision, refreshReading] = useReducer((n: number) => n + 1, 0)
   function turnPage(a: Item, page: number) {
     if (a.kind !== 'pdf' || !Number.isSafeInteger(page) || page < 1 || page > a.pages! || page === a.page) return
@@ -1204,23 +1210,11 @@ function App() {
           notify(tr('Choose an asset of the same type'))
           return false
         }
-        const { asset, naturalW, naturalH, duration } = list[0]
         commit({
           ...board,
           items: board.items.map((b) =>
             !b.locked && (a.asset ? b.asset?.id === a.asset.id : b.src === a.src && b.kind === a.kind)
-              ? {
-                  ...b,
-                  ...(b.kind === 'pdf'
-                    ? { page: Math.min(b.page!, list[0].pages!), pages: list[0].pages }
-                    : {}),
-                  src: undefined,
-                  asset,
-                  naturalW,
-                  naturalH,
-                  duration,
-                  trim: b.trim && duration && duration < b.trim.end ? undefined : b.trim,
-                }
+              ? withSource(b, list[0])
               : b,
           ),
         })
@@ -1232,6 +1226,31 @@ function App() {
           at,
         )
       return true
+    },
+    (sources, total) => {
+      const retained = new Set<string>()
+      if (editLocked || mode !== 'reference') return retained
+      const next = board.items.map((a) => {
+        const fresh = a.asset && sources.get(a.asset.id)
+        if (!fresh?.asset || fresh.kind !== a.kind || a.locked || !linked(a)) return a
+        const updated = withSource(a, fresh)
+        retained.add(fresh.asset.id)
+        if (a.kind === 'pdf')
+          playheads.forItem(updated).update(Math.min(playheads.pdfView(a).page!, updated.pages!), true)
+        if (a.kind === 'video' || a.kind === 'audio')
+          playheads.forItem(updated).update(playheads.forItem(a).position, true)
+        return updated
+      })
+      if (retained.size) commit({ ...board, items: next })
+      notify(
+        retained.size === total
+          ? tr('Linked assets reloaded')
+          : tr('Could not reload {count} file(s). Check the originals.').replace(
+              '{count}',
+              String(total - retained.size),
+            ),
+      )
+      return retained
     },
     () => !!(busy || modal || picker || draft || gesture.current || renaming),
     error,
@@ -2676,6 +2695,26 @@ function App() {
     else void importFiles(data, p)
   }
 
+  function reloadLinked(target?: Item) {
+    if (editLocked || !desktop) return
+    const ids = new Set<string>()
+    for (const a of target ? [target] : board.items) {
+      if (a.asset && !a.locked && linked(a)) ids.add(a.asset.id)
+    }
+    if (ids.size) void importer.run({ at: mid, reload: [...ids] })
+  }
+  async function openExternal(a: Item) {
+    if (busy) return
+    setBusy(tr('Opening file…'))
+    try {
+      if (await openInDefaultApp(a, linked(a)))
+        notify(tr('Opened a temporary copy. External edits won’t update this project.'))
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy('')
+    }
+  }
   async function exportAsset(a: Item) {
     if (busy) return
     setBusy(tr('Exporting assets'))
@@ -3718,6 +3757,11 @@ function App() {
         ])
       }
     }
+    if (desktop && single && (one.kind === 'markdown' || hasMediaFile(one))) {
+      rows.push([tr('Open in default app'), () => void openExternal(one), '', !!one.asset?.missing, 'visit'])
+      if (linked(one))
+        rows.push([tr('Reload from disk'), () => reloadLinked(one), '', editLocked || !!one.locked, 'refresh'])
+    }
     if (single && !['box', 'link'].includes(one.kind) && !embedded(source(one)))
       rows.push([tr('Export asset…'), () => void exportAsset(one), '', !!one.asset?.missing, 'share'])
     if (single && one.kind === 'box')
@@ -3904,6 +3948,17 @@ function App() {
         : []),
       [tr('Open project…'), () => requestOpen(), hint('open'), false, 'folder'],
       ...(projects ? projects.rows : [[tr('Open recent'), recentRows, '', false, 'recent'] as Command]),
+      ...(desktop && mode === 'reference'
+        ? [
+            [
+              tr('Reload all linked assets'),
+              () => reloadLinked(),
+              '',
+              editLocked || !board.items.some((a) => !a.locked && linked(a)),
+              'refresh',
+            ] as Command,
+          ]
+        : []),
       [tr('Save'), () => void write(), hint('save'), false, 'save'],
       [tr('Save as…'), () => void write(true), hint('saveAs'), false, 'saveAs'],
       [tr('Export project for sharing…'), () => void write(false, 'copy', true), '', false, 'share'],

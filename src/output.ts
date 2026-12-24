@@ -17,7 +17,7 @@ function exportName(a: Item) {
 function stem(a: Item) {
   return (
     exportName(a)
-      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/\.(?:[a-z0-9]{2,5}|markdown)$/i, '')
       .replace(/[\\/:*?"<>|]/g, '_')
       .slice(0, 75) || 'GoRef'
   )
@@ -180,12 +180,26 @@ export async function materialize(list: Item[], canvas: CanvasPrefs, encode?: Mo
     throw e
   }
 }
+function markdownAsset(a: Item) {
+  return fromFile(new File([a.text ?? ''], stem(a) + '.md', { type: 'text/markdown' }))
+}
+
+export async function openInDefaultApp(a: Item, linked: boolean) {
+  const asset = a.kind === 'markdown' ? await markdownAsset(a) : a.asset
+  if (!asset || asset.missing) throw Error(tr('Asset not found'))
+  try {
+    return await invoke<boolean>('open_media', { id: asset.id, linked })
+  } finally {
+    if (asset !== a.asset) await discard([asset])
+  }
+}
+
 export async function exportOne(a: Item, canvas: CanvasPrefs, encode?: MovieEncoder) {
   let asset: Asset | undefined
   try {
     asset =
       a.kind === 'markdown'
-        ? await fromFile(new File([a.text ?? ''], stem(a) + '.md', { type: 'text/markdown' }))
+        ? await markdownAsset(a)
         : hasCut(a)
           ? await render(a, canvas, encode)
           : (a.asset ?? (source(a) ? await localSource(a) : await render(a, canvas)))

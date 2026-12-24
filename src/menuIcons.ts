@@ -36,6 +36,7 @@ import {
   X,
   Undo2,
   Redo2,
+  RefreshCw,
   Focus,
   Scan,
   Grid2X2,
@@ -174,5 +175,6 @@ export const glyphs = {
   back: SendToBack,
   relink: FolderSync,
   visit: ArrowUpRight,
+  refresh: RefreshCw,
 }
 export type Glyph = keyof typeof glyphs
