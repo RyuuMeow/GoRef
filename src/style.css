@@ -1483,6 +1483,10 @@ input.inlineName[type='text'] {
   width: 29px;
   height: 29px;
 }
+.quick button.danger:hover:not(:disabled) {
+  background: #e11d32;
+  color: #fff;
+}
 .quick,
 .sub {
   font-size: 13px;
