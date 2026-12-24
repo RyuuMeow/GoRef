@@ -3,7 +3,7 @@ import { isDocument } from '../documents'
 import { Choice } from '../Choice'
 import { useState } from 'react'
 import { Download, FileImage, PackageOpen, FileUp, FileWarning } from 'lucide-react'
-import { type Item, type Board, type CanvasPrefs, kindOf, bytes, type Asset } from '../model'
+import { type Item, type Board, type CanvasPrefs, kindOf, fileFormat, bytes, type Asset } from '../model'
 import { discard, save } from '../storage'
 import { exportOne, materialize } from '../output'
 import { png } from '../bake'
@@ -25,7 +25,8 @@ export function Relink({
   const [loading, busy] = useState(false)
   const missing = unavailable(list)
   async function choose(a: Asset, file: File) {
-    if (kindOf(file.name) !== kindOf(a.name)) return report(tr('Choose an asset of the same type'))
+    if (kindOf(file.name) !== kindOf(a.name) || fileFormat(file.name) !== fileFormat(a.name))
+      return report(tr('Choose an asset of the same type'))
     busy(true)
     try {
       const [next] = await media([file])
@@ -167,7 +168,7 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
         <PackageOpen />
         {tr('Export .goref for sharing')}
       </button>
-      {board.items.some(isDocument) && (
+      {board.items.some((a) => isDocument(a) || a.kind === 'file') && (
         <button disabled={!!missing.length} onClick={() => share(true)}>
           <PackageOpen />
           {tr('Export for older versions (documents as images)')}

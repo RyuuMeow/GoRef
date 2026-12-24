@@ -1,7 +1,7 @@
 import { useShortcuts } from './ShortcutContext'
 import { actionFor, keysFor, type Action as Shortcut } from './shortcuts'
 import { ControlsGuide } from './ControlsGuide'
-import { FileText, FilePenLine, Network } from 'lucide-react'
+import { FileText, FilePenLine, FileBox, Network } from 'lucide-react'
 import { tr, localized } from './i18n.ts'
 import { InlineName, type Rename } from './InlineName.tsx'
 import { layerTree, orderedItems, type Branch, type Slot } from './layers.ts'
@@ -92,6 +92,7 @@ export const icons = {
   markdown: FilePenLine,
   mindmap: Network,
   pdf: FileText,
+  file: FileBox,
   text: Type,
   link: Link2,
   palette: Palette,
@@ -728,6 +729,14 @@ export function QuickBar({
                 ) : a.kind === 'box' ? (
                   <Button title={tr('Enter Box')} onClick={make('edit')}>
                     <Folder />
+                  </Button>
+                ) : a.kind === 'file' ? (
+                  <Button
+                    title={desktop ? tr('Open in default app') : tr('Download original')}
+                    onClick={make('edit')}
+                    disabled={!!a.asset?.missing}
+                  >
+                    <ArrowUpRight />
                   </Button>
                 ) : a.kind === 'link' ? (
                   <Button title={tr('Open web page')} onClick={() => visit(a.src)}>

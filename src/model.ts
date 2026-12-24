@@ -17,6 +17,7 @@ export type Kind =
   | 'markdown'
   | 'mindmap'
   | 'pdf'
+  | 'file'
 export type PlaceTool = 'palette' | 'markdown' | 'mindmap'
 export type Tool = Shape | PlaceTool | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase' | 'eyedropper'
 export type Clip = { start: number; end: number; name: string }
@@ -164,6 +165,7 @@ export const types = localized(() => ({
   markdown: 'Markdown',
   mindmap: tr('Mind map'),
   pdf: 'PDF',
+  file: tr('File object'),
   box: 'Box',
   shape: tr('Shape'),
   model: tr('3D model'),
@@ -267,6 +269,7 @@ export const resizable = (a: Item) =>
     'text',
     'ink',
     'pdf',
+    'file',
     'markdown',
     'mindmap',
   ].includes(a.kind)
@@ -460,8 +463,15 @@ export function youtube(src?: string) {
         : null
   if (id && /^[\w-]{11}$/.test(id)) return id
 }
-export function kindOf(s: string): 'image' | 'video' | 'audio' | 'link' | 'model' | 'markdown' | 'pdf' {
+export const fileFormats = ['psd', 'clip', 'kra', 'blend', 'ai'] as const
+export type FileFormat = (typeof fileFormats)[number]
+export function fileFormat(name: string) {
+  const ext = name.match(/\.([a-z]+)$/i)?.[1].toLowerCase()
+  return fileFormats.find((format) => format === ext)
+}
+export function kindOf(s: string): 'image' | 'video' | 'audio' | 'link' | 'model' | 'markdown' | 'pdf' | 'file' {
   if (!/^https?:/i.test(s)) {
+    if (fileFormat(s)) return 'file'
     if (/\.pdf$/i.test(s)) return 'pdf'
     if (/\.(md|markdown)$/i.test(s)) return 'markdown'
   }

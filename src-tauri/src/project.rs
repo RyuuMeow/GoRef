@@ -20,7 +20,7 @@ pub fn id() -> String {
 pub const EXT: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "mp4", "m4v", "webm", "mov", "ogv", "glb",
     "gltf", "obj", "stl", "wav", "mp3", "m4a", "aac", "flac", "ogg", "oga", "opus", "weba",
-    "pdf", "md", "markdown",
+    "pdf", "md", "markdown", "psd", "clip", "kra", "blend", "ai",
 ];
 pub fn mime(name: &str) -> Option<&'static str> {
     Some(match name.rsplit_once('.')?.1.to_lowercase().as_str() {
@@ -45,6 +45,11 @@ pub fn mime(name: &str) -> Option<&'static str> {
         "gltf" => "model/gltf+json",
         "obj" => "model/obj",
         "pdf" => "application/pdf",
+        "psd" => "image/vnd.adobe.photoshop",
+        "clip" => "application/x-clip-studio",
+        "kra" => "application/x-krita",
+        "blend" => "application/x-blender",
+        "ai" => "application/illustrator",
         "md" | "markdown" => "text/markdown",
         "stl" => "model/stl",
         _ => return None,

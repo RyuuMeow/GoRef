@@ -164,6 +164,29 @@ mod tests {
     }
 
     #[test]
+    fn design_files_preserve_their_extension_and_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        for ext in ["psd", "clip", "kra", "blend", "ai"] {
+            let path = dir.path().join(format!("art.{ext}"));
+            fs::write(&path, b"layers").unwrap();
+            let media = Media::import(path.clone()).unwrap();
+            assert!(!open_with(&media, true, &cache, |p| {
+                assert_eq!(p, path);
+                Ok(())
+            })
+            .unwrap());
+            assert!(open_with(&media, false, &cache, |p| {
+                assert!(p.starts_with(&cache));
+                assert_eq!(p.extension(), path.extension());
+                assert_eq!(fs::read(p).unwrap(), b"layers");
+                Ok(())
+            })
+            .unwrap());
+        }
+    }
+
+    #[test]
     fn copy_mode_never_opens_the_source_or_writes_back() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("original.png");

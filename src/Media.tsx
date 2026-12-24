@@ -1,3 +1,4 @@
+import { FileTile } from './FileTile'
 import { DocumentTile } from './DocumentTile'
 import { isDocument } from './documents'
 import { FileText, FilePenLine, Network } from 'lucide-react'
@@ -120,7 +121,7 @@ export function BoxFace({
   const color = a.color ?? boxColors[0][1]
   const [r, g, b] = rgbOf(color)
   const ink = r * 299 + g * 587 + b * 114 > 145000 ? '#14212e' : '#fff'
-  const covers = contents.filter((i) => i.kind === 'image' && !i.asset?.missing).slice(-3)
+  const covers = contents.filter((i) => (i.kind === 'image' || i.kind === 'file') && !i.asset?.missing).slice(-3)
   return (
     <div
       className={'boxFace' + (target ? ' target' : '') + (expanded ? ' open' : '')}
@@ -171,6 +172,7 @@ export function BoxFace({
         <div className="covers">
           {covers.map((i) => {
             const pixels = coverPixels(i, covers.length, liveScale, devicePixelRatio)
+            if (i.kind === 'file') return <FileTile key={i.id} a={i} thumbnail />
             return gif(i) ? (
               <Gif key={i.id} a={i} thumbnail thumbnailPixels={pixels} />
             ) : (
@@ -231,7 +233,13 @@ const thumbnailIcons = {
   arrow: MoveUpRight,
 }
 export function Thumbnail({ a }: { a: Item }) {
-  if (a.kind === 'image' || a.kind === 'video' || a.kind === 'model' || a.kind === 'palette')
+  if (
+    a.kind === 'image' ||
+    a.kind === 'video' ||
+    a.kind === 'model' ||
+    a.kind === 'palette' ||
+    a.kind === 'file'
+  )
     return (
       <span className="thumb">
         <Content a={a} thumbnail notify={() => {}} />
@@ -296,9 +304,10 @@ export function Content({
   relink,
   audioEdit,
 }: MediaProps) {
-  const src = source(a)
+  const src = a.kind === 'file' ? undefined : source(a)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
+  if (a.kind === 'file') return <FileTile key={a.asset?.id} a={a} thumbnail={thumbnail} relink={relink} />
   if (a.kind === 'text') return <TextContent a={a} zoom={zoom} />
   if (a.kind === 'shape') return <ShapePath a={a} />
   if (a.kind === 'ink')

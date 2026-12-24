@@ -87,6 +87,10 @@ async fn pick(
                     "mp3", "wav", "m4a", "flac", "ogg", "oga", "opus", "aac", "weba",
                 ],
             )
+            .add_filter(
+                crate::i18n::tr("Design files"),
+                &["psd", "clip", "kra", "blend", "ai"],
+            )
             .add_filter("PDF", &["pdf"])
             .add_filter("Markdown", &["md", "markdown"])
             .add_filter(crate::i18n::tr("3D model"), &["glb", "gltf", "obj", "stl"]);

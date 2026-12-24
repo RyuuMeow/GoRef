@@ -1,3 +1,4 @@
+import { filePreview, pruneFilePreviews } from './filePreview.ts'
 import { validEffects } from './rich.ts'
 import { validDocument, maxNote, isDocument, restoreMapBounds } from './documents.ts'
 import { tr } from './i18n.ts'
@@ -86,6 +87,7 @@ export async function fromFile(f: File) {
 }
 export function release(items: Item[]) {
   const ids = new Set(items.flatMap((a) => (a.asset ? [a.asset.id] : [])))
+  pruneFilePreviews((id) => !ids.has(id))
   if (desktop) void invoke('release', { keep: [...ids] })
   else
     for (const [k, v] of local)
@@ -97,6 +99,7 @@ export function release(items: Item[]) {
 export async function discard(assets: Asset[]) {
   const ids = assets.map((a) => a.id)
   if (!ids.length) return
+  pruneFilePreviews((id) => ids.includes(id))
   if (desktop) await invoke('discard_assets', { ids })
   else
     for (const id of ids) {
@@ -113,6 +116,14 @@ export async function probe(
   strict = false,
 ): Promise<Item> {
   signal?.throwIfAborted()
+  if (a.kind === 'file' && a.asset) {
+    const preview = await filePreview(a, signal)
+    signal?.throwIfAborted()
+    if (!preview) return { ...a, w: 280, h: 240 }
+    const { naturalWidth: naturalW, naturalHeight: naturalH } = preview
+    const scale = Math.min(420 / naturalW, 300 / naturalH)
+    return { ...a, naturalW, naturalH, w: naturalW * scale, h: naturalH * scale }
+  }
   const src = source(a)
   if (src && a.kind === 'markdown' && a.asset) {
     if (a.asset.size > maxNote) throw Error(tr('Markdown exceeds 2 MB'))
@@ -236,6 +247,9 @@ function parse(info: Loaded) {
       delete a.src
     }
     if (!validDocument(a)) throw Error(tr('Invalid asset data'))
+    const designFile = !!a.asset && kindOf(a.asset.name) === 'file'
+    if (designFile !== (a.kind === 'file') || (designFile && (a.crop || a.flip)))
+      throw Error(tr('Invalid asset data'))
     if (a.kind === 'video' && a.audioOnly && !a.asset) {
       a.kind = 'audio'
       delete a.audioOnly
@@ -368,7 +382,7 @@ export async function load(file?: File | string, recent = false, placeholders = 
         m.offset + m.size,
         kindOf(m.name) === 'pdf'
           ? 'application/pdf'
-          : kindOf(m.name) === 'model'
+          : ['model', 'file'].includes(kindOf(m.name))
             ? 'application/octet-stream'
             : audio
               ? 'audio/' +

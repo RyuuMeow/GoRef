@@ -1,3 +1,4 @@
+import { drawFileTile, filePreview } from './filePreview'
 import { isDocument } from './documents'
 import { tr } from './i18n.ts'
 import { invoke } from '@tauri-apps/api/core'
@@ -124,6 +125,13 @@ async function movie(a: Item) {
 }
 type MovieEncoder = (a: Item) => Promise<Asset>
 async function render(a: Item, canvas: CanvasPrefs, encode: MovieEncoder = movie): Promise<Asset> {
+  if (a.kind === 'file') {
+    const scale = 1024 / Math.max(a.w, a.h)
+    const ctx = surface(a.w * scale, a.h * scale)
+    ctx.scale(scale, scale)
+    drawFileTile(ctx, a, await filePreview(a))
+    return fromFile(await png(ctx.canvas, stem(a)))
+  }
   if (isDocument(a)) {
     const { documentCanvas } = await import('./documentExport')
     return fromFile(await png(await documentCanvas(a), stem(a)))
@@ -144,7 +152,7 @@ export async function materialize(list: Item[], canvas: CanvasPrefs, encode?: Mo
     items: Item[] = []
   try {
     for (const a of list) {
-      if (!hasCut(a) && !(legacy && isDocument(a))) {
+      if (!hasCut(a) && !(legacy && (isDocument(a) || a.kind === 'file'))) {
         items.push(a)
         continue
       }
