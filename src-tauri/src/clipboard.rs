@@ -39,7 +39,7 @@ pub(crate) fn safe_name(name: &str) -> Result<String> {
     }
     Ok(format!("{stem}.{ext}"))
 }
-fn stage(
+pub(crate) fn stage(
     folder: &Path,
     name: &str,
     write: impl FnOnce(&mut fs::File) -> Result<()>,
@@ -64,6 +64,14 @@ fn stage(
         }
     }
 }
+pub(crate) fn staging_dir(cache: &Path) -> Result<tempfile::TempDir> {
+    fs::create_dir_all(cache).map_err(err)?;
+    tempfile::Builder::new()
+        .prefix("GoRef-")
+        .tempdir_in(cache)
+        .map_err(err)
+}
+
 fn media_path(folder: &Path, a: &Media) -> Result<PathBuf> {
     if let Some(p) = &a.meta.path {
         if p.is_file() && p.is_absolute() && mime(&p.to_string_lossy()).is_some() {
@@ -79,7 +87,7 @@ fn media_path(folder: &Path, a: &Media) -> Result<PathBuf> {
 
 // Remove only files staged by this app, after a week. Never recurse into
 // user-created subdirectories or follow junctions in the cache.
-fn clean_staged(cache: &Path) {
+pub(crate) fn clean_staged(cache: &Path) {
     use std::time::Duration;
     let Ok(entries) = fs::read_dir(cache) else {
         return;
@@ -531,13 +539,7 @@ pub async fn copy_objects(
             };
             let needs_cache = image.is_some() || assets.iter().any(|a| a.meta.path.is_none());
             let temp = if needs_cache {
-                fs::create_dir_all(&cache).map_err(err)?;
-                Some(
-                    tempfile::Builder::new()
-                        .prefix("GoRef-")
-                        .tempdir_in(&cache)
-                        .map_err(err)?,
-                )
+                Some(staging_dir(&cache)?)
             } else {
                 None
             };

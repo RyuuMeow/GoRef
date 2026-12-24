@@ -46,7 +46,7 @@ export function pdfError(e: unknown) {
     ? tr('Password-protected PDF')
     : tr('Unable to read PDF')
 }
-export async function measurePDF(url: string, signal?: AbortSignal) {
+export async function measurePDF(url: string, signal?: AbortSignal, strict = false) {
   signal?.throwIfAborted()
   const file = acquire(url)
   try {
@@ -58,6 +58,7 @@ export async function measurePDF(url: string, signal?: AbortSignal) {
     return { pages: pdf.numPages, page: 1, w, h: (w * height) / width }
   } catch (e) {
     signal?.throwIfAborted()
+    if (strict) throw e
     // A failed document still has a tile with the normal relink action.
     return { pages: 1, page: 1, w: 360, h: 460 }
   } finally {

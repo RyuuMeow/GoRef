@@ -1,0 +1,150 @@
+// Exercise the real editor and native menu payload without launching a user's default app.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+
+const browser = await chromium.launch(
+  process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'msedge' },
+)
+const errors = []
+async function check(mode) {
+  const page = await browser.newPage({ viewport: { width: 1120, height: 810 } })
+  page.setDefaultTimeout(6000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.route('http://localhost/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.startsWith('/media/bad-new')) return route.fulfill({ body: 'not an image' })
+    if (path.startsWith('/media/')) return route.fulfill({ path: 'tests/media/coat.webp' })
+    return route.fulfill({ path: 'dist' + (path === '/' ? '/index.html' : path) })
+  })
+  await page.addInitScript((mode) => {
+    localStorage.setItem(
+      'goref-preferences',
+      JSON.stringify({ language: 'zh-TW', blank: true, autoUpdate: false }),
+    )
+    const linked = mode === 'reference'
+    const image = (id) => ({ id, name: id + '.webp', size: 200, missing: false, linked })
+    const tile = (id, x, more = {}) => ({ id, name: id, x, y: 0, w: 160, h: 120, added: 1, ...more })
+    const items = [
+      tile('photo', 0, { kind: 'image', asset: image('original') }),
+      tile('note', 200, { kind: 'markdown', text: '# 海岸' }),
+      tile('box', 400, { kind: 'box' }),
+      ...['original', 'hidden', 'bad', 'locked'].map((id, i) =>
+        tile('child' + i, i * 200, {
+          kind: 'image',
+          parent: 'box',
+          asset: image(id),
+          locked: id === 'locked',
+        }),
+      ),
+    ]
+    const assets = Object.fromEntries(items.filter((a) => a.asset).map((a) => [a.asset.id, a.asset]))
+    window.isTauri = true
+    window.calls = { open: [], reload: [], discard: [] }
+    let callback = 0
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      transformCallback: () => ++callback,
+      unregisterCallback: () => {},
+      convertFileSrc: (id) => 'http://localhost/media/' + id + '.webp',
+      invoke: async (cmd, args, opts) => {
+        if (cmd === 'system_locale') return 'zh-TW'
+        if (cmd === 'tab_channel') return 'external-test'
+        if (cmd === 'tab_start') return { files: [], active: 0 }
+        if (cmd === 'startup_project') return { file: null, blank: true }
+        if (cmd === 'recent_projects') return []
+        if (cmd === 'load_board')
+          return {
+            board: JSON.stringify({ name: 'Project', items }),
+            doc: 'project',
+            path: 'C:/Project.goref',
+            mode,
+            assets,
+          }
+        if (cmd === 'refresh_links') return {}
+        if (cmd === 'desktop_menu') {
+          const range = args.tabs[args.active]
+          const start = range?.[4] ?? 0
+          const rows = args.rows.slice(start, range?.[5])
+          window.labels = rows.map((r) => r[1].split('\t')[0])
+          const row = window.labels.indexOf(window.action)
+          return row >= 0 && rows[row][2] ? row + start : null
+        }
+        if (cmd === 'paste_media') {
+          window.calls.text = new TextDecoder().decode(args)
+          return {
+            id: 'md',
+            name: decodeURIComponent(opts.headers['x-name']),
+            missing: false,
+            size: args.length,
+          }
+        }
+        if (cmd === 'discard_assets') window.calls.discard.push(...args.ids)
+        if (cmd === 'open_media') {
+          window.calls.open.push(args)
+          return !args.linked
+        }
+        if (cmd === 'reload_media') {
+          window.calls.reload.push(args.id)
+          return image(args.id + '-new')
+        }
+        if (cmd === 'save_board') {
+          window.calls.saved = JSON.parse(args.board).items
+          return { doc: 'project', path: 'C:/Project.goref' }
+        }
+      },
+    }
+  }, mode)
+  await page.goto('http://localhost/')
+  await page.locator('.empty').waitFor()
+  await page.keyboard.press('Control+o')
+  const menu = async (id, action = '') => {
+    await page.evaluate((action) => {
+      window.labels = null
+      window.action = action
+    }, action)
+    if (!id) await page.locator('.menuTrigger').first().click()
+    else {
+      const el = page.locator('.node[data-item="' + id + '"]')
+      await el.waitFor()
+      const { x, y, width, height } = await el.boundingBox()
+      await page.mouse.click(x + width / 2, y + height / 2, { button: 'right' })
+    }
+    await page.waitForFunction(() => window.labels)
+    return page.evaluate(() => window.labels)
+  }
+  const open = '用系統預設程式開啟'
+  const reload = '重新載入原檔'
+  const all = '重新載入所有引用素材'
+  const linked = mode === 'reference'
+  assert.equal((await menu('photo', open)).includes(reload), linked)
+  assert.deepEqual(await page.evaluate(() => window.calls.open), [{ id: 'original', linked }])
+  assert.equal((await menu('note', open)).includes(reload), false)
+  await page.waitForFunction(() => window.calls.discard.includes('md'))
+  assert.equal(await page.evaluate(() => window.calls.text), '# 海岸')
+  assert.deepEqual(await page.evaluate(() => window.calls.open[1]), { id: 'md', linked: false })
+  assert.equal((await menu('box')).includes(open), false)
+  assert.equal((await menu(null, all)).includes(all), linked)
+  if (linked) {
+    await page.waitForFunction(() => window.calls.discard.includes('bad-new'))
+    assert.deepEqual(await page.evaluate(() => window.calls.reload.sort()), ['bad', 'hidden', 'original'])
+    await page.keyboard.press('Control+s')
+    await page.waitForFunction(() => window.calls.saved)
+    const saved = await page.evaluate(() => window.calls.saved)
+    assert.deepEqual(
+      saved.filter((a) => a.asset).map((a) => a.asset.id),
+      ['original-new', 'original-new', 'hidden-new', 'bad', 'locked'],
+    )
+    await menu('photo', reload)
+    await page.waitForFunction(() => window.calls.reload.includes('original-new'))
+  } else assert.deepEqual(await page.evaluate(() => window.calls.reload), [])
+  await page.close()
+}
+try {
+  await check('copy')
+  await check('reference')
+  assert.deepEqual(errors, [])
+  console.log('Desktop external file and linked asset menu checks passed')
+} finally {
+  await browser.close()
+}

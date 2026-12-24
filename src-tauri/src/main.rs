@@ -2,6 +2,7 @@
 mod audio;
 mod clipboard;
 mod export;
+mod external;
 mod i18n;
 #[cfg(windows)]
 mod menus;
@@ -44,6 +45,7 @@ struct Info {
     name: String,
     size: u64,
     missing: bool,
+    linked: bool,
 }
 fn register(lib: &Library, asset: Media) -> Info {
     let key = id();
@@ -52,6 +54,7 @@ fn register(lib: &Library, asset: Media) -> Info {
         name: asset.meta.name.clone(),
         size: asset.meta.size,
         missing: asset.file.is_none(),
+        linked: asset.meta.path.is_some(),
     };
     lib.assets.lock().unwrap().insert(key, asset);
     info
@@ -947,6 +950,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             export::crop_movie,
             export::export_media,
+            external::open_media,
+            external::reload_media,
             audio::trim_audio,
             audio::waveform,
             clipboard::copy_objects,
