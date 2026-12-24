@@ -3,7 +3,8 @@ import { check, is, view, type Read } from './bytes.ts'
 
 // Blender puts REND and TEST before the actual scene. Only decompress the
 // beginning, even when a project has gigabytes of meshes and textures.
-const prefixLimit = 2 * 1024 * 1024
+// Allow one 1024-square RGBA thumbnail plus its block headers.
+const prefixLimit = 4 * 1024 * 1024 + 65536
 function zstdPrefix(bytes: Uint8Array) {
   const out = new Uint8Array(prefixLimit)
   const data = view(bytes)

@@ -3,9 +3,10 @@ import { check, is, maxPreview, reader, u16, u32, view, type Read } from './byte
 import { clip } from './clip.ts'
 import { blend } from './blend.ts'
 import { psd } from './psd.ts'
+import { illustratorThumbnail } from './illustrator.ts'
 
 // Look up Krita's preview.png in the ZIP directory, skipping all paint layers.
-async function kra(read: Read, size: number) {
+async function kra(read: Read, size: number, fallback: boolean) {
   const length = Math.min(size, 65557)
   const tail = view(await read(size - length, length))
   let end = length - 22
@@ -20,7 +21,7 @@ async function kra(read: Read, size: number) {
     const n = record.getUint16(28, true)
     if (n === 11 || n === 15) {
       const name = new TextDecoder().decode(await read(pos + 46, n))
-      if (name === 'preview.png') return zipImage(read, record)
+      if (name === 'preview.png' && !fallback) return zipImage(read, record)
       if (name === 'mergedimage.png') merged = pos
     }
     pos += 46 + n + record.getUint16(30, true) + record.getUint16(32, true)
@@ -81,16 +82,20 @@ function imageBlob(bytes: Uint8Array) {
   check(w > 0 && h > 0 && w * h <= 10000000 && Math.max(w, h) <= 8192)
   return new Blob([bytes.slice()], { type })
 }
-export type PreviewRequest = { format: FileFormat; file: Blob | string; size: number; compositeOnly?: boolean }
-export async function extractPreview({ format, file, size, compositeOnly }: PreviewRequest) {
-  if (format === 'psd') return psd(file, size, compositeOnly ? undefined : imageBlob)
+export type PreviewRequest = { format: FileFormat; file: Blob | string; size: number; fallback?: boolean }
+export async function extractPreview({ format, file, size, fallback = false }: PreviewRequest) {
+  if (format === 'psd') return psd(file, size, fallback ? undefined : imageBlob)
   const read = reader(file, size)
   if (format === 'blend') return blend(read, size)
   if (format === 'ai') {
-    const head = await read(0, Math.min(1024, size))
-    return new TextDecoder().decode(head).includes('%PDF-') ? 'pdf' : undefined
+    if (!fallback) {
+      const head = await read(0, Math.min(1024, size))
+      if (new TextDecoder().decode(head).includes('%PDF-')) return 'pdf'
+    }
+    const thumb = await illustratorThumbnail(read, size)
+    return thumb && imageBlob(thumb)
   }
-  const bytes = await (format === 'clip' ? clip(read) : kra(read, size))
+  const bytes = await (format === 'clip' ? clip(read) : kra(read, size, fallback))
   return bytes && imageBlob(bytes)
 }
 export type PreviewData = Awaited<ReturnType<typeof extractPreview>>

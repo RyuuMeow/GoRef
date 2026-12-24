@@ -12,13 +12,14 @@ const original = psd(await sharp('tests/media/coat.webp').resize(128).jpeg().toB
 // A linked edit can remove the embedded JPEG while leaving the image intact.
 const updated = compositePsd([20, 40, 60], { w: 1, h: 1 })
 async function check(mode) {
+  const source = mode === 'copy' ? psd() : original
   const page = await browser.newPage({ viewport: { width: 1120, height: 810 } })
   page.setDefaultTimeout(6000)
   page.on('pageerror', (error) => errors.push(error.message))
   await page.context().route('http://localhost/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.startsWith('/media/design')) {
-      const body = path.includes('-new') ? updated : original
+      const body = path.includes('-new') ? updated : source
       assert.equal(route.request().headers().range, 'bytes=0-' + (body.length - 1))
       return route.fulfill({ status: 206, body })
     }
@@ -26,7 +27,7 @@ async function check(mode) {
     if (path.startsWith('/media/')) return route.fulfill({ path: 'tests/media/coat.webp' })
     return route.fulfill({ path: 'dist' + (path === '/' ? '/index.html' : path) })
   })
-  const sizes = { design: original.length, 'design-new': updated.length }
+  const sizes = { design: source.length, 'design-new': updated.length }
   await page.addInitScript(({ mode, sizes }) => {
     localStorage.setItem(
       'goref-preferences',
@@ -52,7 +53,7 @@ async function check(mode) {
     ]
     const assets = Object.fromEntries(items.filter((a) => a.asset).map((a) => [a.asset.id, a.asset]))
     window.isTauri = true
-    window.calls = { open: [], reload: [], discard: [] }
+    window.calls = { open: [], reload: [], discard: [], thumbnails: [] }
     let callback = 0
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
     window.__TAURI_INTERNALS__ = {
@@ -64,6 +65,12 @@ async function check(mode) {
       unregisterCallback: () => {},
       convertFileSrc: (id) => 'http://localhost/media/' + id + '.webp',
       invoke: async (cmd, args, opts) => {
+        if (cmd === 'preview_key') return mode + args.id
+        if (cmd === 'system_thumbnail') {
+          window.calls.thumbnails.push(args.id)
+          const data = await fetch('http://localhost/media/example.webp')
+          return data.arrayBuffer()
+        }
         if (cmd === 'system_locale') return 'zh-TW'
         if (cmd === 'tab_channel') return 'external-test'
         if (cmd === 'tab_start') return { files: [], active: 0 }
@@ -143,6 +150,7 @@ async function check(mode) {
   assert.equal((await menu('box')).includes(open), false)
   const design = page.locator('.node.file')
   await design.locator('img').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.calls.thumbnails), linked ? [] : ['design'])
   const before = await design.locator('img').getAttribute('src')
   await design.dblclick()
   await page.waitForFunction(() => window.calls.open.length === 3)

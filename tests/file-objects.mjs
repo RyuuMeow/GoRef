@@ -112,8 +112,21 @@ try {
   }
   await page.keyboard.press('Control+t')
   await page.locator('.empty').waitFor()
+  // The reopened project has new asset IDs. Count actual worker requests:
+  // only the AI file without a usable image should be attempted again.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage
+    window.previewJobs = []
+    Worker.prototype.postMessage = function (data, ...args) {
+      if (data?.format && data.file instanceof Blob) window.previewJobs.push([data.format, data.size])
+      return send.call(this, data, ...args)
+    }
+  })
   await page.locator('input[accept=".goref"]').setInputFiles(file('原稿.goref', buffer))
   await loaded()
+  await tiles.locator('.filePlaceholder strong').getByText('海報草稿.ai').waitFor()
+  await page.waitForFunction(() => window.previewJobs.length > 0)
+  assert.deepEqual(await page.evaluate(() => window.previewJobs), [['ai', list[5].buffer.length]])
   const badge = psdTile.locator('.fileBadge svg')
   const fill = () => badge.evaluate((e) => getComputedStyle(e).fill)
   const before = await fill()

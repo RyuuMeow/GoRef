@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core'
+import { previewKey, readPreview, writePreview } from './filePreviews/cache.ts'
 import { fileFormat, type Item } from './model.ts'
 import { browserFile, source } from './storage.ts'
 import type { PreviewData, PreviewRequest } from './filePreviews/formats.ts'
@@ -32,19 +34,13 @@ function extract(request: PreviewRequest, signal?: AbortSignal) {
   })
 }
 
-async function snapshot(a: Item, signal?: AbortSignal, compositeOnly = false): Promise<Snapshot> {
-  const asset = a.asset
-  if (!asset || asset.missing || signal?.aborted) return null
-  const format = fileFormat(asset.name)
-  const file = browserFile(asset.id) ?? source(a)
-  if (!format || !file) return null
-  const data = await extract({ format, file, size: asset.size, compositeOnly }, signal)
+async function render(data: PreviewData, a: Item, signal?: AbortSignal) {
   if (!data || signal?.aborted) return null
   let canvas = document.createElement('canvas')
   if (data === 'pdf') {
     // PDF.js can load an entire PDF-compatible AI file, including its private
     // Illustrator data. Avoid unbounded reads on very large source projects.
-    if (asset.size > 128 * 1024 * 1024) return null
+    if (a.asset!.size > 128 * 1024 * 1024) return null
     const { renderPDF } = await import('./pdf')
     canvas = await renderPDF(
       source(a)!,
@@ -54,9 +50,7 @@ async function snapshot(a: Item, signal?: AbortSignal, compositeOnly = false): P
       signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     )
   } else if (data instanceof Blob) {
-    const image = await createImageBitmap(data).catch(() => null)
-    // A JPEG can have a valid header but corrupt pixels. Try the separate composite once.
-    if (!image) return format === 'psd' && !compositeOnly ? snapshot(a, signal, true) : null
+    const image = await createImageBitmap(data)
     try {
       const scale = Math.min(1, 768 / Math.max(image.width, image.height))
       canvas.width = Math.max(1, Math.round(image.width * scale))
@@ -71,8 +65,10 @@ async function snapshot(a: Item, signal?: AbortSignal, compositeOnly = false): P
     canvas.getContext('2d')!.putImageData(new ImageData(data.rgba, data.width, data.height), 0, 0)
   }
   // A small encoded image can be reused by the DOM and export even after eviction.
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.94))
-  if (!blob) return null
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.94))
+}
+
+async function decode(blob: Blob) {
   const image = new Image()
   image.src = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -81,6 +77,50 @@ async function snapshot(a: Item, signal?: AbortSignal, compositeOnly = false): P
     reader.readAsDataURL(blob)
   })
   await image.decode()
+  return image
+}
+
+async function generate(request: PreviewRequest, a: Item, signal?: AbortSignal) {
+  const data = await extract(request, signal)
+  const result = await render(data, a, signal).catch(() => null)
+  if (result || signal?.aborted) return result
+
+  // A valid JPEG/PNG header doesn't guarantee decodable pixels. Try another
+  // representation before asking the system for a thumbnail.
+  const format = request.format
+  if (format === 'kra' || (format === 'psd' && data instanceof Blob) || data === 'pdf') {
+    const other = await extract({ ...request, fallback: true }, signal)
+    const retry = await render(other, a, signal).catch(() => null)
+    if (retry || signal?.aborted) return retry
+  }
+  if (typeof request.file !== 'string') return null
+  const timeout = AbortSignal.timeout(5000)
+  const stop = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const bytes = await Promise.race([
+    invoke<ArrayBuffer>('system_thumbnail', { id: a.asset!.id }),
+    new Promise<null>((resolve) => stop.addEventListener('abort', () => resolve(null), { once: true })),
+  ])
+  return bytes?.byteLength ? render(new Blob([bytes], { type: 'image/png' }), a, signal) : null
+}
+
+async function snapshot(a: Item, signal?: AbortSignal): Promise<Snapshot> {
+  const asset = a.asset
+  if (!asset || asset.missing || signal?.aborted) return null
+  const format = fileFormat(asset.name)
+  const file = browserFile(asset.id) ?? source(a)
+  if (!format || !file) return null
+  const request = { format, file, size: asset.size }
+  const key = await previewKey(request, asset.id).catch(() => undefined)
+  if (key && !signal?.aborted) {
+    const cached = await readPreview(key).catch(() => undefined)
+    const image = cached && (await decode(cached).catch(() => null))
+    if (image) return image
+  }
+  if (signal?.aborted) return null
+  const blob = await generate(request, a, signal)
+  if (!blob || signal?.aborted) return null
+  const image = await decode(blob)
+  if (key) void writePreview(key, blob).catch(() => {})
   return image
 }
 

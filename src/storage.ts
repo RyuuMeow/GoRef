@@ -375,27 +375,24 @@ export async function load(file?: File | string, recent = false, placeholders = 
     const audio = kindOf(m.name) === 'audio'
     const video = kindOf(m.name) === 'video'
     const ext = m.name.split('.').pop()?.toLowerCase()
-    assets[id] = remember(
-      m.name,
-      file.slice(
-        m.offset,
-        m.offset + m.size,
-        kindOf(m.name) === 'pdf'
-          ? 'application/pdf'
-          : ['model', 'file'].includes(kindOf(m.name))
-            ? 'application/octet-stream'
-            : audio
-              ? 'audio/' +
-                (ext === 'mp3'
-                  ? 'mpeg'
-                  : ext === 'm4a'
-                    ? 'mp4'
-                    : ext === 'opus' || ext === 'oga'
-                      ? 'ogg'
-                      : ext)
-              : (video ? 'video/' : 'image/') + (ext === 'jpg' ? 'jpeg' : ext),
-      ),
+    const bytes = file.slice(
+      m.offset,
+      m.offset + m.size,
+      kindOf(m.name) === 'pdf'
+        ? 'application/pdf'
+        : ['model', 'file'].includes(kindOf(m.name))
+          ? 'application/octet-stream'
+          : audio
+            ? 'audio/' +
+              (ext === 'mp3' ? 'mpeg' : ext === 'm4a' ? 'mp4' : ext === 'opus' || ext === 'oga' ? 'ogg' : ext)
+            : (video ? 'video/' : 'image/') + (ext === 'jpg' ? 'jpeg' : ext),
     )
+    // Retain the source revision for the local thumbnail cache after reopening.
+    const blob =
+      kindOf(m.name) === 'file'
+        ? new File([bytes], m.name, { type: bytes.type, lastModified: file.lastModified })
+        : bytes
+    assets[id] = remember(m.name, blob)
   }
   return parse({ board: data.board, doc: '', path: file.name, mode: data.mode, assets })
 }

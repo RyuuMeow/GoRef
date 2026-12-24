@@ -3,6 +3,7 @@ mod audio;
 mod clipboard;
 mod export;
 mod external;
+mod file_preview;
 mod i18n;
 #[cfg(windows)]
 mod menus;
@@ -956,6 +957,8 @@ fn main() {
             export::export_media,
             external::open_media,
             external::reload_media,
+            file_preview::preview_key,
+            file_preview::system_thumbnail,
             audio::trim_audio,
             audio::waveform,
             clipboard::copy_objects,

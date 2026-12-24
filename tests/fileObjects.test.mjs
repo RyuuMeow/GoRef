@@ -5,6 +5,7 @@ import { deflateSync, gzipSync, zstdCompressSync } from 'node:zlib'
 import { psd, compositePsd, clip, kra, blend } from './fileFixtures.mjs'
 import { fileFormat, kindOf } from '../src/model.ts'
 import { extractPreview } from '../src/filePreviews/formats.ts'
+import { previewKey } from '../src/filePreviews/cache.ts'
 import { reader } from '../src/filePreviews/bytes.ts'
 
 function extract(format, bytes) {
@@ -86,6 +87,27 @@ test('PSD previews bound output size, skip layers, reject corrupt scanlines and 
   )
   await assert.rejects(extract('psd', compositePsd(deflateSync(Buffer.alloc(13)), { compression: 2 })))
   await assert.rejects(extract('psd', compositePsd([], { w: 30001 })))
+})
+test('AI can use a local XMP thumbnail when there is no readable PDF page', async () => {
+  const png = readFileSync('src-tauri/icons/icon.png')
+  const base64 = png.toString('base64').replace(/(.{72})/g, '$1&#xA;')
+  const xmp = '<xmpGImg:image>' + base64 + '</xmpGImg:image>'
+  const image = await extract('ai', '%!PS-Adobe-3.0\n' + xmp)
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png)
+  const file = new Blob(['%PDF-1.5', xmp])
+  const retry = await extractPreview({ format: 'ai', size: file.size, file, fallback: true })
+  assert.deepEqual(Buffer.from(await retry.arrayBuffer()), png)
+})
+test('Thumbnail keys survive reopening and distinguish same-name, same-size edits and formats', async () => {
+  const key = (file, format = 'psd') => previewKey({ file, size: file.size, format }, 'session-id')
+  const first = await key(new File(['abcd'], 'drawing.psd'))
+  assert.ok(first)
+  assert.equal(first, await key(new Blob(['abcd'])))
+  assert.notEqual(first, await key(new File(['abed'], 'drawing.psd')))
+  assert.notEqual(first, await key(new Blob(['abcd']), 'clip'))
+  const big = Buffer.alloc(16 * 1024 * 1024 + 2)
+  const revision = (lastModified) => key(new File([big], 'big.psd', { lastModified }))
+  assert.notEqual(await revision(1), await revision(2))
 })
 test('Blender thumbnails are bottom-up RGBA in plain, gzip and Zstandard files', async () => {
   const bytes = blend(1, 2, Buffer.from([1, 2, 3, 255, 4, 5, 6, 255]))

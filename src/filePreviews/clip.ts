@@ -89,7 +89,13 @@ async function sqlitePreview(read: Read, base: number, len: number) {
     if (interior) yield* rows(u32(a, offset + 8), depth + 1)
   }
   for await (const [type, name, , root] of rows(1)) {
-    if (type !== 'table' || name !== 'CanvasPreview' || typeof root !== 'number') continue
+    if (
+      type !== 'table' ||
+      typeof name !== 'string' ||
+      name.toLowerCase() !== 'canvaspreview' ||
+      typeof root !== 'number'
+    )
+      continue
     for await (const row of rows(root)) {
       const img = row.find(
         (x) => x instanceof Uint8Array && (is(x, '\x89PNG\r\n\x1a\n') || is(x, '\xff\xd8\xff')),

@@ -117,7 +117,7 @@ impl Media {
         }
         Ok(())
     }
-    fn digest(&self, progress: &mut impl FnMut(u64)) -> Result<String> {
+    pub(crate) fn digest(&self, progress: &mut impl FnMut(u64)) -> Result<String> {
         let mut h = Sha256::new();
         self.transfer(0, self.meta.size, Meter(&mut h, progress))?;
         Ok(format!("{:x}", h.finalize()))
