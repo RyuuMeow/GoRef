@@ -1,5 +1,5 @@
 import { localBuild, returningVisit } from './webFixture.mjs'
-import { psd, clip, kra, blend } from './fileFixtures.mjs'
+import { compositePsd, clip, kra, blend } from './fileFixtures.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -51,8 +51,9 @@ try {
   )
   const pdf = await print.pdf({ preferCSSPageSize: true })
   await print.close()
+  const planes = await Promise.all([0, 1, 2].map((c) => art('station').extractChannel(c).raw().toBuffer()))
   const list = [
-    file('海岸觀測站.psd', psd(await art('station').jpeg().toBuffer())),
+    file('海岸觀測站.psd', compositePsd(Buffer.concat(planes), { w: 384, h: 288 })),
     file('雨衣.clip', clip(await art('coat').png().toBuffer())),
     file('海霧.kra', kra(await art('fog').png().toBuffer())),
     file(
@@ -64,6 +65,33 @@ try {
   ]
   await localBuild(page)
   await returningVisit(page, 'http://localhost/')
+  await page.locator('.empty').waitFor()
+  // Drop a PSD with a plausible JPEG header but undecodable thumbnail pixels.
+  const brokenJpeg = Buffer.from([255, 216, 255, 192, 0, 11, 8, 0, 1, 0, 1, 1, 1, 17, 0])
+  const dropped = compositePsd([200, 90, 30], { w: 1, h: 1, jpeg: brokenJpeg })
+  await page.locator('.board').evaluate(
+    (board, bytes) => {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(
+        new File([new Uint8Array(bytes)], '2.psd', { type: 'image/vnd.adobe.photoshop' }),
+      )
+      board.dispatchEvent(
+        new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true, clientX: 600, clientY: 300 }),
+      )
+    },
+    [...dropped],
+  )
+  const pixel = await tiles.locator('img[alt="2.psd"]').evaluate(async (img) => {
+    await img.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(img, 0, 0)
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data)
+  })
+  assert.ok(
+    pixel.every((v, i) => Math.abs(v - [200, 90, 30, 255][i]) <= 4),
+    String(pixel),
+  )
+  await page.keyboard.press('Control+z')
   await page.locator('.empty').waitFor()
   await page.locator('input[accept*=".psd"]').setInputFiles(list)
   await loaded()

@@ -6,8 +6,12 @@ export type Read = (offset: number, length: number) => Promise<Uint8Array>
 export function check(ok: unknown): asserts ok {
   if (!ok) throw Error('No readable preview')
 }
-export function reader(file: Blob | string, size: number): Read {
-  let remaining = 16 * MiB
+export function reader(
+  file: Blob | string,
+  size: number,
+  { budget = 16 * MiB, readAhead = 32768 } = {},
+): Read {
+  let remaining = budget
   let start = -1
   let cache: Uint8Array = new Uint8Array()
   return async (offset, length) => {
@@ -20,7 +24,7 @@ export function reader(file: Blob | string, size: number): Read {
     )
     if (start >= 0 && offset >= start && offset + length <= start + cache.length)
       return cache.subarray(offset - start, offset - start + length)
-    const count = Math.min(size - offset, Math.max(length, 32768))
+    const count = Math.min(size - offset, Math.max(length, readAhead))
     check((remaining -= count) >= 0)
     const bytes = new Uint8Array(count)
     if (typeof file === 'string') {

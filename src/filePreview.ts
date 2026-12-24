@@ -32,13 +32,13 @@ function extract(request: PreviewRequest, signal?: AbortSignal) {
   })
 }
 
-async function snapshot(a: Item, signal?: AbortSignal): Promise<Snapshot> {
+async function snapshot(a: Item, signal?: AbortSignal, compositeOnly = false): Promise<Snapshot> {
   const asset = a.asset
   if (!asset || asset.missing || signal?.aborted) return null
   const format = fileFormat(asset.name)
   const file = browserFile(asset.id) ?? source(a)
   if (!format || !file) return null
-  const data = await extract({ format, file, size: asset.size }, signal)
+  const data = await extract({ format, file, size: asset.size, compositeOnly }, signal)
   if (!data || signal?.aborted) return null
   let canvas = document.createElement('canvas')
   if (data === 'pdf') {
@@ -54,7 +54,9 @@ async function snapshot(a: Item, signal?: AbortSignal): Promise<Snapshot> {
       signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     )
   } else if (data instanceof Blob) {
-    const image = await createImageBitmap(data)
+    const image = await createImageBitmap(data).catch(() => null)
+    // A JPEG can have a valid header but corrupt pixels. Try the separate composite once.
+    if (!image) return format === 'psd' && !compositeOnly ? snapshot(a, signal, true) : null
     try {
       const scale = Math.min(1, 768 / Math.max(image.width, image.height))
       canvas.width = Math.max(1, Math.round(image.width * scale))

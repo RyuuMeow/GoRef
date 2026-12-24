@@ -17,6 +17,23 @@ export function psd(jpeg) {
   return Buffer.concat([header, resource, jpeg, Buffer.alloc(jpeg.length % 2)])
 }
 
+// The merged image lives after the entire layer section. Pixel bytes are
+// planar, including the per-channel scanline table when using PackBits.
+export function compositePsd(
+  pixels,
+  { w = 2, h = 2, channels = 3, mode = 3, depth = 8, compression = 0, layers = Buffer.alloc(0), jpeg } = {},
+) {
+  const header = psd(jpeg)
+  header.writeUInt16BE(channels, 12)
+  header.writeUInt32BE(h, 14)
+  header.writeUInt32BE(w, 18)
+  header.writeUInt16BE(depth, 22)
+  header.writeUInt16BE(mode, 24)
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(layers.length)
+  return Buffer.concat([header, length, layers, Buffer.from([0, compression]), Buffer.from(pixels)])
+}
+
 export function clip(png) {
   const db = new DatabaseSync(':memory:')
   db.exec('PRAGMA page_size = 512')

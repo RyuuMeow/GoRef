@@ -1,6 +1,6 @@
 // Exercise the real editor and native menu payload without launching a user's default app.
 import assert from 'node:assert/strict'
-import { psd } from './fileFixtures.mjs'
+import { psd, compositePsd } from './fileFixtures.mjs'
 import sharp from 'sharp'
 import { chromium } from 'playwright-core'
 
@@ -9,7 +9,8 @@ const browser = await chromium.launch(
 )
 const errors = []
 const original = psd(await sharp('tests/media/coat.webp').resize(128).jpeg().toBuffer())
-const updated = psd(await sharp('tests/media/fog.webp').resize(128).jpeg().toBuffer())
+// A linked edit can remove the embedded JPEG while leaving the image intact.
+const updated = compositePsd([20, 40, 60], { w: 1, h: 1 })
 async function check(mode) {
   const page = await browser.newPage({ viewport: { width: 1120, height: 810 } })
   page.setDefaultTimeout(6000)
