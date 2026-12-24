@@ -9,7 +9,7 @@ use crate::{
 use std::{fs, path::Path};
 use tauri::{Manager, State, WebviewWindow};
 
-fn check_source(path: &Path) -> Result<()> {
+pub(crate) fn check_source(path: &Path) -> Result<()> {
     let invalid = tr("Invalid file range or path");
     let name = path.file_name().and_then(|s| s.to_str()).ok_or(invalid)?;
     let kind = mime(name).ok_or(tr("Unsupported asset type"))?;
@@ -96,7 +96,7 @@ fn launch_file(path: &Path) -> Result<()> {
     open::that(path).map_err(err)
 }
 
-fn registered(lib: &Library, id: &str) -> Result<Media> {
+pub(crate) fn registered(lib: &Library, id: &str) -> Result<Media> {
     lib.assets
         .lock()
         .unwrap()
@@ -161,6 +161,29 @@ mod tests {
         assert_eq!(bytes, b"new");
         fs::write(dir.path().join("bad.exe"), b"").unwrap();
         assert!(check_source(&dir.path().join("bad.exe")).is_err());
+    }
+
+    #[test]
+    fn design_files_preserve_their_extension_and_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        for ext in ["psd", "clip", "kra", "blend", "ai"] {
+            let path = dir.path().join(format!("art.{ext}"));
+            fs::write(&path, b"layers").unwrap();
+            let media = Media::import(path.clone()).unwrap();
+            assert!(!open_with(&media, true, &cache, |p| {
+                assert_eq!(p, path);
+                Ok(())
+            })
+            .unwrap());
+            assert!(open_with(&media, false, &cache, |p| {
+                assert!(p.starts_with(&cache));
+                assert_eq!(p.extension(), path.extension());
+                assert_eq!(fs::read(p).unwrap(), b"layers");
+                Ok(())
+            })
+            .unwrap());
+        }
     }
 
     #[test]

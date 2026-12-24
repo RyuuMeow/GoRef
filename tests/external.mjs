@@ -1,33 +1,47 @@
 // Exercise the real editor and native menu payload without launching a user's default app.
 import assert from 'node:assert/strict'
+import { psd, compositePsd } from './fileFixtures.mjs'
+import sharp from 'sharp'
 import { chromium } from 'playwright-core'
 
 const browser = await chromium.launch(
   process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'msedge' },
 )
 const errors = []
+const original = psd(await sharp('tests/media/coat.webp').resize(128).jpeg().toBuffer())
+// A linked edit can remove the embedded JPEG while leaving the image intact.
+const updated = compositePsd([20, 40, 60], { w: 1, h: 1 })
 async function check(mode) {
+  const source = mode === 'copy' ? psd() : original
   const page = await browser.newPage({ viewport: { width: 1120, height: 810 } })
   page.setDefaultTimeout(6000)
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.route('http://localhost/**', (route) => {
+  await page.context().route('http://localhost/**', (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path.startsWith('/media/design')) {
+      const body = path.includes('-new') ? updated : source
+      assert.equal(route.request().headers().range, 'bytes=0-' + (body.length - 1))
+      return route.fulfill({ status: 206, body })
+    }
     if (path.startsWith('/media/bad-new')) return route.fulfill({ body: 'not an image' })
     if (path.startsWith('/media/')) return route.fulfill({ path: 'tests/media/coat.webp' })
     return route.fulfill({ path: 'dist' + (path === '/' ? '/index.html' : path) })
   })
-  await page.addInitScript((mode) => {
+  const sizes = { design: source.length, 'design-new': updated.length }
+  await page.addInitScript(({ mode, sizes }) => {
     localStorage.setItem(
       'goref-preferences',
       JSON.stringify({ language: 'zh-TW', blank: true, autoUpdate: false }),
     )
     const linked = mode === 'reference'
     const image = (id) => ({ id, name: id + '.webp', size: 200, missing: false, linked })
+    const design = (id) => ({ ...image(id), name: 'design.psd', size: sizes[id] })
     const tile = (id, x, more = {}) => ({ id, name: id, x, y: 0, w: 160, h: 120, added: 1, ...more })
     const items = [
       tile('photo', 0, { kind: 'image', asset: image('original') }),
       tile('note', 200, { kind: 'markdown', text: '# 海岸' }),
       tile('box', 400, { kind: 'box' }),
+      tile('design', 600, { kind: 'file', asset: design('design') }),
       ...['original', 'hidden', 'bad', 'locked'].map((id, i) =>
         tile('child' + i, i * 200, {
           kind: 'image',
@@ -39,15 +53,24 @@ async function check(mode) {
     ]
     const assets = Object.fromEntries(items.filter((a) => a.asset).map((a) => [a.asset.id, a.asset]))
     window.isTauri = true
-    window.calls = { open: [], reload: [], discard: [] }
+    window.calls = { open: [], reload: [], discard: [], thumbnails: [] }
     let callback = 0
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
     window.__TAURI_INTERNALS__ = {
-      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      metadata: {
+        currentWindow: { label: 'main' },
+        currentWebview: { label: 'main', windowLabel: 'main' },
+      },
       transformCallback: () => ++callback,
       unregisterCallback: () => {},
       convertFileSrc: (id) => 'http://localhost/media/' + id + '.webp',
       invoke: async (cmd, args, opts) => {
+        if (cmd === 'preview_key') return mode + args.id
+        if (cmd === 'system_thumbnail') {
+          window.calls.thumbnails.push(args.id)
+          const data = await fetch('http://localhost/media/example.webp')
+          return data.arrayBuffer()
+        }
         if (cmd === 'system_locale') return 'zh-TW'
         if (cmd === 'tab_channel') return 'external-test'
         if (cmd === 'tab_start') return { files: [], active: 0 }
@@ -86,6 +109,7 @@ async function check(mode) {
         }
         if (cmd === 'reload_media') {
           window.calls.reload.push(args.id)
+          if (args.id === 'design') return design('design-new')
           return image(args.id + '-new')
         }
         if (cmd === 'save_board') {
@@ -94,7 +118,7 @@ async function check(mode) {
         }
       },
     }
-  }, mode)
+  }, { mode, sizes })
   await page.goto('http://localhost/')
   await page.locator('.empty').waitFor()
   await page.keyboard.press('Control+o')
@@ -124,16 +148,37 @@ async function check(mode) {
   assert.equal(await page.evaluate(() => window.calls.text), '# 海岸')
   assert.deepEqual(await page.evaluate(() => window.calls.open[1]), { id: 'md', linked: false })
   assert.equal((await menu('box')).includes(open), false)
+  const design = page.locator('.node.file')
+  await design.locator('img').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.calls.thumbnails), linked ? [] : ['design'])
+  const before = await design.locator('img').getAttribute('src')
+  await design.dblclick()
+  await page.waitForFunction(() => window.calls.open.length === 3)
+  assert.equal((await menu('design', open)).includes(reload), linked)
+  await page.waitForFunction(() => window.calls.open.length === 4)
+  assert.deepEqual(await page.evaluate(() => window.calls.open.slice(2)), [
+    { id: 'design', linked },
+    { id: 'design', linked },
+  ])
   assert.equal((await menu(null, all)).includes(all), linked)
   if (linked) {
     await page.waitForFunction(() => window.calls.discard.includes('bad-new'))
-    assert.deepEqual(await page.evaluate(() => window.calls.reload.sort()), ['bad', 'hidden', 'original'])
+    await page.waitForFunction((src) => {
+      const image = document.querySelector('.node.file img')
+      return image && image.src !== src
+    }, before)
+    assert.deepEqual(await page.evaluate(() => window.calls.reload.sort()), [
+      'bad',
+      'design',
+      'hidden',
+      'original',
+    ])
     await page.keyboard.press('Control+s')
     await page.waitForFunction(() => window.calls.saved)
     const saved = await page.evaluate(() => window.calls.saved)
     assert.deepEqual(
       saved.filter((a) => a.asset).map((a) => a.asset.id),
-      ['original-new', 'original-new', 'hidden-new', 'bad', 'locked'],
+      ['original-new', 'design-new', 'original-new', 'hidden-new', 'bad', 'locked'],
     )
     await menu('photo', reload)
     await page.waitForFunction(() => window.calls.reload.includes('original-new'))

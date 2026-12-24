@@ -114,7 +114,7 @@ export async function openBoard(file: File) {
     board.items.some(
       (a) =>
         (a.kind === 'link' && !a.src) ||
-        (['image', 'video', 'audio', 'model', 'pdf'].includes(a.kind) && !a.asset && !a.src) ||
+        (['image', 'video', 'audio', 'model', 'pdf', 'file'].includes(a.kind) && !a.asset && !a.src) ||
         (a.kind === 'ink' && !a.points?.length) ||
         (a.kind === 'palette' && !a.palette?.length),
     )
@@ -138,7 +138,7 @@ export async function media(files: File[], signal?: AbortSignal, progress?: (i: 
       assets.push(asset)
       const a = await probe(item(kind, file.name, rect(0, 0, 1, 1), { asset }), signal)
       signal?.throwIfAborted()
-      if (kind === 'audio' ? !a.duration : !['model', 'markdown', 'pdf'].includes(kind) && !a.naturalW)
+      if (kind === 'audio' ? !a.duration : !['model', 'markdown', 'pdf', 'file'].includes(kind) && !a.naturalW)
         throw Error(tr('This browser cannot decode “{name}”').replace('{name}', () => file.name))
       if (kind === 'markdown') await discard([asset])
       elements.push(a)

@@ -1,3 +1,4 @@
+import { drawFileTile, filePreview, cachedFilePreview } from './filePreview'
 import { isDocument } from './documents'
 import { bounds, type Board, type Item } from './model.ts'
 import { topLayers } from './layers.ts'
@@ -161,6 +162,14 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
     ctx.save()
     ctx.translate(a.x, a.y)
     try {
+      if (a.kind === 'file') {
+        const image =
+          edge > EDGE
+            ? await filePreview(a)
+            : (cachedFilePreview(a) ?? nodes.get(a.id)?.querySelector<HTMLImageElement>('.fileTile img'))
+        drawFileTile(ctx, a, image)
+        continue
+      }
       if (a.kind === 'audio') {
         const path = background
           ? undefined

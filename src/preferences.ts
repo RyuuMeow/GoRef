@@ -180,7 +180,7 @@ export function sizeOnImport(
   a: Item,
   { importAxis, importSize }: Pick<AppPrefs, 'importAxis' | 'importSize'>,
 ) {
-  if (importAxis === 'auto' || !['image', 'video', 'model', 'audio', 'pdf'].includes(a.kind)) return a
+  if (importAxis === 'auto' || !['image', 'video', 'model', 'audio', 'pdf', 'file'].includes(a.kind)) return a
   const axis = importAxis === 'width' ? a.w : importAxis === 'height' ? a.h : Math.max(a.w, a.h)
   if (!(axis > 0)) return a
   const scale = importSize / axis

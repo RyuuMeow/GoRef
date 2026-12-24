@@ -272,7 +272,7 @@ export function extras(
       !a.src &&
       !a.colorPin &&
       !a.asset?.missing &&
-      !['audio', 'box', 'link', 'markdown', 'pdf', 'mindmap'].includes(a.kind)
+      !['audio', 'box', 'link', 'markdown', 'pdf', 'mindmap', 'file'].includes(a.kind)
     )
       rows.push([tr('Crop'), () => edit('crop'), '', false, 'edit'])
     rows.push([tr('Asset properties'), () => open('Asset properties'), '', false, 'rename'])

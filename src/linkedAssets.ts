@@ -1,7 +1,7 @@
 import type { Asset, Item, Mode } from './model.ts'
 
 export function hasMediaFile(a: Item): a is Item & { asset: Asset } {
-  return !!a.asset && ['image', 'video', 'audio', 'model', 'pdf'].includes(a.kind)
+  return !!a.asset && ['image', 'video', 'audio', 'model', 'pdf', 'file'].includes(a.kind)
 }
 
 // Saving can switch an existing handle between embedded bytes and a disk file.

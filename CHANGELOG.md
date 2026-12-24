@@ -1,5 +1,29 @@
 # GoRef changelog
 
+## 1.14.0
+
+GoRef 1.14.0 brings design files to the canvas on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/). On Windows you can also open assets in their default apps and reload linked originals after editing.
+
+### Keep design files on your board
+
+- Drop PSD, CLIP, KRA, BLEND or AI files onto the canvas. Each file has a frame in your accent color and a badge showing the format. Double-click to open it on Windows or download the original on the web.
+- GoRef can build a PSD preview from the merged image when the thumbnail is missing or damaged. It also checks for a merged image in KRA files and an embedded thumbnail in AI files when the PDF page is unavailable. Windows can try its own thumbnail providers.
+- GoRef keeps up to 128 thumbnails on this device. A file without a readable preview still appears on the board with its name and format.
+- The QuickBar delete button now uses a softer red highlight when you hover over it in either theme.
+
+### Edit originals on Windows
+
+- Right-click a local image, video, audio clip, PDF, 3D model, Markdown note or design file and choose **Open in default app**. Linked assets open the original. Embedded assets and Markdown notes open temporary copies. Changes to those copies stay outside the project.
+- After saving a linked original, choose **Reload from disk** on the item or **File → Reload all linked assets** to refresh the board, including closed Boxes. Locked items are skipped. If a file cannot be read, GoRef keeps the existing item.
+
+### Sharing with older versions
+
+Projects with design file objects require GoRef 1.14.0 or later. Use **Export copy for older versions** to turn design file cards and documents into static images. Keep the editable project for future changes.
+
+### Windows downloads
+
+Choose `GoRef_1.14.0_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.14.0_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.13.0
 
 GoRef 1.13.0 adds customizable shortcuts, continuous tool use and optional handwriting cleanup on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).

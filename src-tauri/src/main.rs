@@ -3,6 +3,7 @@ mod audio;
 mod clipboard;
 mod export;
 mod external;
+mod file_preview;
 mod i18n;
 #[cfg(windows)]
 mod menus;
@@ -86,6 +87,10 @@ async fn pick(
                 &[
                     "mp3", "wav", "m4a", "flac", "ogg", "oga", "opus", "aac", "weba",
                 ],
+            )
+            .add_filter(
+                crate::i18n::tr("Design files"),
+                &["psd", "clip", "kra", "blend", "ai"],
             )
             .add_filter("PDF", &["pdf"])
             .add_filter("Markdown", &["md", "markdown"])
@@ -952,6 +957,8 @@ fn main() {
             export::export_media,
             external::open_media,
             external::reload_media,
+            file_preview::preview_key,
+            file_preview::system_thumbnail,
             audio::trim_audio,
             audio::waveform,
             clipboard::copy_objects,

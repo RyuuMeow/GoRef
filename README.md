@@ -116,6 +116,12 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 ## What's new
 
+### [v1.14.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.0) Design files and linked originals
+
+- **Design files.** Drop PSD, CLIP, KRA, BLEND or AI files onto the board. GoRef caches available thumbnails on this device. Double-click a file to open it on Windows or download the original on the web. Files without a preview still show their name and format.
+- **External editing on Windows.** Right-click an asset and choose **Open in default app**. Linked files open the original. Embedded assets and Markdown notes open temporary copies whose edits stay outside the project. After editing a linked file, choose **Reload from disk** or **File → Reload all linked assets**. Locked items are skipped.
+- **Older versions.** Projects containing design file objects require GoRef 1.14.0 or later. **Export copy for older versions** turns the file cards into static images in a separate copy.
+
 ### [v1.13.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.13.0) Continuous tools and handwriting
 
 - **Keep drawing.** Drawing and placement tools stay active by default. Right-click to return to Select or Pan, whichever you used last. Right-drag to pan temporarily. To select each new item after placement, turn off **Keep tools active after use** under **Settings → Interaction**.

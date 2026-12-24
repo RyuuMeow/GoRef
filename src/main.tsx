@@ -114,6 +114,7 @@ import {
   clamp,
   validURL,
   kindOf,
+  fileFormat,
 } from './model.ts'
 import { TabTransfer } from './TabTransfer.tsx'
 import { inlineBoxes, expandedBoxes, visibleItems, type Expanded, type Drop } from './inlineBoxes'
@@ -671,7 +672,7 @@ function App() {
   const canCrop = (a: Item) =>
     !isDocument(a) &&
     !a.colorPin &&
-    !['box', 'audio', 'link'].includes(a.kind) &&
+    !['box', 'audio', 'link', 'file'].includes(a.kind) &&
     !(a.kind === 'video' && embedded(source(a)))
   const hasTag = (a: Item) =>
     showNames &&
@@ -1051,7 +1052,14 @@ function App() {
       return false
     }
     dismiss()
-    if (!as && !share && path && !saved.items.some(isDocument) && board.items.some(isDocument)) {
+    const isFile = (a: Item) => a.kind === 'file'
+    if (
+      !as &&
+      !share &&
+      path &&
+      ((!saved.items.some(isDocument) && board.items.some(isDocument)) ||
+        (!saved.items.some(isFile) && board.items.some(isFile)))
+    ) {
       as = true
       notify(tr('Documents need a newer GoRef. Save a new copy to keep the original.'))
     }
@@ -1206,7 +1214,10 @@ function App() {
       if (relink) {
         const a = items.find((a) => a.id === relink)
         if (!a || a.locked) return false
-        if (list[0].kind !== a.kind) {
+        if (
+          list[0].kind !== a.kind ||
+          (a.kind === 'file' && fileFormat(a.asset!.name) !== fileFormat(list[0].asset!.name))
+        ) {
           notify(tr('Choose an asset of the same type'))
           return false
         }
@@ -1632,6 +1643,12 @@ function App() {
     const a = items.find((a) => a.id === id)
     if (!a) return
     pick([id])
+    if (a.kind === 'file') {
+      if (a.asset?.missing) notify(tr('Relink the asset first.'))
+      else if (desktop) void openExternal(a)
+      else void exportAsset(a)
+      return
+    }
     if (a.kind === 'box') enterBox(a.id)
     else if ((editLocked || a.locked) && a.kind !== 'link') focus([a])
     else if (a.kind === 'markdown' || a.kind === 'mindmap') docs.start(a)
@@ -3763,7 +3780,13 @@ function App() {
         rows.push([tr('Reload from disk'), () => reloadLinked(one), '', editLocked || !!one.locked, 'refresh'])
     }
     if (single && !['box', 'link'].includes(one.kind) && !embedded(source(one)))
-      rows.push([tr('Export asset…'), () => void exportAsset(one), '', !!one.asset?.missing, 'share'])
+      rows.push([
+        !desktop && one.kind === 'file' ? tr('Download original') : tr('Export asset…'),
+        () => void exportAsset(one),
+        '',
+        !!one.asset?.missing,
+        'share',
+      ])
     if (single && one.kind === 'box')
       rows.push(
         [tr('Enter Box'), () => openBox(one, 'page'), 'Enter', false, 'folder'],
@@ -3962,7 +3985,7 @@ function App() {
       [tr('Save'), () => void write(), hint('save'), false, 'save'],
       [tr('Save as…'), () => void write(true), hint('saveAs'), false, 'saveAs'],
       [tr('Export project for sharing…'), () => void write(false, 'copy', true), '', false, 'share'],
-      ...(board.items.some(isDocument)
+      ...(board.items.some((a) => isDocument(a) || a.kind === 'file')
         ? [
             [
               tr('Export copy for older versions (documents as images)…'),
@@ -3982,6 +4005,7 @@ function App() {
         : []),
     ]
     const kindIcons = {
+      file: 'picture',
       pdf: 'picture',
       markdown: 'text',
       mindmap: 'tools',
@@ -4710,7 +4734,7 @@ function App() {
             type="file"
             multiple
             hidden
-            accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.flac,.weba,.glb,.gltf,.obj,.stl,image/jpeg,image/webp,image/png,image/gif,image/bmp,image/avif,video/mp4,video/webm,video/quicktime,video/ogg,.md,.markdown,.pdf"
+            accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.flac,.weba,.glb,.gltf,.obj,.stl,image/jpeg,image/webp,image/png,image/gif,image/bmp,image/avif,video/mp4,video/webm,video/quicktime,video/ogg,.md,.markdown,.pdf,.psd,.clip,.kra,.blend,.ai"
             ref={upload}
             onChange={(e) => {
               void importFiles(Array.from(e.target.files || []), uploadAt.current, replace.current)

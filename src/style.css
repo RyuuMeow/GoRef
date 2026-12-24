@@ -14,6 +14,8 @@
   --mint: #89ebc7;
   --ink: #122923;
   --hover: #34363b;
+  --quickDeleteHover: #803b40;
+  --quickDeleteIcon: #fdd3d0;
   --dim: #85888f;
   background: var(--bg);
   color: var(--text);
@@ -38,6 +40,8 @@
   --sub: #565e69;
   --ink: #fff;
   --hover: #e5e9ed;
+  --quickDeleteHover: #fdd3d0;
+  --quickDeleteIcon: #900b09;
   --dim: #69707c;
   --field: white;
   --title: #f4f5f7;
@@ -1482,6 +1486,10 @@ input.inlineName[type='text'] {
 .quick .icon {
   width: 29px;
   height: 29px;
+}
+.quick button.danger:hover:not(:disabled) {
+  background: var(--quickDeleteHover);
+  color: var(--quickDeleteIcon);
 }
 .quick,
 .sub {
