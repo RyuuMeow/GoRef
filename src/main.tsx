@@ -400,16 +400,15 @@ function App() {
     () => new Set(saved.items.flatMap((a) => (a.asset ? [a.asset.id] : []))),
     [saved],
   )
-  const linked = (a: Item) => isLinked(a, mode, savedMode, savedAssets)
   const [linkStatus, setLinkStatus] = useState<Record<string, boolean>>({})
+  const linked = (a: Item) => isLinked(a, mode, savedAssets, linkStatus)
   useEffect(() => {
     if (!desktop) return
-    if (savedMode !== 'reference') {
+    if (savedMode !== 'reference' || !savedAssets.size) {
       setLinkStatus({})
       return
     }
     const ids = [...savedAssets]
-    if (!ids.length) return
     let version = 0
     function refresh() {
       const request = ++version
@@ -4287,7 +4286,6 @@ function App() {
         clearTimeout(pasteTimer.current)
         setWheelModel(undefined)
         setRename(undefined)
-        setLinkStatus({})
         setSpace(false)
         setAlt(false)
         pointer.current = undefined

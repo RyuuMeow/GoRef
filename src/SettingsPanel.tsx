@@ -393,7 +393,9 @@ export function SettingsPanel({
               <p>
                 {v.mode === 'copy'
                   ? tr('Assets are stored in the project file.')
-                  : tr('Local assets are linked by file path. Moving the originals may break the links.')}
+                  : tr(
+                      'GoRef links local files by path. Moving them may break links. Media without a local path stays in the project.',
+                    )}
               </p>
               <h4>{tr('Layout defaults')}</h4>
               <Row name={tr('Columns')}>

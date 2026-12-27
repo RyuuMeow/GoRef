@@ -170,7 +170,7 @@ In **Settings → Project & storage**, choose how to store local files. You can 
 | Goal | Action |
 | --- | --- |
 | Keep local assets together | **Copy** embeds them in the `.goref` file and stores identical content once. This is the default. |
-| Keep a large library on disk | **Link to files** saves paths. If a file moves, right-click its placeholder and choose **Relink**. |
+| Keep a large library on disk | **Link to files** saves paths to local originals. Pasted images, captured frames and previously embedded media stay in the project. If a file moves, right-click its placeholder and choose **Relink**. |
 | Send a board to someone | **File → Export project for sharing** embeds linked local assets in a separate project and leaves your working file unchanged. Online references still need a connection. |
 
 <details>

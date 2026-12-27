@@ -4,13 +4,18 @@ export function hasMediaFile(a: Item): a is Item & { asset: Asset } {
   return !!a.asset && ['image', 'video', 'audio', 'model', 'pdf', 'file'].includes(a.kind)
 }
 
-// Saving can switch an existing handle between embedded bytes and a disk file.
-// Only newly added handles still have their original storage type.
-export function isLinked(a: Item, mode: Mode, savedMode: Mode, savedIds: ReadonlySet<string>) {
+// refresh_links returns one key per actual disk link, even when it is missing.
+// A save can embed an imported handle without changing its ID in undo history.
+export function isLinked(
+  a: Item,
+  mode: Mode,
+  savedIds: ReadonlySet<string>,
+  linkStatus: Readonly<Record<string, boolean>>,
+) {
   return (
     mode === 'reference' &&
     hasMediaFile(a) &&
-    (savedIds.has(a.asset.id) ? savedMode === 'reference' : !!a.asset.linked)
+    (savedIds.has(a.asset.id) ? Object.hasOwn(linkStatus, a.asset.id) : !!a.asset.linked)
   )
 }
 

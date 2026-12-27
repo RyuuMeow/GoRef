@@ -438,7 +438,7 @@
   "Asset storage": "에셋 저장",
   "Link to files": "파일 연결",
   "Assets are stored in the project file.": "에셋을 프로젝트 파일에 저장합니다.",
-  "Local assets are linked by file path. Moving the originals may break the links.": "로컬 에셋은 파일 경로로 참조합니다. 원본 파일을 옮기면 연결이 끊어질 수 있습니다.",
+  "GoRef links local files by path. Moving them may break links. Media without a local path stays in the project.": "로컬 파일은 경로로 연결합니다. 원본 파일을 옮기면 연결이 끊어질 수 있습니다. 붙여넣은 이미지처럼 로컬 경로가 없는 에셋은 프로젝트에 저장합니다.",
   "Layout defaults": "배치 기본값",
   "Default columns": "기본 열 수",
   "Asset spacing": "에셋 간격",

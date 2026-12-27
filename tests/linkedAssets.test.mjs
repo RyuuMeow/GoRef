@@ -17,19 +17,21 @@ const photo = {
 test('only local media with an original in a reference project can be reloaded', () => {
   const empty = new Set()
   const pasted = { ...photo, asset: { ...photo.asset, linked: false } }
-  assert.equal(isLinked(photo, 'copy', 'reference', empty), false)
-  assert.equal(isLinked(photo, 'reference', 'copy', empty), true)
-  assert.equal(isLinked(pasted, 'reference', 'reference', empty), false)
+  assert.equal(isLinked(photo, 'copy', empty, {}), false)
+  assert.equal(isLinked(photo, 'reference', empty, {}), true)
+  assert.equal(isLinked(pasted, 'reference', empty, {}), false)
   assert.equal(hasMediaFile({ ...photo, asset: undefined, src: 'https://example.org/image.png' }), false)
   assert.equal(hasMediaFile({ ...photo, kind: 'markdown' }), false)
-  const saved = new Set([photo.asset.id])
-  // Save can embed a previous reference, or extract clipboard bytes to the .media folder.
-  assert.equal(isLinked(photo, 'reference', 'copy', saved), false)
-  assert.equal(isLinked(pasted, 'reference', 'reference', saved), true)
-  assert.equal(
-    isLinked({ ...photo, asset: { ...photo.asset, missing: true } }, 'reference', 'reference', saved),
-    true,
-  )
+})
+test('saved references are determined per handle, including missing and formerly linked files', () => {
+  const pasted = { ...photo, asset: { ...photo.asset, id: 'paste', linked: false } }
+  const saved = new Set([photo.asset.id, pasted.asset.id])
+  const links = { original: false }
+  assert.equal(isLinked(photo, 'reference', saved, links), true)
+  assert.equal(isLinked(pasted, 'reference', saved, links), false)
+  assert.equal(isLinked(photo, 'copy', saved, links), false)
+  assert.equal(isLinked(photo, 'reference', saved, {}), false)
+  assert.equal(isLinked(photo, 'reference', saved, { original: true }), true)
 })
 test('refresh changes the media handle without moving, renaming or uncropping the tile', () => {
   const asset = { ...photo.asset, id: 'replacement' }

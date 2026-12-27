@@ -42,6 +42,7 @@ async function check(mode) {
       tile('note', 200, { kind: 'markdown', text: '# 海岸' }),
       tile('box', 400, { kind: 'box' }),
       tile('design', 600, { kind: 'file', asset: design('design') }),
+      tile('paste', 0, { y: 180, kind: 'image', asset: { ...image('paste'), linked: false } }),
       ...['original', 'hidden', 'bad', 'locked'].map((id, i) =>
         tile('child' + i, i * 200, {
           kind: 'image',
@@ -84,7 +85,8 @@ async function check(mode) {
             mode,
             assets,
           }
-        if (cmd === 'refresh_links') return {}
+        if (cmd === 'refresh_links')
+          return Object.fromEntries(args.ids.filter((id) => id !== 'paste').map((id) => [id, false]))
         if (cmd === 'desktop_menu') {
           const range = args.tabs[args.active]
           const start = range?.[4] ?? 0
@@ -160,6 +162,8 @@ async function check(mode) {
     { id: 'design', linked },
     { id: 'design', linked },
   ])
+  assert.equal((await menu('paste', open)).includes(reload), false)
+  assert.deepEqual(await page.evaluate(() => window.calls.open.at(-1)), { id: 'paste', linked: false })
   assert.equal((await menu(null, all)).includes(all), linked)
   if (linked) {
     await page.waitForFunction(() => window.calls.discard.includes('bad-new'))
@@ -178,8 +182,9 @@ async function check(mode) {
     const saved = await page.evaluate(() => window.calls.saved)
     assert.deepEqual(
       saved.filter((a) => a.asset).map((a) => a.asset.id),
-      ['original-new', 'design-new', 'original-new', 'hidden-new', 'bad', 'locked'],
+      ['original-new', 'design-new', 'paste', 'original-new', 'hidden-new', 'bad', 'locked'],
     )
+    assert.equal((await menu('paste')).includes(reload), false)
     await menu('photo', reload)
     await page.waitForFunction(() => window.calls.reload.includes('original-new'))
   } else assert.deepEqual(await page.evaluate(() => window.calls.reload), [])

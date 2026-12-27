@@ -192,12 +192,12 @@ Open **Settings → Project & storage**. Switching storage modes takes effect wh
 | Mode | What the file contains |
 | --- | --- |
 | Copy (default) | Local media embedded in the project. Identical content is stored once |
-| Link to files | Absolute paths on local disks. Embedded files, captured stills, and pasted images are extracted to a sibling folder such as `Board.goref.media` |
+| Link to files | Absolute paths for local originals. Pasted images, captured stills, previously embedded files and other media without a usable local path stay inside the `.goref` file. Identical embedded content is stored once |
 | File → Export project for sharing | A separate copy of the current board, including unsaved changes and local media inside Boxes. The working project's path, mode, and unsaved state remain unchanged |
 
-Link mode does not support UNC paths. Missing assets keep their name, size, and position. Choose **Relink** to update all copies using that source, or put the original back and return to GoRef. You can save a linked project with missing paths. Restore them before switching to Copy or exporting a shareable project.
+Save linked projects to a local disk. GoRef embeds media imported from a UNC share because it cannot link to network paths. Missing assets keep their name, size, and position. Choose **Relink** to update all copies using that source, or put the original back and return to GoRef. You can save a linked project with missing paths. Restore them before switching to Copy or exporting a shareable project.
 
-Conversion leaves existing sources and media folders in place and needs temporary disk space. Open projects from trusted sources. A board can load local paths and online media. Even a linked project may include a preview of its contents.
+Older projects may still link to files in a folder such as `Board.goref.media`. Keep that folder with its files at their original paths. Saving leaves existing sources and folders in place and needs temporary disk space. Open projects from trusted sources. A board can load local paths and online media. Even a linked project may include a preview of its contents.
 
 ### Explorer previews
 

@@ -55,7 +55,7 @@ fn register(lib: &Library, asset: Media) -> Info {
         name: asset.meta.name.clone(),
         size: asset.meta.size,
         missing: asset.file.is_none(),
-        linked: asset.meta.path.is_some(),
+        linked: asset.can_link(),
     };
     lib.assets.lock().unwrap().insert(key, asset);
     info
@@ -1129,7 +1129,17 @@ fn save_as_separates_projects_and_keeps_source_intact() {
     .unwrap()
     .unwrap();
     assert_ne!(first.doc, second.doc);
-    assert!(second.size * 100 < first.size);
+    // Saving the copy as a reference project must keep its embedded clip.
+    let (manifest, reopened) = read(&b).unwrap();
+    assert_eq!(manifest.mode, "reference");
+    assert_eq!(manifest.assets[&media.id].offset, Some(8));
+    assert!(manifest.assets[&media.id].path.is_none());
+    assert!(!dir.path().join("乙.goref.media").exists());
+    let mut bytes = Vec::new();
+    reopened[&media.id]
+        .transfer(0, media.size, &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, std::fs::read(&source).unwrap());
     assert!(save_with_picker(
         &lib,
         None,

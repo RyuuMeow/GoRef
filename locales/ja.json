@@ -438,7 +438,7 @@
   "Asset storage": "素材の保存",
   "Link to files": "ファイルをリンク",
   "Assets are stored in the project file.": "素材をプロジェクトファイルに保存します。",
-  "Local assets are linked by file path. Moving the originals may break the links.": "ローカル素材はファイルパスで参照されます。元のファイルを移動するとリンクが切れることがあります。",
+  "GoRef links local files by path. Moving them may break links. Media without a local path stays in the project.": "ローカルファイルはパスで参照します。元のファイルを移動するとリンクが切れることがあります。貼り付けた画像など、ローカルパスのない素材はプロジェクトに保存します。",
   "Layout defaults": "レイアウトの既定値",
   "Default columns": "既定の列数",
   "Asset spacing": "素材の間隔",
