@@ -130,7 +130,7 @@ Before drawing, use the top controls. Afterward, use the same controls on the Qu
 
 Font sizes and pen widths use 100% zoom as their reference. Text set to 24 px displays at 12 px when the canvas is at 50%. New profiles use 100% stroke stabilization. Lower it for sharper turns or choose zero for the original path. Changes affect future strokes only.
 
-Scroll over a size or palette count to adjust it. Drag a numeric field horizontally, type directly, or use arrow keys. Shift increases the step. Each tool remembers its settings.
+Scroll over a size or palette count to adjust it. Drag a numeric field horizontally, type directly, or use arrow keys. Shift increases the step. GoRef remembers each tool’s settings across projects, tabs, windows, and restarts on this device. The desktop app and each browser profile keep separate preferences. New projects start with Select. Changing a style in the QuickBar, in a text selection, or in web asset properties updates that setting for future objects. Selecting an object or cancelling a color preview leaves the settings unchanged.
 
 ## 3D models
 
@@ -192,12 +192,14 @@ Open **Settings → Project & storage**. Switching storage modes takes effect wh
 | Mode | What the file contains |
 | --- | --- |
 | Copy (default) | Local media embedded in the project. Identical content is stored once |
-| Link to files | Absolute paths on local disks. Embedded files, captured stills, and pasted images are extracted to a sibling folder such as `Board.goref.media` |
+| Link to files | Absolute paths for local originals. Pasted images, captured stills, previously embedded files and other media without a usable local path stay inside the `.goref` file. Identical embedded content is stored once |
 | File → Export project for sharing | A separate copy of the current board, including unsaved changes and local media inside Boxes. The working project's path, mode, and unsaved state remain unchanged |
 
-Link mode does not support UNC paths. Missing assets keep their name, size, and position. Choose **Relink** to update all copies using that source, or put the original back and return to GoRef. You can save a linked project with missing paths. Restore them before switching to Copy or exporting a shareable project.
+Save linked projects to a local disk. GoRef embeds media imported from a UNC share because it cannot link to network paths. Missing assets keep their name, size, and position. Choose **Relink** to update all copies using that source, or put the original back and return to GoRef. You can save a linked project with missing paths. Restore them before switching to Copy or exporting a shareable project.
 
-Conversion leaves existing sources and media folders in place and needs temporary disk space. Open projects from trusted sources. A board can load local paths and online media. Even a linked project may include a preview of its contents.
+**Older projects with a `.goref.media` folder.** On Windows, GoRef recognizes the files it generated in that folder. If the original path is missing, it also looks for the same file in the folder beside the project. The next **Save** or **Save As** automatically embeds the available files in the saved project. Ordinary links and missing paths stay linked. GoRef leaves the folder intact because other projects may still use it.
+
+Saving needs temporary disk space. Open projects from trusted sources. A board can load local paths and online media. Even a linked project may include a preview of its contents.
 
 ### Explorer previews
 

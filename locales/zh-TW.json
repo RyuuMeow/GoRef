@@ -438,7 +438,7 @@
   "Asset storage": "素材儲存",
   "Link to files": "引用",
   "Assets are stored in the project file.": "素材將儲存至專案檔。",
-  "Local assets are linked by file path. Moving the originals may break the links.": "本機素材以檔案路徑引用，移動原檔後可能會失去連結。",
+  "GoRef links local files by path. Moving them may break links. Media without a local path stays in the project.": "本機素材以路徑引用，移動原檔可能會讓連結失效。貼上的圖片等沒有本機路徑的素材會存入專案。",
   "Layout defaults": "排版預設",
   "Default columns": "預設欄數",
   "Asset spacing": "素材間距",

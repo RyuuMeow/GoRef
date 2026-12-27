@@ -99,6 +99,13 @@ impl Media {
             file: Some(Arc::new(Mutex::new(f))),
         })
     }
+    // A missing local original is still a link that can be repaired later.
+    pub fn can_link(&self) -> bool {
+        // Also handle a legacy link restored after the project was opened.
+        self.meta.path.as_deref().is_some_and(|p| {
+            local(p) && (self.file.is_none() || !legacy_sidecar(p))
+        })
+    }
     pub fn transfer(&self, start: u64, len: u64, mut target: impl Write) -> Result<()> {
         let mut f = self
             .file
@@ -128,6 +135,58 @@ fn local(p: &Path) -> bool {
     let s = p.to_string_lossy();
     p.is_absolute() && !s.starts_with(['\\', '/'])
         || (cfg!(unix) && p.is_absolute() && !s.starts_with("//"))
+}
+
+// Old writers used <project>.goref.media/<sha256>[-<uuid>].<ext>.
+// Do not absorb ordinary originals that happen to share the directory.
+fn legacy_sidecar(path: &Path) -> bool {
+    let Some(folder) = path.parent().and_then(Path::file_name).and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if !folder.to_ascii_lowercase().ends_with(".goref.media") {
+        return false;
+    }
+    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    let hash = match stem.split_once('-') {
+        Some((hash, suffix)) if suffix.len() == 36 && Uuid::try_parse(suffix).is_ok() => hash,
+        Some(_) => return false,
+        None => stem,
+    };
+    hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+fn read_link(project: &Path, entry: &Entry, path: &Path) -> Media {
+    let legacy = legacy_sidecar(path);
+    let mut source = Media::import(path.to_owned()).ok();
+    if legacy && source.is_none() && local(project) {
+        // The project and its folder may have moved together. Only try the
+        // indexed filename beside this project, never scan for other files.
+        let mut sibling = project.as_os_str().to_owned();
+        sibling.push(".media");
+        if let Some(name) = path.file_name() {
+            let nearby = PathBuf::from(sibling).join(name);
+            if nearby != path {
+                source = Media::import(nearby).ok();
+            }
+        }
+    }
+    let Some(mut media) = source else {
+        return Media {
+            meta: entry.clone(),
+            file: None,
+        };
+    };
+    if legacy {
+        // Keep an open handle like a pasted image. Loading is read-only and
+        // the next atomic Save or Save As embeds the bytes with normal dedup.
+        media.meta.path = None;
+        if mime(&entry.name) == mime(&media.meta.name) {
+            media.meta.name.clone_from(&entry.name);
+        }
+    }
+    media
 }
 
 pub fn read(path: &Path) -> Result<(Manifest, Assets)> {
@@ -163,10 +222,7 @@ pub fn read(path: &Path) -> Result<(Manifest, Assets)> {
                 }
             }
             (Some(p), None) if local(p) && mime(&p.to_string_lossy()).is_some() => {
-                Media::import(p.clone()).unwrap_or_else(|_| Media {
-                    meta: e.clone(),
-                    file: None,
-                })
+                read_link(path, e, p)
             }
             _ => return Err(crate::i18n::tr("Invalid file range or path").into()),
         };
@@ -203,9 +259,17 @@ pub fn write_progress(
     preview: &[u8],
     mut emit: impl FnMut(u8),
 ) -> Result<(u64, Assets)> {
+    let link_files = mode == "reference";
+    if link_files && !local(path) {
+        return Err(crate::i18n::tr(
+            "Link mode supports local drives only. Use copy mode instead.",
+        )
+        .into());
+    }
+    let embed = |a: &Media| !link_files || !a.can_link();
     let total: u128 = assets
         .values()
-        .filter(|a| mode == "copy" || a.meta.path.is_none())
+        .filter(|a| embed(a))
         .map(|a| a.meta.size as u128 * 2)
         .sum();
     let mut done = 0_u128;
@@ -226,60 +290,27 @@ pub fn write_progress(
     out.write_all(MAGIC).map_err(err)?;
     let mut manifest = Manifest {
         board,
-        mode: mode.clone(),
+        mode,
         assets: HashMap::new(),
     };
-    let mut dedup = HashMap::<String, Entry>::new();
+    let mut offsets = HashMap::new();
     for (key, a) in assets {
         let mut meta = a.meta.clone();
-        if mode == "reference" && (!local(path) || meta.path.as_deref().is_some_and(|p| !local(p)))
-        {
-            return Err(crate::i18n::tr(
-                "Link mode supports local drives only. Use copy mode instead.",
-            )
-            .into());
-        }
-        if mode == "reference" && meta.path.is_some() {
-            // A broken link can still be saved as a link.
-        } else {
+        // The index already supports both paths and byte ranges in one project.
+        // Keep pasted, generated and previously embedded media inside the file.
+        if embed(&a) {
             let hash = a.digest(&mut advance)?;
-            if let Some(prior) = dedup.get(&hash) {
-                meta.offset = prior.offset;
-                meta.path = prior.path.clone();
+            let offset = if let Some(&offset) = offsets.get(&hash) {
                 advance(meta.size);
+                offset
             } else {
-                if mode == "reference" {
-                    let folder = parent.join(format!(
-                        "{}.media",
-                        path.file_name().unwrap().to_string_lossy()
-                    ));
-                    std::fs::create_dir_all(&folder).map_err(err)?;
-                    let ext = meta
-                        .name
-                        .rsplit_once('.')
-                        .ok_or(crate::i18n::tr("Missing file extension"))?
-                        .1;
-                    let mut dest = folder.join(format!("{}.{}", &hash, ext));
-                    if dest.exists() && Media::import(dest.clone())?.digest(&mut |_| {})? != hash {
-                        dest = folder.join(format!("{}-{}.{}", hash, id(), ext));
-                    }
-                    if !dest.exists() {
-                        let mut file = NamedTempFile::new_in(&folder).map_err(err)?;
-                        a.transfer(0, meta.size, Meter(&mut file, &mut advance))?;
-                        file.as_file().sync_all().map_err(err)?;
-                        file.persist_noclobber(&dest).map_err(err)?;
-                    } else {
-                        advance(meta.size);
-                    }
-                    meta.path = Some(dest);
-                    meta.offset = None;
-                } else {
-                    meta.offset = Some(out.stream_position().map_err(err)?);
-                    meta.path = None;
-                    a.transfer(0, meta.size, Meter(&mut out, &mut advance))?;
-                }
-                dedup.insert(hash, meta.clone());
-            }
+                let offset = out.stream_position().map_err(err)?;
+                a.transfer(0, meta.size, Meter(&mut out, &mut advance))?;
+                offsets.insert(hash, offset);
+                offset
+            };
+            meta.offset = Some(offset);
+            meta.path = None;
         }
         manifest.assets.insert(key, meta);
     }
@@ -382,10 +413,11 @@ mod tests {
         let mut bytes = vec![];
         old["k"].transfer(0, 10, &mut bytes).unwrap();
         assert_eq!(bytes, b"old pixels");
-        assert_eq!(
-            std::fs::read(linked["k"].meta.path.as_ref().unwrap()).unwrap(),
-            bytes
-        );
+        let mut embedded = vec![];
+        linked["k"].transfer(0, 10, &mut embedded).unwrap();
+        assert_eq!(embedded, bytes);
+        assert!(!linked["k"].can_link());
+        assert!(!dir.path().join("實測 01.goref.media").exists());
         assert_eq!(read(&doc).unwrap().0.board, "third");
     }
     #[test]
@@ -410,17 +442,187 @@ mod tests {
         assets["a"].transfer(2, 5, &mut part).unwrap();
         assert_eq!(part, b"23456");
         let (_, assets) = write(&doc, "[]".into(), "reference".into(), assets).unwrap();
-        let link = assets["a"].meta.path.clone().unwrap();
-        assert_eq!(std::fs::read(&link).unwrap(), b"0123456789");
+        assert!(assets.values().all(|a| a.meta.path.is_none() && a.meta.offset == Some(8)));
+        assert!(!dir.path().join("場景.goref.media").exists());
+    }
+    #[test]
+    fn reference_mixes_originals_and_embedded_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let doc = dir.path().join("board.goref");
+        let link = dir.path().join("source.png");
+        std::fs::write(&link, b"same bytes").unwrap();
+        let original = Media::import(link.clone()).unwrap();
+        let mut pasted = original.clone();
+        pasted.meta.path = None;
+        let mut unlinked = original.clone();
+        unlinked.meta.path = Some(PathBuf::from(r"\\server\share\source.png"));
+        let assets = HashMap::from([
+            ("a".into(), original),
+            ("paste".into(), pasted),
+            ("other".into(), unlinked),
+        ]);
+        let mut ticks = vec![];
+        let (_, saved) = write_progress(
+            &doc,
+            "mixed".into(),
+            "reference".into(),
+            assets,
+            &[],
+            |p| ticks.push(p),
+        )
+        .unwrap();
+        assert_eq!(ticks.first(), Some(&0));
+        assert_eq!(ticks.last(), Some(&100));
+        assert!(ticks.len() > 3 && ticks.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(saved["a"].meta.path.as_ref(), Some(&link));
+        assert_eq!(saved["a"].meta.offset, None);
+        for key in ["paste", "other"] {
+            assert_eq!(saved[key].meta.path, None);
+            assert_eq!(saved[key].meta.offset, Some(8));
+        }
+        assert!(!dir.path().join("board.goref.media").exists());
+        drop(saved);
         std::fs::remove_file(&link).unwrap();
         let (_, broken) = read(&doc).unwrap();
         assert!(broken["a"].file.is_none());
         let (_, broken) = write(&doc, "edited".into(), "reference".into(), broken).unwrap();
         assert_eq!(broken["a"].meta.path.as_ref(), Some(&link));
         assert!(broken["a"].file.is_none());
+        let mut bytes = Vec::new();
+        broken["paste"].transfer(0, 10, &mut bytes).unwrap();
+        assert_eq!(bytes, b"same bytes");
+        assert!(!dir.path().join("board.goref.media").exists());
         let old = std::fs::read(&doc).unwrap();
         assert!(write(&doc, "[]".into(), "copy".into(), broken).is_err());
         assert_eq!(std::fs::read(&doc).unwrap(), old);
+    }
+    // Build the old on-disk format directly, bypassing the new writer.
+    fn legacy_project(doc: &Path, paths: &[&Path]) -> Vec<u8> {
+        let manifest = Manifest {
+            mode: "reference".into(),
+            board: "old".into(),
+            assets: paths
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let entry = Entry {
+                        name: format!("圖 {i}.png"),
+                        size: 6,
+                        offset: None,
+                        path: Some(p.to_path_buf()),
+                    };
+                    (i.to_string(), entry)
+                })
+                .collect(),
+        };
+        let json = serde_json::to_vec(&manifest).unwrap();
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend(&json);
+        bytes.extend((json.len() as u64).to_le_bytes());
+        std::fs::write(doc, &bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn legacy_sidecars_migrate_on_save_without_modifying_originals() {
+        let dir = tempfile::tempdir().unwrap();
+        let doc = dir.path().join("畫板.goref");
+        let folder = dir.path().join("畫板.goref.media");
+        std::fs::create_dir(&folder).unwrap();
+        let hash = format!("{:x}", Sha256::digest(b"legacy"));
+        let generated = folder.join(format!("{hash}.png"));
+        let collision = folder.join(format!("{hash}-{}.png", id()));
+        let unrelated = dir.path().join(format!("{hash}.png"));
+        let unused = folder.join(format!("{}.png", "f".repeat(64)));
+        for path in [&generated, &collision, &unrelated, &unused] {
+            std::fs::write(path, b"legacy").unwrap();
+        }
+        let original = legacy_project(&doc, &[&generated, &collision, &unrelated]);
+        let (manifest, assets) = read(&doc).unwrap();
+        assert_eq!(std::fs::read(&doc).unwrap(), original);
+        assert!(!assets["0"].can_link());
+        assert!(!assets["1"].can_link());
+        assert!(assets["2"].can_link());
+        write(&doc, manifest.board, manifest.mode, assets).unwrap();
+        let (saved, _) = read(&doc).unwrap();
+        assert_eq!(saved.mode, "reference");
+        assert_eq!(saved.assets.len(), 3);
+        for key in ["0", "1"] {
+            let e = &saved.assets[key];
+            assert_eq!(e.path, None);
+            assert_eq!(e.offset, Some(8));
+            assert_eq!(e.name, format!("圖 {key}.png"));
+        }
+        assert_eq!(saved.assets["2"].path.as_ref(), Some(&unrelated));
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 3);
+        std::fs::rename(&folder, dir.path().join("backup")).unwrap();
+        let (_, reopened) = read(&doc).unwrap();
+        let mut data = Vec::new();
+        reopened["0"].transfer(0, 6, &mut data).unwrap();
+        assert_eq!(data, b"legacy");
+    }
+
+    #[test]
+    fn moved_sidecar_and_missing_links_survive_save_as() {
+        let dir = tempfile::tempdir().unwrap();
+        let doc = dir.path().join("board.goref");
+        let copy = dir.path().join("copy.goref");
+        let folder = dir.path().join("board.goref.media");
+        let previous = dir.path().join("before").join("board.goref.media");
+        std::fs::create_dir(&folder).unwrap();
+        let name = format!("{:x}.png", Sha256::digest(b"legacy"));
+        std::fs::write(folder.join(&name), b"legacy").unwrap();
+        let missing = previous.join(format!("{}.png", "b".repeat(64)));
+        let original = legacy_project(&doc, &[&previous.join(name), &missing]);
+        let (manifest, assets) = read(&doc).unwrap();
+        assert!(assets["0"].file.is_some());
+        assert!(assets["1"].file.is_none());
+        write(&copy, manifest.board, manifest.mode, assets).unwrap();
+        assert_eq!(std::fs::read(&doc).unwrap(), original);
+        let (saved, _) = read(&copy).unwrap();
+        assert_eq!(saved.assets["0"].offset, Some(8));
+        assert_eq!(saved.assets["1"].path.as_ref(), Some(&missing));
+        assert!(!dir.path().join("copy.goref.media").exists());
+        std::fs::create_dir_all(previous).unwrap();
+        std::fs::write(&missing, b"found!").unwrap();
+        let (m, files) = read(&copy).unwrap();
+        write(&copy, m.board, m.mode, files).unwrap();
+        let (saved, files) = read(&copy).unwrap();
+        assert!(saved.assets.values().all(|a| a.path.is_none()));
+        let mut data = Vec::new();
+        files["1"].transfer(0, 6, &mut data).unwrap();
+        assert_eq!(data, b"found!");
+    }
+
+    #[test]
+    fn incomplete_sidecar_read_leaves_the_old_project_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let doc = dir.path().join("old.goref");
+        let folder = dir.path().join("old.goref.media");
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join(format!("{:x}.png", Sha256::digest(b"legacy")));
+        std::fs::write(&path, b"legacy").unwrap();
+        let original = legacy_project(&doc, &[&path]);
+        let (m, files) = read(&doc).unwrap();
+        std::fs::write(&path, b"cut").unwrap();
+        assert!(write(&doc, m.board, m.mode, files).is_err());
+        assert_eq!(std::fs::read(&doc).unwrap(), original);
+        assert_eq!(std::fs::read(path).unwrap(), b"cut");
+    }
+
+    #[test]
+    fn manually_linked_files_in_a_sidecar_stay_linked() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("old.goref.media");
+        std::fs::create_dir(&folder).unwrap();
+        let source = folder.join("legacy.png");
+        std::fs::write(&source, b"legacy").unwrap();
+        let assets = HashMap::from([("k".into(), Media::import(source.clone()).unwrap())]);
+        let doc = dir.path().join("old.goref");
+        let (_, reopened) = write(&doc, "old".into(), "reference".into(), assets).unwrap();
+        let (_, saved) = write(&doc, "edit".into(), "reference".into(), reopened).unwrap();
+        assert_eq!(saved["k"].meta.path.as_ref(), Some(&source));
+        assert_eq!(std::fs::read(source).unwrap(), b"legacy");
     }
     #[test]
     fn linked_files_require_local_media_paths() {

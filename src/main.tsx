@@ -145,7 +145,7 @@ import {
   canvasPrefs,
   sizeOnImport,
 } from './preferences.ts'
-import { colors, useToolPrefs, paletteColors, type StrokePrefs } from './toolPrefs.ts'
+import { colors, useToolPrefs, paletteColors, propertyUpdate, type StrokePrefs } from './toolPrefs.ts'
 import { Playheads, prunePlayheads } from './playheads.ts'
 import { PlaybackContext } from './Playback.tsx'
 import { boxColors, skipPlaying, BoxFace, Button, CloseButton, UrlForm } from './Media.tsx'
@@ -400,16 +400,15 @@ function App() {
     () => new Set(saved.items.flatMap((a) => (a.asset ? [a.asset.id] : []))),
     [saved],
   )
-  const linked = (a: Item) => isLinked(a, mode, savedMode, savedAssets)
   const [linkStatus, setLinkStatus] = useState<Record<string, boolean>>({})
+  const linked = (a: Item) => isLinked(a, mode, savedAssets, linkStatus)
   useEffect(() => {
     if (!desktop) return
-    if (savedMode !== 'reference') {
+    if (savedMode !== 'reference' || !savedAssets.size) {
       setLinkStatus({})
       return
     }
     const ids = [...savedAssets]
-    if (!ids.length) return
     let version = 0
     function refresh() {
       const request = ++version
@@ -1401,10 +1400,10 @@ function App() {
       : undefined
   function defaultsText(p: Format) {
     const { script, ...style } = p
-    remember({ text: { ...defaults.text, ...style } })
+    remember(({ text }) => ({ text: { ...text, ...style } }))
   }
   function formatText(p: Format, saveDefault = true) {
-    if (saveDefault && (!draft || span.start === span.end)) defaultsText(p)
+    if (saveDefault) defaultsText(p)
     if (!targetText) return
     const next = measure(restyle(targetText, p, draft ? span : undefined))
     if (draft) {
@@ -1418,7 +1417,7 @@ function App() {
     if (!palette || !one) return
     n = clamp(n, 1, 64)
     if (n === palette.length) return
-    remember({ palette: { ...defaults.palette, count: n } })
+    remember(({ palette }) => ({ palette: { ...palette, count: n } }))
     const all = [...palette, ...(one.spareColors ?? [])]
     while (all.length < n) all.push(colors[all.length % colors.length])
     change(
@@ -1478,7 +1477,7 @@ function App() {
   const strokeWidth = stroke?.weight ?? weight
   const strokePattern = stroke ? (stroke.pattern ?? 'solid') : pattern
   function rememberStroke(p: Partial<StrokePrefs>) {
-    remember({ [strokeTool]: { ...defaults[strokeTool], ...p } })
+    remember((current) => ({ [strokeTool]: { ...current[strokeTool], ...p } }))
   }
   function formatStroke(p: Partial<StrokePrefs>) {
     rememberStroke(p)
@@ -4287,7 +4286,6 @@ function App() {
         clearTimeout(pasteTimer.current)
         setWheelModel(undefined)
         setRename(undefined)
-        setLinkStatus({})
         setSpace(false)
         setAlt(false)
         pointer.current = undefined
@@ -4538,10 +4536,12 @@ function App() {
         a.palette![i],
         (c) => ({ ...a, palette: a.palette!.map((v, j) => (i === j ? c : v)) }),
         (color) => {
-          const swatches = [...defaults.palette.swatches]
-          while (swatches.length <= i) swatches.push(colors[swatches.length % colors.length])
-          swatches[i] = color
-          remember({ palette: { ...defaults.palette, swatches } })
+          remember(({ palette }) => {
+            const swatches = [...palette.swatches]
+            while (swatches.length <= i) swatches.push(colors[swatches.length % colors.length])
+            swatches[i] = color
+            return { palette: { ...palette, swatches } }
+          })
         },
       )
     },
@@ -5504,6 +5504,10 @@ function App() {
                   uploadAt.current = undefined
                 }}
                 apply={(a) => {
+                  if (modal === 'Asset properties' && one?.id === a.id) {
+                    const update = propertyUpdate(one, a)
+                    if (update) remember(update)
+                  }
                   D('')
                   change(merge(items, [a]))
                 }}

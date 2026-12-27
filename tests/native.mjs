@@ -8,7 +8,7 @@ import { checkFeatures } from './features.mjs'
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
-import { readFile, mkdtemp, writeFile, rename, mkdir, unlink } from 'node:fs/promises'
+import { readFile, mkdtemp, writeFile, rename, mkdir, unlink, stat } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 const dir = await mkdtemp(path.resolve('../goref-native-'))
@@ -92,6 +92,7 @@ if (bakeDemo) {
 if (studio) await writeFile(doc, studioBoard(await camera()))
 if (fixture) {
   const img = await readFile('tests/media/coat.webp')
+  await writeFile(path.join(dir, 'coat.webp'), img)
   const video = await readFile('tests/media/surf.mp4')
   const clip = { id: 'local-2', size: video.length, name: 'surf.mp4', missing: false }
   const asset = { id: 'local-1', size: img.length, name: 'coat.webp', missing: false }
@@ -115,16 +116,16 @@ if (fixture) {
   const manifest = Buffer.from(
     JSON.stringify({
       board,
-      mode: 'copy',
+      mode: 'reference',
       assets: {
-        [asset.id]: { name: asset.name, size: asset.size, path: null, offset: 8 },
-        [clip.id]: { name: clip.name, size: clip.size, path: null, offset: 8 + img.length },
+        [asset.id]: { name: asset.name, size: asset.size, path: path.join(dir, asset.name), offset: null },
+        [clip.id]: { name: clip.name, size: clip.size, path: null, offset: 8 },
       },
     }),
   )
   const length = Buffer.alloc(8)
   length.writeBigUInt64LE(BigInt(manifest.length))
-  await writeFile(doc, Buffer.concat([Buffer.from('GOREF01\n'), img, video, manifest, length]))
+  await writeFile(doc, Buffer.concat([Buffer.from('GOREF01\n'), video, manifest, length]))
 }
 const software = process.argv.includes('--software')
 if (software) {
@@ -478,6 +479,26 @@ try {
       const time = await media.evaluate((v) => v.currentTime)
       assert.ok(Math.abs(time - 12 * fraction) < 0.35, 'embedded and linked clips are seekable, got ' + time)
     }
+    const original = path.join(dir, 'coat.webp')
+    const before = await page
+      .locator('.node')
+      .evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON()))
+    await rename(original, original + '.temporarily-moved')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForFunction(() => document.querySelectorAll('.node .missingMedia').length === 1)
+    assert.equal(await page.locator('.node .missingMedia button').count(), 1)
+    assert.deepEqual(
+      await page.locator('.node').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON())),
+      before,
+    )
+    await page.keyboard.press('Control+l')
+    await page.locator('.entry .missingMedia').first().waitFor()
+    await page.screenshot({ path: '../missingMedia.png' })
+    await page.keyboard.press('Control+l')
+    await rename(original + '.temporarily-moved', original)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForFunction(() => document.querySelectorAll('.node .missingMedia').length === 0)
+    assert.equal(await page.locator('.caption b').count(), 0)
     await checkClip(0.4)
     const embedded = page.locator('.node.video')
     const waitPaused = async (t) => {
@@ -546,6 +567,7 @@ try {
     assert.ok(pref)
     pref.setDefaultTimeout(5500)
     for (const [label, mode] of [
+      ['複製', 'copy'],
       ['引用', 'reference'],
       ['複製', 'copy'],
     ]) {
@@ -558,10 +580,14 @@ try {
       const data = await readFile(doc)
       const meta = JSON.parse(data.subarray(-8 - Number(data.readBigUInt64LE(data.length - 8)), -8))
       assert.equal(meta.mode, mode)
+      await assert.rejects(stat(doc + '.media'), { code: 'ENOENT' })
       for (const media of Object.values(meta.assets)) {
-        assert.equal(!!media.path, mode === 'reference')
-        if (media.path)
-          assert.deepEqual(await readFile(media.path), await readFile('tests/media/' + media.name))
+        assert.equal(media.path, null)
+        assert.ok(media.offset >= 8)
+        assert.deepEqual(
+          data.subarray(media.offset, media.offset + media.size),
+          await readFile('tests/media/' + media.name),
+        )
       }
       await checkClip(mode === 'reference' ? 0.78 : 0.22)
       if (mode === 'reference') {
@@ -574,28 +600,7 @@ try {
             document.querySelector('.node.video video')?.videoWidth > 0,
         )
         await checkClip(0.35)
-        console.log('PASS linked project reopened directly with both image and seekable video')
-        const files = Object.values(meta.assets).map((m) => m.path)
-        assert.ok(files.every((f) => path.dirname(f) === doc + '.media'))
-        const before = await page
-          .locator('.node')
-          .evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON()))
-        for (const f of files) await rename(f, f + '.temporarily-moved')
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await page.waitForFunction(() => document.querySelectorAll('.node .missingMedia').length === 2)
-        assert.equal(await page.locator('.node .missingMedia button').count(), 2)
-        assert.deepEqual(
-          await page.locator('.node').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON())),
-          before,
-        )
-        await page.keyboard.press('Control+l')
-        await page.locator('.entry .missingMedia').first().waitFor()
-        await page.screenshot({ path: '../missingMedia.png' })
-        await page.keyboard.press('Control+l')
-        for (const f of files) await rename(f + '.temporarily-moved', f)
-        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await page.waitForFunction(() => document.querySelectorAll('.node .missingMedia').length === 0)
-        assert.equal(await page.locator('.caption b').count(), 0)
+        console.log('PASS switching back to links keeps the previously embedded image and video')
         await checkClip(0.6)
       }
     }

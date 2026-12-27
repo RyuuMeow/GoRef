@@ -116,6 +116,11 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 ## What's new
 
+### [v1.14.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.1) Linked projects and tool settings
+
+- **Linked projects on Windows.** Pasted images and captured frames now stay in the `.goref` file. Open an older project and choose **Save** or **Save As** to embed available files generated in its `.goref.media` folder. GoRef keeps ordinary links, missing paths and the original folder.
+- **Tool settings.** Each tool remembers its settings across projects, windows and restarts in the same profile. New projects start with **Select**.
+
 ### [v1.14.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.0) Design files and linked originals
 
 - **Design files.** Drop PSD, CLIP, KRA, BLEND or AI files onto the board. GoRef caches available thumbnails on this device. Double-click a file to open it on Windows or download the original on the web. Files without a preview still show their name and format.
@@ -170,7 +175,7 @@ In **Settings → Project & storage**, choose how to store local files. You can 
 | Goal | Action |
 | --- | --- |
 | Keep local assets together | **Copy** embeds them in the `.goref` file and stores identical content once. This is the default. |
-| Keep a large library on disk | **Link to files** saves paths. If a file moves, right-click its placeholder and choose **Relink**. |
+| Keep a large library on disk | **Link to files** saves paths to local originals. Pasted images, captured frames and previously embedded media stay in the project. If a file moves, right-click its placeholder and choose **Relink**. |
 | Send a board to someone | **File → Export project for sharing** embeds linked local assets in a separate project and leaves your working file unchanged. Online references still need a connection. |
 
 <details>

@@ -438,7 +438,7 @@
   "Asset storage": "Asset storage",
   "Link to files": "Link to files",
   "Assets are stored in the project file.": "Assets are stored in the project file.",
-  "Local assets are linked by file path. Moving the originals may break the links.": "Local assets are linked by file path. Moving the originals may break the links.",
+  "GoRef links local files by path. Moving them may break links. Media without a local path stays in the project.": "GoRef links local files by path. Moving them may break links. Media without a local path stays in the project.",
   "Layout defaults": "Layout defaults",
   "Default columns": "Default columns",
   "Asset spacing": "Asset spacing",

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { readEffects } from './rich.ts'
-import { sorts, type TextEffects, type Pattern, type Shape, type Sort } from './model.ts'
+import { sorts, type Item, type TextEffects, type Pattern, type Shape, type Sort } from './model.ts'
 
 export const colors = ['#ffffff', '#94efd1', '#ffbf66', '#ff7269', '#005bba', '#17191e']
 export type StrokePrefs = { color: string; weight: number; pattern: Pattern }
@@ -23,7 +23,8 @@ const number = (value: number | undefined, min: number, max: number, fallback: n
 
 export function toolPrefs(v: Partial<Tools>, color: string): Tools {
   const stroke = (s?: StrokePrefs): StrokePrefs => ({
-    weight: number(s?.weight, 1, 80, 3),
+    // The web properties slider supports quarter-pixel strokes.
+    weight: s && Number.isFinite(s.weight) && s.weight >= 0.25 && s.weight <= 80 ? s.weight : 3,
     color: hex(s?.color, color),
     pattern: s?.pattern === 'dashed' || s?.pattern === 'dotted' ? s.pattern : 'solid',
   })
@@ -66,25 +67,62 @@ function read(): Partial<Tools> {
   return {}
 }
 
-// Store only explicitly edited tools. Merely inspecting a canvas, a selection,
-// or a picker preview must not change what the next object will look like.
+type Update = Partial<Tools> | ((current: Tools) => Partial<Tools>)
+
+// A picker can stay open while another window edits the same tool. Merge the
+// accepted field with the latest settings, not the ones at picker-open time.
+export function updateTools(saved: Partial<Tools>, color: string, update: Update) {
+  const changes = typeof update === 'function' ? update(toolPrefs(saved, color)) : update
+  return { ...saved, ...changes }
+}
+
+// Only style controls actually changed in Properties should set defaults.
+// Renaming an old object must not copy its other attributes into the tool.
+export function propertyUpdate(before: Item, after: Item): Update | undefined {
+  if (before.kind === 'box') {
+    if (after.color && after.color !== before.color) return { box: after.color }
+    return
+  }
+  const tool = before.kind === 'ink' ? 'pen' : before.kind === 'shape' ? before.shape : undefined
+  if (!tool) return
+  const patch: Partial<StrokePrefs> = {}
+  if (after.color && after.color !== before.color) patch.color = after.color
+  if (after.pattern && after.pattern !== before.pattern) patch.pattern = after.pattern
+  if (after.weight && after.weight !== before.weight) patch.weight = Math.min(80, after.weight)
+  if (Object.keys(patch).length) return (current) => ({ [tool]: { ...current[tool], ...patch } })
+}
+
 export function useToolPrefs(color: string) {
   const [saved, set] = useState(read)
+  // Keep edits usable in a window where storage is disabled or full.
+  const pending = useRef<Partial<Tools> | null>(null)
   useEffect(() => {
+    const refresh = () => {
+      if (pending.current) return
+      const next = read()
+      set((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+    }
     const sync = (e: StorageEvent) => {
-      if (!e.key || e.key === key) set(read())
+      if (!e.key || e.key === key) refresh()
     }
     window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [])
-  function remember(update: Partial<Tools>) {
-    try {
-      const next = { ...read(), ...update }
-      localStorage.setItem(key, JSON.stringify(next))
-      set(next)
-    } catch {
-      set((prev) => ({ ...prev, ...update }))
+    window.addEventListener('pageshow', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('pageshow', refresh)
+      window.removeEventListener('focus', refresh)
     }
+  }, [])
+  function remember(update: Update) {
+    const next = updateTools(pending.current ?? read(), color, update)
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+      pending.current = null
+    } catch {
+      pending.current = next
+    }
+    set(next)
   }
   const tools = useMemo(() => toolPrefs(saved, color), [saved, color])
   return [tools, remember] as const
