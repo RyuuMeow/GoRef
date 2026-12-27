@@ -130,7 +130,7 @@ Before drawing, use the top controls. Afterward, use the same controls on the Qu
 
 Font sizes and pen widths use 100% zoom as their reference. Text set to 24 px displays at 12 px when the canvas is at 50%. New profiles use 100% stroke stabilization. Lower it for sharper turns or choose zero for the original path. Changes affect future strokes only.
 
-Scroll over a size or palette count to adjust it. Drag a numeric field horizontally, type directly, or use arrow keys. Shift increases the step. Each tool remembers its settings.
+Scroll over a size or palette count to adjust it. Drag a numeric field horizontally, type directly, or use arrow keys. Shift increases the step. GoRef remembers each tool’s settings across projects, tabs, windows, and restarts on this device. The desktop app and each browser profile keep separate preferences. New projects start with Select. Changing a style in the QuickBar, in a text selection, or in web asset properties updates that setting for future objects. Selecting an object or cancelling a color preview leaves the settings unchanged.
 
 ## 3D models
 

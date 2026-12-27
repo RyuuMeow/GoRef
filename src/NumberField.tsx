@@ -30,7 +30,7 @@ export function NumberField({ name, value, lo, hi, change, step = 1, unit, auto,
     if (v !== value) change(v)
   }
   function finish() {
-    if (draft !== null && draft !== '') apply(Number(draft))
+    if (draft !== null && draft !== '' && draft !== String(value)) apply(Number(draft))
     setDraft(null)
   }
   function stop(e: PointerEvent<HTMLDivElement>, cancel = false) {

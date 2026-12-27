@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { paletteColors, toolPrefs } from '../src/toolPrefs.ts'
+import { paletteColors, propertyUpdate, toolPrefs, updateTools } from '../src/toolPrefs.ts'
 import { Playheads, resumeAt, prunePlayheads } from '../src/playheads.ts'
 
 test('tool presets are isolated, validated and keep hidden swatches', () => {
@@ -24,6 +24,32 @@ test('tool presets are isolated, validated and keep hidden swatches', () => {
   assert.deepEqual(paletteColors(p.palette), { palette: ['#123456'], spareColors: ['#abcdef'] })
   assert.deepEqual(paletteColors({ ...p.palette, count: 3 }).palette, ['#123456', '#abcdef', '#ffbf66'])
   assert.equal(toolPrefs({ text: { family: '\n' }, urlMode: 'other' }, '#000000').text.family, 'Segoe UI')
+})
+
+test('Properties and QuickBar merge the edited field with the latest settings for that tool', () => {
+  const accent = '#005bba'
+  const before = { kind: 'shape', shape: 'arrow', name: 'old', color: '#ff0011', weight: 9, pattern: 'solid' }
+  assert.equal(propertyUpdate(before, { ...before, name: 'new' }), undefined)
+  const accept = propertyUpdate(before, { ...before, color: '#abcdef' })
+  const recent = updateTools({}, accent, propertyUpdate(before, { ...before, weight: 2.75, pattern: 'dashed' }))
+  const next = updateTools(recent, accent, accept)
+  assert.deepEqual(Object.keys(next), ['arrow'])
+  const prefs = toolPrefs(JSON.parse(JSON.stringify(next)), accent)
+  assert.deepEqual(prefs.arrow, { color: '#abcdef', weight: 2.75, pattern: 'dashed' })
+  assert.equal(prefs.pen.weight, 3)
+  assert.deepEqual(propertyUpdate({ kind: 'box' }, { color: '#3388ff' }), { box: '#3388ff' })
+  assert.equal(propertyUpdate({ kind: 'image' }, { color: '#00ff33' }), undefined)
+})
+
+test('last text edits keep other settings without persisting the selected tool or project content', () => {
+  const accent = '#005bba'
+  const start = { handwriting: true, text: { family: 'Georgia', weight: 37, bold: true } }
+  const next = updateTools(start, accent, ({ text }) => ({ text: { ...text, italic: true, bold: false } }))
+  const stored = JSON.parse(JSON.stringify(next))
+  assert.deepEqual(Object.keys(stored).sort(), ['handwriting', 'text'])
+  const prefs = toolPrefs(stored, accent)
+  assert.equal(prefs.handwriting, true)
+  assert.deepEqual(prefs.text, { family: 'Georgia', weight: 37, color: accent, italic: true })
 })
 
 function mockStorage() {
