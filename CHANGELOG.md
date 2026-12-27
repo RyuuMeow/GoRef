@@ -1,5 +1,25 @@
 # GoRef changelog
 
+## 1.14.1
+
+GoRef 1.14.1 keeps pasted and generated media inside linked projects on Windows. It also fixes how tool settings carry over between projects and windows on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+### Save linked projects without an extra folder
+
+- **Link to files** keeps local originals at their existing paths. Pasted images, captured frames, previously embedded files and other media without a usable local path are stored inside the `.goref` file. Identical embedded content is stored once.
+- To migrate an older project, open it on Windows and choose **Save** or **Save As**. GoRef embeds the available files it generated in the old `.goref.media` folder. If the original path is missing, GoRef also checks for the file in the folder beside the project. Opening the project alone leaves it unchanged.
+- Ordinary links and missing paths are preserved. Keep the old folder until you have checked that no other projects or backups still need it. GoRef leaves it in place.
+- **Reload from disk** and **Reload all linked assets** only act on linked originals. Embedded assets open as temporary copies.
+
+### Keep tool settings between projects
+
+- GoRef remembers each tool’s settings across projects, windows and restarts in the same desktop or browser profile. A newly opened project still starts with **Select**.
+- Formatting selected characters and applying line or Box styles in web asset properties now updates the corresponding tool defaults. Editing one setting keeps changes made to other settings in another window.
+
+### Windows downloads
+
+Choose `GoRef_1.14.1_x64-setup.exe` for installation with optional Explorer thumbnails or `GoRef_1.14.1_x64-portable.exe` to run directly. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.14.0
 
 GoRef 1.14.0 brings design files to the canvas on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/). On Windows you can also open assets in their default apps and reload linked originals after editing.

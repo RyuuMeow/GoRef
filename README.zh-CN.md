@@ -116,6 +116,11 @@ GoRef 适用于 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。�
 
 ## 版本新功能
 
+### [v1.14.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.1) 链接项目与工具设置
+
+- **Windows 链接模式**　粘贴的图片和截取的画面会直接存入 `.goref`。打开旧项目后选择“保存”或“另存为”，即可将 `.goref.media` 中旧版自动生成且能读取的文件打包进项目。普通链接、缺失的路径和原文件夹都会保留。
+- **工具设置**　各工具的设置会跨项目和窗口保留，重新启动 GoRef 后也能沿用。新项目仍从选择工具开始。
+
 ### [v1.14.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.0) 设计源文件与引用素材
 
 - **文件对象**　将 PSD、CLIP、KRA、BLEND 或 AI 拖到画布上。GoRef 会在本地缓存可用的缩略图，没有预览时仍会显示文件名和格式。双击文件对象，Windows 版会打开文件，网页版会下载原文件。
