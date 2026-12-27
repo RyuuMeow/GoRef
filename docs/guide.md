@@ -197,7 +197,9 @@ Open **Settings → Project & storage**. Switching storage modes takes effect wh
 
 Save linked projects to a local disk. GoRef embeds media imported from a UNC share because it cannot link to network paths. Missing assets keep their name, size, and position. Choose **Relink** to update all copies using that source, or put the original back and return to GoRef. You can save a linked project with missing paths. Restore them before switching to Copy or exporting a shareable project.
 
-Older projects may still link to files in a folder such as `Board.goref.media`. Keep that folder with its files at their original paths. Saving leaves existing sources and folders in place and needs temporary disk space. Open projects from trusted sources. A board can load local paths and online media. Even a linked project may include a preview of its contents.
+**Older projects with a `.goref.media` folder.** On Windows, GoRef recognizes the files it generated in that folder. If the original path is missing, it also looks for the same file in the folder beside the project. The next **Save** or **Save As** automatically embeds the available files in the saved project. Ordinary links and missing paths stay linked. GoRef leaves the folder intact because other projects may still use it.
+
+Saving needs temporary disk space. Open projects from trusted sources. A board can load local paths and online media. Even a linked project may include a preview of its contents.
 
 ### Explorer previews
 
