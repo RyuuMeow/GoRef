@@ -15,10 +15,10 @@ const flow = JSON.parse(
   spawnSync(cli, ['skill'], { encoding: 'utf8' }).stdout.split('```json')[1].split('```')[0],
 )
 
-for (const mode of ['off', 'read', 'edit']) {
+for (const mode of ['off', 'default', 'read', 'edit']) {
   const profile = await mkdtemp(path.join(tmpdir(), 'goref-cli-'))
   const env = { ...process.env, LOCALAPPDATA: profile, WEBVIEW2_USER_DATA_FOLDER: profile }
-  if (mode !== 'off') await writeFile(path.join(profile, 'cli.access'), mode)
+  if (mode !== 'default') await writeFile(path.join(profile, 'cli.access'), mode)
   const board = path.join(profile, '測試.goref')
   const extra = path.join(profile, 'Extra.goref')
   await writeFile(board, await testProject())
@@ -66,11 +66,41 @@ for (const mode of ['off', 'read', 'edit']) {
       continue
     }
     const tabs = ok('tabs', {}, '--instance', String(app.pid))
-    assert.equal(tabs.access, mode)
+    assert.equal(tabs.access, mode === 'default' ? 'read' : mode)
     const initial = ok('read', { project: tabs.active })
     assert.equal(initial.items.length, 7)
     assert.equal(initial.items.find((a) => a.asset).asset.id, undefined)
-    if (mode === 'read') {
+    if (mode === 'default' || mode === 'read') {
+      const photo = initial.items.find((a) => a.kind === 'image')
+      const video = initial.items.find((a) => a.kind === 'video')
+      const out = path.join(profile, 'crop.png')
+      ok(
+        'image',
+        { project: initial.project, id: photo.id, region: { x: 5, y: 6, w: 64, h: 32 } },
+        '--out',
+        out,
+      )
+      const crop = await readFile(out)
+      assert.deepEqual([crop.readUInt32BE(16), crop.readUInt32BE(20)], [64, 32])
+      denied('image', { project: initial.project, id: video.id }, '--out', out + '.wrong')
+      if (mode === 'default') {
+        const clip = { project: initial.project, id: video.id, start: 1, end: 4, count: 4, edge: 640 }
+        const sheet = path.join(profile, 'sheet.png')
+        ok('frames', clip, '--out', sheet)
+        assert.equal((await readFile(sheet)).readUInt32BE(16), 640)
+        const dir = path.join(profile, 'frames')
+        assert.equal(ok('frames', clip, '--out-dir', dir).count, 4)
+        assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'index.json'), 'utf8')), [1, 2, 3, 4])
+        assert.notDeepEqual(
+          await readFile(path.join(dir, '001.png')),
+          await readFile(path.join(dir, '004.png')),
+        )
+        denied('frames', { project: initial.project, id: video.id, time: 10000 }, '--out', out + '.wrong')
+        const unchanged = ok('read', { project: initial.project })
+        assert.deepEqual(unchanged.view, initial.view)
+        assert.equal(unchanged.revision, initial.revision)
+      }
+
       ok(
         'snapshot',
         { project: initial.project, ids: [initial.items[0].id] },
@@ -113,6 +143,22 @@ for (const mode of ['off', 'read', 'edit']) {
     assert.equal(ok('focus', { project }).project, project)
     const ids = [batch.aliases.start]
     assert.deepEqual(ok('select', { project, revision: attribution.revision, ids }).selected, ids)
+    const before = ok('read', { project })
+    const { x, y } = before.visibleRegion
+    const region = { x: x - 1200, y: y - 1200, w: 500, h: 400 }
+    const far = ok('apply', {
+      project,
+      revision: before.revision,
+      ops: [{ op: 'add', kind: 'markdown', text: '# 文字\n第二行\n第三行', x: region.x, y: region.y }],
+    })
+    const md = { project, id: far.added[0] }
+    assert.equal(ok('markdown', md).text, '# 文字\n第二行\n第三行')
+    assert.equal(ok('markdown', { ...md, start: 2, end: 2 }).text, '第二行')
+    ok('snapshot', { project, region, edge: 800 }, '--out', path.join(profile, 'outside.png'))
+    const after = ok('read', { project, region })
+    assert.deepEqual(after.view, before.view)
+    assert.deepEqual(after.selected, before.selected)
+    assert.equal(after.items[0].id, md.id)
     const opened = ok('open', { path: extra })
     const update = ok('apply', { project: opened.project, revision: opened.revision, ops: flow.ops })
     assert.equal(update.count, 10)

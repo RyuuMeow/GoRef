@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod agent_skills;
 mod audio;
 mod automation;
 mod clipboard;
@@ -960,6 +961,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             automation::cli_connect,
             automation::cli_access,
+            agent_skills::cli_skills,
             automation::cli_pending,
             automation::cli_reply,
             export::crop_movie,

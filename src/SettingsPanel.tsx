@@ -1,3 +1,4 @@
+import { AgentSkills } from './AgentSkills'
 import { ShortcutSettings } from './ShortcutSettings'
 import { FavoriteSettings } from './ToolSetup'
 import { PanelLeft, PanelRight, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -11,6 +12,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { useState, useEffect, type ReactNode } from 'react'
 import {
   Keyboard,
+  SquareTerminal,
   Info,
   Files,
   Grid2X2,
@@ -51,8 +53,11 @@ const sections = localized(
       [tr('About'), Info],
       [tr('Favorite tools'), PanelLeft],
       [tr('Keyboard shortcuts'), Keyboard],
+      [tr('AI & CLI'), SquareTerminal],
     ] as const,
 )
+// Keep the existing page IDs stable for the web-only settings extensions.
+const pageOrder = [0, 1, 2, 3, 4, 5, ...(!webBuild && desktop ? [9] : []), 6, 7, 8]
 function Row({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="pref">
@@ -90,7 +95,21 @@ function CliAccess() {
         />
       )}
       {failure && <p>{tr('Could not access CLI settings')}</p>}
-      {value && <p>{tr('When enabled, programs running under your Windows account can access open projects. This setting persists after restart.')}</p>}
+      {value && (
+        <p>
+          {value === 'read' &&
+            tr('Agents can inspect projects and export previews. Editing requires your permission.')}
+          {value === 'edit' && tr('Agents can open, edit and save projects.')}
+          {value === 'off' && tr('GoRef will not accept local commands.')}
+        </p>
+      )}
+      {value && value !== 'off' && (
+        <p>
+          {tr(
+            'When enabled, programs running under your Windows account can access open projects. This setting persists after restart.',
+          )}
+        </p>
+      )}
     </>
   )
 }
@@ -381,15 +400,18 @@ export function SettingsPanel({
   return (
     <section className="settingsPage">
       <nav aria-label={tr('Settings categories')}>
-        {sections.map(([label, Icon], i) => (
-          <div key={label}>
-            {(i === 0 || i === 3) && <h3>{i === 0 ? tr('Project settings') : tr('App settings')}</h3>}
-            <button aria-current={page === i ? 'page' : undefined} onClick={() => show(i)}>
-              <Icon />
-              {label}
-            </button>
-          </div>
-        ))}
+        {pageOrder.map((i) => {
+          const [label, Icon] = sections[i]
+          return (
+            <div key={label}>
+              {(i === 0 || i === 3) && <h3>{i === 0 ? tr('Project settings') : tr('App settings')}</h3>}
+              <button aria-current={page === i ? 'page' : undefined} onClick={() => show(i)}>
+                <Icon />
+                {label}
+              </button>
+            </div>
+          )
+        })}
       </nav>
       <div className={'preferencesBody' + (page === 4 ? ' interactionPrefs' : '')} key={page}>
         {v.editLocked && page < 3 && (
@@ -601,6 +623,12 @@ export function SettingsPanel({
             </div>
           </>
         )}
+        {!webBuild && desktop && page === 9 && (
+          <>
+            <CliAccess />
+            <AgentSkills />
+          </>
+        )}
         {page === 8 && <ShortcutSettings value={v.shortcuts} change={(shortcuts) => update({ shortcuts })} />}
         {page === 7 && <FavoriteSettings value={v.toolbar} change={(toolbar) => update({ toolbar })} />}
         {page === 6 && <About auto={v.autoUpdate} change={(autoUpdate) => update({ autoUpdate })} />}
@@ -737,7 +765,6 @@ export function SettingsPanel({
                 />
               </>
             )}
-            {!webBuild && desktop && <CliAccess />}
             <h4>{tr('Canvas and tools')}</h4>
             <Toggle
               name={tr('Keep tools active after use')}

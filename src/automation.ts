@@ -3,13 +3,15 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import type { Tabs, Tab, Sheet } from './tabs.ts'
-import { arrange, bounds, uid, type Board, type Item } from './model.ts'
+import { arrange, bounds, uid, world, type Board, type Item } from './model.ts'
 import type { PreviewPrefs } from './orbit.ts'
 import { appendHistory } from './performance.ts'
 import { choose, discard, importAssets } from './storage.ts'
 import { edits, paintedBounds, check, list, string, number, region, subset, type Args } from './cliEdits.ts'
 import { boardCanvas } from './preview.ts'
 import { isDocument } from './documents.ts'
+import { inspectMedia } from './cliMedia.ts'
+import { markdownLines } from './cliRanges.ts'
 
 type Host = {
   tabs: Tabs
@@ -19,7 +21,7 @@ type Host = {
   select: (ids: string[]) => void
   history: (redo: boolean) => void
 }
-type Request = { id: string; cmd: string; arg: Args; access: 'read' | 'edit'; pid: number }
+type Request = { separate: boolean; id: string; cmd: string; arg: Args; access: 'read' | 'edit'; pid: number }
 let host: Host
 let channel: Channel<Request> | undefined
 export function bind(current: Host) {
@@ -152,8 +154,7 @@ async function importFiles(tab: Tab, request: Request) {
 async function execute(request: Request) {
   const { cmd, arg, access, pid } = request
   // A busy WebView can receive a queued message after the session has closed.
-  if (access === 'edit' && !['tabs', 'read', 'snapshot'].includes(cmd))
-    check(await invoke<boolean>('cli_pending', { id: request.id }), 'Session expired')
+  if (access === 'edit') check(await invoke<boolean>('cli_pending', { id: request.id }), 'Session expired')
   const { tabs } = host
   check(!tabs.booting, 'Workspace still loading')
   if (cmd === 'tabs')
@@ -201,9 +202,26 @@ async function execute(request: Request) {
       ...summary(s),
       view: s.view,
       viewport: { w: s.w, h: s.h },
+      visibleRegion: { ...world({ x: 0, y: 0 }, s.view), w: s.w / s.view.z, h: s.h / s.view.z },
       canvas: s.canvas,
       items: subset(s.board.items, arg).map(describe),
     }
+  if (['markdown', 'frames', 'pages', 'image', 'model'].includes(cmd)) {
+    const id = string(arg.id)
+    const a = s.board.items.find((a) => a.id === id)
+    check(a, 'Unknown object in this project')
+    if (cmd === 'markdown') {
+      check(a.kind === 'markdown', 'Expected a Markdown object')
+      return {
+        ok: true,
+        project: s.project,
+        revision: revision(s.board),
+        id,
+        ...markdownLines(a.text ?? '', arg),
+      }
+    }
+    return inspectMedia(cmd, a, arg, request.separate, s.canvas)
+  }
   if (cmd === 'snapshot') {
     const parent = arg.parent === undefined ? (s.scope ?? null) : arg.parent
     const items = subset(s.board.items, { ...arg, parent }).map((a) => ({ ...a, parent: undefined }))

@@ -5,7 +5,7 @@ description: Read, illustrate, and edit open boards in GoRef for Windows with go
 
 # GoRef desktop
 
-Use the console companion in the GoRef installation folder. With this bundled skill the executable is two directories above this file. If the skill was copied, use the installed executable or one on PATH. It does not launch the editor. Access is off by default. The user controls it in Settings → Interaction → Local CLI access. Never enable it on their behalf.
+Use the installed console companion. The bundled copy of this skill lives under the installation folder in `skills/goref`. For a user-level copy use the executable path provided above or ask for the path shown in Settings → AI & CLI. The CLI connects to a running editor. Access defaults to read-only. Only the user may change access in the app.
 
 ## Workflow
 
@@ -24,7 +24,28 @@ goref-cli snapshot '{"project":"PROJECT","edge":1200}' --out overview.png
 goref-cli snapshot '{"project":"PROJECT","region":{"x":10,"y":20,"w":380,"h":240},"edge":1800}' --out detail.png
 ```
 
-Coordinates are in board units, positive right and down. For a Box, supply its ID as `parent` to inspect its contents in local coordinates. Read returns structure, including text, object bounds and anchors. Snapshots are rendered board previews, without the toolbars. Some live or unavailable media may appear as placeholders. A PNG path must be new.
+Coordinates are in board units, positive right and down. Read includes the current view’s `visibleRegion` in board units. To add objects offscreen, inspect the available space in the same scope and choose coordinates outside that rectangle. Negative coordinates work. Verify with a region snapshot without moving the camera. For a Box, supply its ID as `parent` to inspect its contents in local coordinates. Read returns structure, including text, object bounds and anchors. Snapshots are rendered board previews, without the toolbars. Some live or unavailable media may appear as placeholders. A PNG path must be new.
+
+## Inspect a specific object with read access
+
+Use the project and object IDs from read. Inspect the original imported media independently of the user's viewport, crop, playback position or page. No paths or URLs are accepted as inputs for these commands.
+
+```sh
+goref-cli markdown '{"project":"PROJECT","id":"MD"}'
+goref-cli markdown '{"project":"PROJECT","id":"MD","start":2,"end":5}'
+goref-cli frames '{"project":"PROJECT","id":"VIDEO","time":1.25}' --out frame.png
+goref-cli frames '{"project":"PROJECT","id":"VIDEO","start":1,"end":4,"count":4,"cols":2}' --out sheet.png
+goref-cli frames '{"project":"PROJECT","id":"VIDEO","times":[0,0.5,2]}' --out-dir frames
+goref-cli pages '{"project":"PROJECT","id":"PDF","start":1,"end":3}' --out pages.png
+goref-cli pages '{"project":"PROJECT","id":"PDF","pages":[2,4]}' --out-dir pages
+goref-cli image '{"project":"PROJECT","id":"PHOTO","region":{"x":20,"y":30,"w":100,"h":80}}' --out crop.png
+goref-cli model '{"project":"PROJECT","id":"MODEL","yaw":90,"pitch":15,"zoom":1}' --out side.png
+```
+
+- `markdown` returns the full source in `text` with `totalLines`. Optional line numbers are one-based and inclusive.
+- `frames` takes seconds. Choose a single time, an ordered list or a range with a sample count. The default samples 12 times across the video. `pages` uses one-based page numbers. Supply `page`, `pages` or an inclusive range. Omit these to use the current page.
+- Request up to 36 frames or pages. A single PNG is unlabelled. Multiple items in one PNG have timestamps or page numbers. With `--out-dir`, use a new directory name for numbered PNGs starting at 001 and `index.json` listing the corresponding times or pages. Reduce `edge` or split requests if the combined output exceeds 32 MiB.
+- `image` uses original pixel coordinates. Omit `region` for the full image. Optionally limit the longest edge with `edge`. `model` takes angles in degrees. Omitted view parameters keep their current values. For video, PDF or model output use `edge` between 128 and 4096.
 
 ## Draw a native flowchart
 

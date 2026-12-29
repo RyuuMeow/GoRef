@@ -1,4 +1,4 @@
-// One opt-in session per desktop process. No HTTP, no fixed port and no
+// One local session per desktop process. No HTTP, no fixed port and no
 // command-line credentials. Discovery is scoped to the user's WebView profile.
 use crate::{err, id, tabs::profile, Library, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -41,6 +41,7 @@ impl Drop for Session {
 }
 fn permission() -> String {
     match fs::read_to_string(profile().join("cli.access")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "read".into(),
         Ok(v) if v == "read" || v == "edit" => v,
         _ => "off".into(),
     }
@@ -106,8 +107,13 @@ fn dispatch(
         return Err("Access changed. Reconnect to GoRef.".into());
     }
     let (cmd, input) = request.split_once('\n').ok_or("Invalid request")?;
+    let (cmd, separate) = match cmd {
+        "frames-dir" => ("frames", true),
+        "pages-dir" => ("pages", true),
+        _ => (cmd, false),
+    };
     match cmd {
-        "tabs" | "read" | "snapshot" => (),
+        "tabs" | "read" | "snapshot" | "frames" | "pages" | "model" | "image" | "markdown" => (),
         "new" | "open" | "focus" | "select" | "apply" | "import" | "undo" | "redo" | "save"
             if mode == "edit" =>
         {
@@ -143,7 +149,7 @@ fn dispatch(
             .collect()
     };
     let response = channel
-        .send(json!({"id": key, "cmd": cmd, "arg": arg, "access":mode, "pid":std::process::id()}))
+        .send(json!({"id": key, "cmd": cmd, "separate": separate, "arg": arg, "access":mode, "pid":std::process::id()}))
         .map_err(err)
         .and_then(|_| {
             receive.recv_timeout(Duration::from_secs(90)).map_err(|_| {
@@ -160,7 +166,25 @@ fn dispatch(
     if let Some(e) = response["error"].as_str() {
         return Err(e.to_string());
     }
-    let data = if cmd == "snapshot" {
+    let data = if separate {
+        // Only the client knows the output directory. Send a length-prefixed
+        // JSON index followed by the PNGs, without any filesystem names.
+        let index = serde_json::to_vec(&response["values"]).map_err(err)?;
+        let mut bytes = b"GRIM".to_vec();
+        bytes.extend_from_slice(&(index.len() as u32).to_le_bytes());
+        bytes.extend(index);
+        for file in response["files"].as_array().ok_or("Missing images")? {
+            let png = STANDARD
+                .decode(file.as_str().ok_or("Missing PNG")?)
+                .map_err(err)?;
+            bytes.extend_from_slice(&(png.len() as u32).to_le_bytes());
+            bytes.extend(png);
+            if bytes.len() > 32 * 1024 * 1024 {
+                return Err("Images exceed 32 MiB. Reduce edge or request fewer images.".into());
+            }
+        }
+        bytes
+    } else if matches!(cmd, "snapshot" | "frames" | "pages" | "model" | "image") {
         STANDARD
             .decode(response["png"].as_str().ok_or("Missing snapshot")?)
             .map_err(err)?
