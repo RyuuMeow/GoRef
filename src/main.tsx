@@ -326,6 +326,7 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
 const activeSheet = [null]
 function App() {
   const [tabs] = useState(() => new Tabs())
+  const [automation, setAutomation] = useState<typeof import('./automation')>()
   const [, refreshTabs] = useState(0)
   const [board, B] = useState(initial),
     [saved, mark] = useState(initial)
@@ -4542,7 +4543,8 @@ function App() {
         dismiss()
       },
       release: (keep) => {
-        if (!importer.active.current) release([...keep, ...(clipboard.current?.tree ?? [])])
+        if (!importer.active.current && !automation?.importing())
+          release([...keep, ...(clipboard.current?.tree ?? [])])
       },
       paste: (tree, p) => {
         if (p) {
@@ -4681,6 +4683,25 @@ function App() {
       dirty,
     },
   )
+  automation?.bind({
+    tabs,
+    blocked: !!(editLocked || draft || docs.active || renaming || pendingLine || placing),
+    preview: previewPrefs,
+    apply: (next) => {
+      commit(next)
+      S(ids.filter((id) => next.items.some((a) => a.id === id && a.parent === scope)))
+    },
+    select: pick,
+    history,
+  })
+  // Opening files and restoring tabs must never wait on the optional CLI.
+  useEffect(() => {
+    if (!import.meta.env.VITE_GOREF_WEB && !tabs.booting && win?.label === 'main')
+      void import('./automation').then(setAutomation).catch(error)
+  }, [tabs.booting])
+  useEffect(() => {
+    void automation?.connect().catch(error)
+  }, [automation])
   // Include a note that is still being typed in the local copy only. Escape
   // will put the original board back without adding an undo step.
   const recoveryBoard = useMemo(() => {

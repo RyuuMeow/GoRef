@@ -1,0 +1,5 @@
+{
+  "productName": "GoRef CLI Preview",
+  "identifier": "studio.goref.cli-preview",
+  "bundle": { "windows": { "nsis": { "installerHooks": "./preview.nsh" } } }
+}

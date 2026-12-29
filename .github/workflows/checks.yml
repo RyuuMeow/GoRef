@@ -28,6 +28,8 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --release
       - name: Check startup and project handoff in the Windows application
         run: node tests/windows-launch.mjs
+      - name: Check local CLI permissions, flowchart, preview, media, history and tab targeting
+        run: node tests/windows-cli.mjs
       - name: Check default app and linked asset menus in Edge
         run: node tests/external.mjs
       - name: Check linked Box windows and shared project saving in Edge
@@ -39,6 +41,30 @@ jobs:
         run: node tests/file-objects.mjs
       - name: Check zoom continuity and large boards in both builds in Edge
         run: node tests/performance.mjs
+      - name: Package desktop CLI preview without release signing or publishing
+        if: github.ref == 'refs/heads/feat/desktop-cli'
+        run: npm run tauri -- bundle --bundles nsis --config src-tauri/tauri.preview.conf.json
+      - name: Verify the preview installer in the disposable Windows runner
+        if: github.ref == 'refs/heads/feat/desktop-cli'
+        timeout-minutes: 3
+        run: |
+          $setup = Get-ChildItem 'src-tauri/target/release/bundle/nsis/*.exe' | Select-Object -First 1
+          $destination = Join-Path $env:RUNNER_TEMP 'GoRef CLI Preview'
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Preview setup failed' }
+          $cli = Join-Path $destination 'goref-cli.exe'
+          $skill = Join-Path $destination 'skills/goref/SKILL.md'
+          if ((Get-FileHash $cli).Hash -ne (Get-FileHash 'src-tauri/target/goref-cli.exe').Hash) { throw 'CLI mismatch' }
+          if ((Get-FileHash $skill).Hash -ne (Get-FileHash 'skills/goref/SKILL.md').Hash) { throw 'Skill mismatch' }
+          & $cli help
+          Get-FileHash $setup.FullName
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feat/desktop-cli'
+        with:
+          name: GoRef-CLI-Windows-preview
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
       - name: Check linked edits and saves in isolated native Windows views
         run: node tests/windows-box.mjs
   web:

@@ -1,0 +1,48 @@
+.cliSkillTitle,
+.cliTarget,
+.cliLocation {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+}
+.cliSkillTitle,
+.cliTarget {
+  justify-content: space-between;
+}
+.cliSkillTitle button {
+  height: 28px;
+  padding: 0 10px;
+}
+.cliTarget input {
+  accent-color: var(--mint);
+  margin: 0;
+  flex: none;
+}
+.cliTarget span,
+.cliLocation input {
+  flex: 1;
+  min-width: 0;
+}
+.cliTarget span {
+  line-height: 1.5;
+}
+.cliTarget small {
+  color: var(--sub);
+  font-size: 12px;
+  text-align: right;
+  max-width: 40%;
+}
+.cliLocation span {
+  width: 36px;
+}
+.cliLocation input {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  height: 27px;
+  font: 12px Consolas, monospace;
+  padding: 0 7px;
+  text-overflow: ellipsis;
+}

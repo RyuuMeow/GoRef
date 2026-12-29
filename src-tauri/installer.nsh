@@ -1,3 +1,4 @@
+!include "${TAURIDIR}\cli.nsh"
 ; Apply Explorer integration on Finish, before launching GoRef.
 !define GOREF_CLASS "{c7be733b-8e44-474f-9f41-4bfb23da58e1}"
 !define GOREF_THUMB "ShellEx\{e357fccd-a995-4576-b01f-234630154e96}"
@@ -69,6 +70,7 @@ Var GoRefChoice
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro GoRefInstallCLI
   StrCpy $GoRefChoice ${BST_CHECKED}
   ${GetOptions} $InstallerArgs "/NOASSOC" $0
   ${IfNot} ${Errors}
@@ -119,6 +121,7 @@ Var GoRefChoice
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  !insertmacro GoRefRemoveCLI
   ${If} $UpdateMode <> 1
     ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "GoRef"
     ${If} $0 == '"$INSTDIR\${MAINBINARYNAME}.exe"'

@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod agent_skills;
 mod audio;
+mod automation;
 mod clipboard;
 mod export;
 mod external;
@@ -909,6 +911,7 @@ fn main() {
     let graphics = Graphics::init();
     tauri::Builder::default()
         .manage(graphics)
+        .manage(automation::Automation::default())
         .manage(tabs)
         .manage(update::Updates::default())
         .manage(Library::default())
@@ -927,6 +930,9 @@ fn main() {
             let _ = view.with_webview(configure_desktop);
         })
         .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                automation::close(window);
+            }
             if window.label().starts_with("sheet-")
                 && matches!(event, tauri::WindowEvent::Destroyed)
             {
@@ -953,6 +959,11 @@ fn main() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(serve(a, req)));
         })
         .invoke_handler(tauri::generate_handler![
+            automation::cli_connect,
+            automation::cli_access,
+            agent_skills::cli_skills,
+            automation::cli_pending,
+            automation::cli_reply,
             export::crop_movie,
             export::export_media,
             external::open_media,

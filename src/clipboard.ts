@@ -36,6 +36,11 @@ export function raster(tree: Item[]) {
   const ctx = canvas.getContext('2d')!
   ctx.scale(canvas.width / w, canvas.height / h)
   ctx.translate(pad - r.x, pad - r.y)
+  paintVectors(ctx, visuals, scale)
+  return canvas
+}
+
+export function paintVectors(ctx: CanvasRenderingContext2D, visuals: Item[], scale: number) {
   for (const a of visuals) {
     const full = uncrop(a)
     ctx.save()
@@ -107,7 +112,6 @@ export function raster(tree: Item[]) {
     }
     ctx.restore()
   }
-  return canvas
 }
 export async function publish(tree: Item[], token: string) {
   const ids = [...new Set(tree.flatMap((a) => (a.asset ? [a.asset.id] : [])))]
