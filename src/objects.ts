@@ -1,3 +1,4 @@
+import { rebindConnections } from './connections.ts'
 import { tr, localized } from './i18n.ts'
 import { type Item, type Shape, type Point, item, rect, box, bounds, uid } from './model.ts'
 
@@ -146,6 +147,7 @@ export function copyTree(
         ? { x: a.x + offset, y: a.y + offset, locked: false, group: undefined, subgroups: undefined }
         : { parent: ids.get(a.parent!) }),
     }
+    Object.assign(copy, rebindConnections(a, ids))
     copied?.(a, copy)
     return copy
   })

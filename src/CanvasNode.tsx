@@ -99,8 +99,10 @@ export const CanvasNode = memo(function CanvasNode({
         zIndex: layer,
         left: box.x * zoom,
         top: box.y * zoom,
-        width: scaled ? a.w : box.w * zoom,
-        height: scaled ? a.h : box.h * zoom,
+        // A perfectly horizontal/vertical line has a 0.01-unit extent.
+        // Blink rounds that down to zero and drops the entire SVG viewport.
+        width: scaled ? Math.max(1, a.w) : box.w * zoom,
+        height: scaled ? Math.max(1, a.h) : box.h * zoom,
         transform: scaled ? 'scale(' + zoom + ')' : undefined,
         transformOrigin: scaled ? '0 0' : undefined,
       }}

@@ -6,9 +6,11 @@ export function InlineName({
   name,
   label,
   done,
+  allowEmpty = false,
 }: {
   name: string
   label: string
+  allowEmpty?: boolean
   done: (s?: string) => void
 }) {
   const { prefs } = useShortcuts()
@@ -22,14 +24,14 @@ export function InlineName({
     if (ended.current) return
     ended.current = true
     const next = el.current?.value.trim()
-    done(save && next && next !== name ? next : undefined)
+    done(save && (allowEmpty || next) && next !== name ? next : undefined)
   }
   return (
     <input
       className="inlineName"
       type="text"
       ref={el}
-      maxLength={120}
+      maxLength={allowEmpty ? 160 : 120}
       defaultValue={name}
       aria-label={label}
       onPointerDown={(e) => e.stopPropagation()}

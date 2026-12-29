@@ -1,3 +1,4 @@
+import { rebindConnections } from './connections.ts'
 import { bounds, item, uid, type Item, type Point } from './model.ts'
 import { subTree } from './objects.ts'
 import { maxNote } from './documents.ts'
@@ -63,6 +64,7 @@ export function pasteTree(tree: Item[], peers: Item[], parent: string | undefine
         copy.group = groups.get(a.group)
       }
     }
+    Object.assign(copy, rebindConnections(a, ids))
     return copy
   })
   return { copies, roots }

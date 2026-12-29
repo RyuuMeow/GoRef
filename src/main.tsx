@@ -1,3 +1,7 @@
+import { RoutingButtons, Ports, LineEditor, stickyItem, adjacentNote, noteBounds } from './IdeaBoard'
+import { isLine, nearestPort, port, anchorFor, resolveConnections, sides, type Nearby } from './connections'
+import { routeBounds } from './routes'
+import { type Anchor, type Side } from './model.ts'
 import { ShortcutContext } from './ShortcutContext'
 import { actionFor, binding, keyTitle, type Action as Shortcut } from './shortcuts'
 import { ToolRail } from './ToolRail'
@@ -172,6 +176,7 @@ const tools: [Exclude<Tool, PlaceTool>, typeof Hand, string][] = localized(() =>
   ['pan', Hand, tr('Pan  H')],
   ['pen', Pencil, tr('Pen  P')],
   ['text', Type, tr('Text  T')],
+  ['sticky', Type, tr('Sticky note')],
   ['erase', Eraser, tr('Erase strokes  E')],
   ['eyedropper', Pipette, tr('Eyedropper  I')],
   ['rectangle', Square, tr('Rectangle  R')],
@@ -240,6 +245,7 @@ type Gesture = {
     | 'orbit'
     | 'reshape'
     | 'shape'
+    | 'sticky'
     | 'pan'
     | 'box'
     | 'move'
@@ -251,6 +257,10 @@ type Gesture = {
   items: Item[]
   ids: string[]
   add: string[]
+  source?: Anchor
+  branch?: boolean
+  lineStart?: Point
+  lineId?: string
   pen?: ReturnType<typeof beginStroke>
   corner?: number
   snap?: ReturnType<typeof snapGroup>
@@ -374,6 +384,7 @@ function App() {
       window.removeEventListener('storage', sync)
     }
   }, [])
+  const [draft, edit] = useState<Item | null>(null)
   const [ids, S] = useState<string[]>([]),
     [temp, preview] = useState<Item[] | null>(null)
   const idSet = useMemo(() => new Set(ids), [ids])
@@ -454,7 +465,13 @@ function App() {
     [roots, contents, expanded, folder?.id],
   )
   const { level } = inline
-  const { items, frames } = useMemo(() => inline.preview(temp), [inline, temp])
+  const livePaper = draft?.paper ? draft : undefined
+  const { items, frames } = useMemo(() => {
+    const preview = inline.preview(temp)
+    if (!temp && !livePaper) return preview
+    const list = livePaper ? merge(preview.items, [livePaper]) : preview.items
+    return { ...preview, items: resolveConnections(list) }
+  }, [inline, temp, livePaper])
   const selected = useMemo(() => items.filter((a) => idSet.has(a.id)), [items, idSet]),
     one = selected[0]
   const expandedBox = one?.kind === 'box' && expanded.has(one.id)
@@ -471,7 +488,7 @@ function App() {
     () => (temp ? pinLayout(items, options.colorFormats, baseLabels) : baseLabels),
     [temp, items, options.colorFormats, baseLabels],
   )
-  const itemFrame = (a: Item) => pinLabels.get(a.id) ?? a
+  const itemFrame = (a: Item) => pinLabels.get(a.id) ?? routeBounds(a)
   const pendingGuide = useRef<boolean | undefined>(undefined)
   if (pendingGuide.current === undefined) {
     try {
@@ -610,7 +627,13 @@ function App() {
   const { family, color: textColor } = defaults.text
   const [previewColor, previewPaint] = useState<string>()
   const [picker, setPicker] = useState<ColorSession>()
-  const [draft, edit] = useState<Item | null>(null)
+  const [caption, editCaption] = useState<string>()
+  const [nearby, showPorts] = useState<Nearby>()
+  const [paperRect, setPaperRect] = useState<Rect>()
+  useEffect(() => {
+    showPorts(undefined)
+    editCaption(undefined)
+  }, [project, scope, chosenTool, editLocked])
   const [url, setURL] = useState(''),
     [awaiting, confirm] = useState<(() => void) | null>(null)
   const area = useRef<HTMLDivElement>(null),
@@ -624,6 +647,7 @@ function App() {
     JSON.stringify(canvas) !== JSON.stringify(savedCanvas) ||
     mode !== savedMode ||
     board !== saved ||
+    !!draft?.paper ||
     !!draft?.text?.trim()
   const aw = size.w,
     ah = size.h,
@@ -680,12 +704,13 @@ function App() {
     !(a.kind === 'mindmap' && a.name === a.topics?.[0]?.label)
   const aboveTags = !draft && selected.some((a) => hasTag(a) && a.w * view.z >= 48)
   const [quickRevision, repositionQuick] = useReducer((n: number) => n + 1, 0)
+  const portClearance = draft?.paper || (selected.length === 1 && one.paper) ? 42 : 0
   const quickAt = pt(
     frame.x + frame.w / 2,
-    frame.y >= (aboveTags ? 76 : 52)
-      ? frame.y - (aboveTags ? 69 : 46)
-      : frame.y + frame.h + 8 <= ah - 44
-        ? frame.y + frame.h + 8
+    frame.y >= (aboveTags ? 76 : 52) + portClearance
+      ? frame.y - (aboveTags ? 69 : 46) - portClearance
+      : frame.y + frame.h + 8 + portClearance <= ah - 44
+        ? frame.y + frame.h + 8 + portClearance
         : 6,
   )
   const showDirty = dirty && (!browser || !!path)
@@ -782,6 +807,8 @@ function App() {
   const adjustment = useRef<{ key: string; at: number; next: Board } | null>(null)
   function commit(next: Board, key?: string) {
     if (editLocked) return
+    const resolved = resolveConnections(next.items)
+    if (resolved !== next.items) next = { ...next, items: resolved }
     const prev = adjustment.current,
       now = performance.now()
     if (!key || prev?.key !== key || prev.next !== board || board === saved || now - prev.at > 500) {
@@ -790,6 +817,7 @@ function App() {
     adjustment.current = key ? { key, at: now, next } : null
     future.current = []
     B(next)
+    return next
   }
   function change(list: Item[], key?: string, drop?: Drop, placement?: Point) {
     // Locking and unlocking have their own transaction. Ordinary edits, even
@@ -797,8 +825,7 @@ function App() {
     if (lockedItems.size) list = list.map((a) => lockedItems.get(a.id) ?? a)
     if (list.length === level.length && list.every((a, i) => a === level[i])) return
     const next = { ...board, items: inline.write(board.items, list, drop, placement) }
-    commit(next, key)
-    return next
+    return commit(next, key)
   }
   // Only refine a burst of fresh strokes on its exact board revision. A new
   // gesture suspends the timer. Switching tabs, undoing or saving cancels it.
@@ -872,7 +899,7 @@ function App() {
     const host = area.current
     if (browser && reading.current) return browser.fitReading(list, w, h, limit)
     const panel = host?.parentElement?.querySelector('.library')
-    const visible = pinLabels.size ? list.map(itemFrame) : list
+    const visible = list.map(itemFrame)
     if (!host || !panel) return fit(visible, w, h, limit)
     const origin = host.getBoundingClientRect(),
       r = panel.getBoundingClientRect()
@@ -1351,6 +1378,11 @@ function App() {
     )
   }
   const repeatText = useRef(false)
+  function beginPaper(r: ReturnType<typeof noteBounds>) {
+    const note = stickyItem(r, defaults.sticky)
+    beginText(note, note)
+    repeatText.current = tool === 'sticky' && options.continuousTools
+  }
   function beginText(p: Point, a?: Item, content = '') {
     if (editLocked) return
     repeatText.current = !a && tool === 'text' && options.continuousTools
@@ -1361,22 +1393,36 @@ function App() {
         script: family === 'Caveat',
       })
     S([])
-    T('text')
+    T(b.paper ? 'sticky' : 'text')
     const text = b.text || content
     setSpan({ start: text.length, end: text.length })
     edit({ ...b, text })
     dismiss()
   }
+  // When a connected note grows, leave its first attached port in place.
+  function measureText(a: Item) {
+    const measured = measure(a)
+    if (!a.paper) return measured
+    const first = level.find((b) => b.endAnchor?.id === a.id || b.startAnchor?.id === a.id)
+    const side = first?.endAnchor?.id === a.id ? first.endAnchor.side : first?.startAnchor?.side
+    if (!side) return measured
+    const p = port(a, side),
+      q = port(measured, side)
+    return { ...measured, x: measured.x + p.x - q.x, y: measured.y + p.y - q.y }
+  }
   function textItem() {
     if (!draft) return
     const text = draft.text?.trimEnd() ?? ''
-    if (!text.trim()) return
-    const prior = items.find((a) => a.id === draft.id)
-    const named = prior && prior.name !== prior.text?.split('\n')[0].slice(0, 60)
+    if (!text.trim() && !draft.paper) return
+    const prior = level.find((a) => a.id === draft.id)
+    const named =
+      prior &&
+      prior.name !== prior.text?.split('\n')[0].slice(0, 60) &&
+      !(prior.paper && !prior.text && prior.name === tr('Sticky note'))
     return cropped(
-      measure({
+      measureText({
         ...retext(draft, text),
-        name: named ? prior.name : text.split('\n')[0].slice(0, 60),
+        name: named ? prior.name : text.split('\n')[0].slice(0, 60) || tr('Sticky note'),
       }),
       prior?.crop,
     )
@@ -1393,19 +1439,24 @@ function App() {
   const targetText =
     draft ?? (tool === 'select' && selected.length === 1 && !one.locked && one.kind === 'text' ? one : null)
   const toolsStyle = Object.hasOwn(shapes, tool) || tool === 'pen'
+  const stickyStyle = !!targetText?.paper || tool === 'sticky'
+  const paperColor = targetText?.paper ?? defaults.sticky.paper
   const textStyle = targetText
     ? runAt(targetText, draft ? span.start : 0)
-    : tool === 'text'
-      ? { ...defaults.text, color: previewColor ?? textColor }
-      : undefined
+    : tool === 'sticky'
+      ? { ...defaults.sticky, color: previewColor ?? defaults.sticky.color }
+      : tool === 'text'
+        ? { ...defaults.text, color: previewColor ?? textColor }
+        : undefined
   function defaultsText(p: Format) {
     const { script, ...style } = p
-    remember(({ text }) => ({ text: { ...text, ...style } }))
+    const key = stickyStyle ? 'sticky' : 'text'
+    remember((prefs) => ({ [key]: { ...prefs[key], ...style } }))
   }
   function formatText(p: Format, saveDefault = true) {
     if (saveDefault) defaultsText(p)
     if (!targetText) return
-    const next = measure(restyle(targetText, p, draft ? span : undefined))
+    const next = measureText(restyle(targetText, p, draft ? span : undefined))
     if (draft) {
       edit(next)
       redraw((n) => n + 1)
@@ -1492,6 +1543,29 @@ function App() {
   const selectedBox = selected.length === 1 && !one.locked && one.kind === 'box' ? one : undefined
   const format = textStyle ? (
     <>
+      {stickyStyle && (
+        <>
+          <button
+            className="paperColor"
+            title={tr('Note color')}
+            aria-label={tr('Note color')}
+            onClick={(e) =>
+              chooseColor(
+                e.currentTarget,
+                paperColor,
+                (paper) => {
+                  if (draft) return edit({ ...draft, paper })
+                  if (targetText) return { ...targetText, paper }
+                },
+                (paper) => remember(({ sticky }) => ({ sticky: { ...sticky, paper } })),
+              )
+            }
+          >
+            <span style={{ backgroundColor: paperColor }} />
+          </button>
+          <i />
+        </>
+      )}
       <ColorDots
         label={tr('Text color')}
         value={textStyle.color}
@@ -1503,7 +1577,7 @@ function App() {
             (c) => {
               if (!targetText) return previewPaint(c)
               if (draft) return formatText({ color: c }, false)
-              return measure(restyle(targetText, { color: c }))
+              return measureText(restyle(targetText, { color: c }))
             },
             (color) => defaultsText({ color }),
           )
@@ -1590,6 +1664,15 @@ function App() {
           )
         })}
       </div>
+      {(strokeTool === 'line' || strokeTool === 'arrow') && (
+        <>
+          <i />
+          <RoutingButtons
+            value={(stroke ? stroke.routing : defaults[strokeTool].routing) ?? 'straight'}
+            change={(routing) => formatStroke({ routing })}
+          />
+        </>
+      )}
       {tool === 'pen' && (
         <>
           <i />
@@ -1652,6 +1735,7 @@ function App() {
     else if ((editLocked || a.locked) && a.kind !== 'link') focus([a])
     else if (a.kind === 'markdown' || a.kind === 'mindmap') docs.start(a)
     else if (a.kind === 'text') beginText(a, a)
+    else if (isLine(a) && !a.crop) editCaption(a.id)
     else if (a.kind === 'link') visit(a.src)
     else if (a.kind === 'image' || a.kind === 'video' || a.kind === 'audio' || a.kind === 'model') {
       if (a.asset?.missing) void importFiles(undefined, undefined, a.id)
@@ -1869,7 +1953,11 @@ function App() {
   const panWhenLocked = !viewer && editLocked && options.panWhenLocked && tool === 'select'
   const placing = tool === 'palette' || tool === 'markdown' || tool === 'mindmap' ? tool : undefined
   const awaitingPlacement =
-    tool === 'eyedropper' || !!placing || tool === 'box' || (tool === 'text' && !draft) || toolsStyle
+    tool === 'eyedropper' ||
+    !!placing ||
+    tool === 'box' ||
+    ((tool === 'sticky' || tool === 'text') && !draft) ||
+    toolsStyle
   const boxPreview = useRef<HTMLDivElement>(null)
   // An inline editor can unmount the ghost. Don't show it over the newly
   // created item when editing ends, even if the pointer is still there.
@@ -2267,8 +2355,55 @@ function App() {
     S([a.id])
     return true
   }
+  const lineTool = tool === 'line' || tool === 'arrow'
+  const hoverNotes = useMemo(() => level.filter((a) => a.paper && !a.locked), [level])
+  function hoverPorts(e: PE<HTMLDivElement>, point: Point) {
+    if (
+      editLocked ||
+      draft ||
+      space ||
+      caption ||
+      !(lineTool || tool === 'select') ||
+      e.pointerType === 'touch'
+    ) {
+      if (nearby) showPorts(undefined)
+      return
+    }
+    if ((e.target as Element).closest('[data-branch]')) return
+    if (!lineTool && !hoverNotes.length && !nearby) return
+    const next = nearestPort(
+      lineTool ? level : hoverNotes,
+      world(point, view),
+      view.z,
+      undefined,
+      undefined,
+      !lineTool,
+    )
+    if (
+      next?.target !== nearby?.target ||
+      next?.side !== nearby?.side ||
+      (lineTool && nearby?.snap !== next?.snap)
+    )
+      showPorts(next)
+  }
+  function addBranch(source: Item, side: Side) {
+    const note = stickyItem(adjacentNote(source, side, items), { ...defaults.sticky, paper: source.paper })
+    note.parent = source.parent
+    const opposite = sides[(sides.indexOf(side) + 2) % 4]
+    const style = defaults.arrow
+    const arrow = {
+      ...makeShape('arrow', port(source, side), port(note, opposite), style.weight, style.color, false),
+      ...style,
+      parent: source.parent,
+      startAnchor: { id: source.id, side },
+      endAnchor: { id: note.id, side: opposite },
+    }
+    commit({ ...board, items: [...board.items, inline.local(arrow), inline.local(note)] })
+    beginText(note, note)
+  }
   function down(e: PE<HTMLDivElement>) {
     if (viewer || gesture.current || busy || modal) return
+    showPorts(undefined)
     if (e.button !== 2 && (e.target as HTMLElement).closest('.draft')) return
     if (tool === 'eyedropper' && !space && e.button === 0) {
       e.preventDefault()
@@ -2387,12 +2522,29 @@ function App() {
             : [...new Set([...ids, ...all])]
       if (a?.kind === 'video' && !add && !e.altKey && options.videoClick && idSet.has(a.id))
         g.video = (e.target as Element).closest<HTMLElement>('[data-item]') ?? undefined
+    } else if (tool === 'sticky') {
+      e.preventDefault()
+      g.type = 'sticky'
     } else if (tool === 'text') {
       e.preventDefault()
       beginText(world(p, view))
       return
-    } else if (Object.hasOwn(shapes, tool)) {
+    } else if (Object.hasOwn(shapes, tool) || (e.target as HTMLElement).closest('[data-branch]')) {
       g.type = 'shape'
+      const branch = (e.target as HTMLElement).closest<HTMLElement>('[data-branch]')
+      const source = branch && level.find((a) => a.id === branch.dataset.source && a.paper && !a.locked)
+      if (branch && source) {
+        const side = branch.dataset.branch as Side
+        g.lineStart = port(source, side)
+        g.source = { id: source.id, side }
+        g.branch = true
+        e.preventDefault()
+      } else if (lineTool) {
+        const near = nearestPort(level, world(p, view), view.z)
+        g.source = anchorFor(near)
+        if (near?.snap) g.lineStart = near.point
+      }
+      g.lineId = uid()
     } else if (tool === 'pen') {
       g.type = 'pen'
       // Restrict live smoothing to about two screen pixels in writing mode.
@@ -2463,7 +2615,14 @@ function App() {
       drop: inline.panels.size ? { ids: moving, parent } : undefined,
       guides: snap.guides,
       items: g.items.map((a) =>
-        moving.has(a.id) ? { ...a, x: a.x + snap.delta.x, y: a.y + snap.delta.y } : a,
+        moving.has(a.id)
+          ? {
+              ...a,
+              x: a.x + snap.delta.x,
+              y: a.y + snap.delta.y,
+              ...(isLine(a) && moving.size === 1 ? { startAnchor: undefined, endAnchor: undefined } : {}),
+            }
+          : a,
       ),
     }
   }
@@ -2471,6 +2630,7 @@ function App() {
     const g = gesture.current,
       p = local(e)
     if (!g) {
+      hoverPorts(e, p)
       if (colorSampler.current) return colorSampler.current.move(p)
       docs.moveTopic(p, e.clientX, e.clientY)
       return
@@ -2535,16 +2695,32 @@ function App() {
         isFit.current = false
         V({ ...g.v, x: g.v.x + dx, y: g.v.y + dy })
         break
+      case 'sticky':
+        setPaperRect(display(noteBounds(world(g.start, g.v), world(p, g.v)), g.v))
+        break
       case 'shape': {
+        const kind = g.branch ? 'arrow' : (tool as keyof typeof shapes)
+        const style = defaults[kind]
+        const at = world(p, g.v)
+        const source = g.source && g.items.find((a) => a.id === g.source?.id)
+        const near =
+          kind === 'rectangle'
+            ? undefined
+            : nearestPort(g.items, at, z, source?.id, source ? { id: source.parent } : undefined)
+        showPorts(near)
         const shape = makeShape(
-          tool as keyof typeof shapes,
-          world(g.start, g.v),
-          world(p, g.v),
-          weight,
-          color,
-          e.shiftKey,
+          kind,
+          g.lineStart ?? world(g.start, g.v),
+          near?.snap ? near.point : at,
+          style.weight,
+          style.color,
+          e.shiftKey && !near?.snap,
         )
-        preview([...g.items, { ...shape, pattern }])
+        const parent = source ? source.parent : near?.snap ? near.target.parent : inline.at(at)
+        preview([
+          ...g.items,
+          { ...shape, ...style, id: g.lineId!, parent, startAnchor: g.source, endAnchor: anchorFor(near) },
+        ])
         break
       }
       case 'reshape':
@@ -2557,6 +2733,16 @@ function App() {
         if (g.type === 'reshape') {
           const original = g.items.find((a) => a.id === g.ids[0])!
           const snapped = snapReshape(original, g.corner!, delta, e.shiftKey, others, z, step)
+          if (isLine(original)) {
+            const other = g.corner === 0 ? original.endAnchor : original.startAnchor
+            const near = nearestPort(g.items, world(p, g.v), z, other?.id, { id: original.parent })
+            showPorts(near)
+            snapped.item = {
+              ...snapped.item,
+              [g.corner === 0 ? 'startAnchor' : 'endAnchor']: anchorFor(near),
+            }
+            if (near?.snap) snapped.guides = []
+          }
           setGuides(snapped.guides)
           preview(merge(g.items, [snapped.item]))
           break
@@ -2649,7 +2835,12 @@ function App() {
         } else lastBoxName.current = { id, at: now }
       } else lastBoxName.current = { id: '', at: 0 }
     }
-    if (g.movePoint && !cancel) {
+    if (g.type === 'sticky' && !cancel) {
+      beginPaper(noteBounds(world(g.start, g.v), g.moved && release ? world(release, g.v) : undefined))
+    } else if (g.branch && !g.moved && !cancel && g.source) {
+      const source = g.items.find((a) => a.id === g.source!.id)
+      if (source) addBranch(source, g.source.side)
+    } else if (g.movePoint && !cancel) {
       repositionQuick()
       // A release can arrive before the last preview, or across a Box boundary.
       const next = moveResult(g, release ?? g.movePoint)
@@ -2682,9 +2873,15 @@ function App() {
         writing.current = { board: next, ids }
       }
     } else if (temp && !cancel) {
-      change(temp)
-      if (g.type === 'shape' && !options.continuousTools) pick([temp[temp.length - 1].id])
+      const shape = temp.at(-1)!
+      if (g.type === 'shape' && (shape.startAnchor || shape.endAnchor)) {
+        const line = inline.local(shape)
+        commit({ ...board, items: [...board.items, line] })
+      } else change(temp)
+      if (g.type === 'shape' && (g.branch || !options.continuousTools)) pick([shape.id])
     }
+    showPorts(undefined)
+    setPaperRect(undefined)
     setGuides([])
     highlightBox(undefined)
     gesture.current = null
@@ -3457,6 +3654,16 @@ function App() {
         [tr('Add mind map'), () => placeObject('mindmap', p), hint('mindmap'), editLocked, 'tools'],
       ],
       [
+        'sticky',
+        [
+          tr('Sticky note'),
+          () => (p ? beginPaper(noteBounds(world(p, view))) : chooseTool('sticky')),
+          hint('sticky'),
+          editLocked,
+          'sticky',
+        ],
+      ],
+      [
         'text',
         [
           tr('Add text'),
@@ -3473,6 +3680,7 @@ function App() {
   const buttons: Record<Pin, () => void> = {
     pen: () => chooseTool('pen'),
     text: () => chooseTool('text'),
+    sticky: () => chooseTool('sticky'),
     erase: () => chooseTool('erase'),
     eyedropper: () => chooseTool(tool === 'eyedropper' ? 'select' : 'eyedropper'),
     rectangle: () => chooseTool('rectangle'),
@@ -4068,7 +4276,7 @@ function App() {
     if (one && !editLocked) arrange.push(null, layerMenu(idSet), group)
     const drawing = (show: boolean): Command[] =>
       tools
-        .filter(([id]) => !['select', 'pan', 'text'].includes(id) && pinned(id) === show)
+        .filter(([id]) => !['select', 'pan', 'text', 'sticky'].includes(id) && pinned(id) === show)
         .map(([id, , label]) => [
           label.split('  ')[0],
           () => chooseTool(id),
@@ -4373,7 +4581,7 @@ function App() {
     const next = board.items.some((b) => b.id === a.id)
       ? merge(board.items, [inline.local(a)])
       : [...board.items, inline.local({ ...a, parent: inline.at(a) })]
-    return { ...board, items: next }
+    return { ...board, items: resolveConnections(next) }
   }, [board, draft, inline, docs.changed?.text, docs.changed?.id])
   const projects = browser?.useProjects(tabs, recoveryBoard, viewer, modalOpen, notify)
   useEffect(() => {
@@ -4585,6 +4793,14 @@ function App() {
     </button>
   )
   const inBoxTab = !!folder && folder.id === (boxViews?.active || tabs.linkedKey)
+  const editingLine = caption && level.find((a) => a.id === caption && isLine(a) && !a.locked)
+  const quickPort = tool === 'select' && !active && !gesture.current
+  const touchPorts = coarse && quickPort && selected.length === 1 && one?.paper && !one.locked && !nearby
+  const portHint = touchPorts
+    ? { target: one, side: 'right' as const, point: port(one, 'right'), snap: false }
+    : nearby && level.includes(nearby.target)
+      ? nearby
+      : undefined
   const drawn = selected.length > 0 && intersects(frame, screenRect) && tool === 'select' && !hidden
   const orbiting = active && gesture.current?.type === 'orbit'
   const language = options.language === 'system' ? systemLanguage : options.language
@@ -4817,7 +5033,10 @@ function App() {
                 const pos = (pointer.current = local(e))
                 movePreview(e.pointerType === 'touch' || editingPlacement ? undefined : pos)
               }}
-              onPointerLeave={() => movePreview()}
+              onPointerLeave={() => {
+                movePreview()
+                showPorts(undefined)
+              }}
               onPointerDownCapture={(e) => {
                 pointer.current = local(e)
               }}
@@ -5087,6 +5306,36 @@ function App() {
                         [0, 1, 2, 3].map((i) => <span key={i} data-corner={i} className={'corner c' + i} />)}
                     </div>
                   )}
+              {paperRect && (
+                <div
+                  className="stickyOutline"
+                  style={{ ...pos(paperRect), background: defaults.sticky.paper }}
+                />
+              )}
+              {portHint &&
+                !editLocked &&
+                !draft &&
+                !space &&
+                !caption &&
+                !modal &&
+                !picker &&
+                (quickPort ||
+                  lineTool ||
+                  gesture.current?.type === 'shape' ||
+                  gesture.current?.type === 'reshape') && (
+                  <Ports nearby={portHint} view={view} quick={quickPort} touch={!!touchPorts} items={level} />
+                )}
+              {editingLine && !editLocked && (
+                <LineEditor
+                  a={editingLine}
+                  view={view}
+                  done={(label) => {
+                    editCaption(undefined)
+                    if (label !== undefined)
+                      change(merge(level, [{ ...editingLine, lineLabel: label || undefined }]))
+                  }}
+                />
+              )}
               {guides.map((g, i) => {
                 const vertical = g.axis === 'x'
                 const start = screen(vertical ? pt(g.value, g.from) : pt(g.from, g.value), view)
@@ -5119,7 +5368,7 @@ function App() {
                   revision={revision}
                   picking={!!picker}
                   finish={finishText}
-                  update={(text) => edit((a) => (a ? measure(retext(a, text)) : a))}
+                  update={(text) => edit((a) => (a ? measureText(retext(a, text)) : a))}
                 />
               )}
             </div>
@@ -5197,7 +5446,7 @@ function App() {
                     </Button>
                   )}
                 </ToolRail>
-                {!draft && !active && (toolsStyle || tool === 'text') && (
+                {!draft && !active && (toolsStyle || tool === 'text' || tool === 'sticky') && (
                   <div
                     className="format quick panel"
                     aria-label="QuickBar"
@@ -5317,6 +5566,7 @@ function App() {
                     docs.active ||
                     (drawn && (options.quick || menu === 'align' || menu === 'stroke'))) &&
                   !renaming &&
+                  !editingLine &&
                   !active &&
                   !modal && (
                     <QuickBar

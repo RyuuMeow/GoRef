@@ -9,7 +9,7 @@ import { Picture, PreviewZoom } from './Picture.tsx'
 import { tr, localized } from './i18n.ts'
 import { provider } from './links.ts'
 import { ModelSurface } from './ModelSurface.tsx'
-import { fontFamily, typeStyle, textZoom } from './rich.ts'
+import { paperStyle, fontFamily, typeStyle, textZoom } from './rich.ts'
 import { pinPath, rgbOf } from './paint.ts'
 import { AudioTile, type AudioEdit } from './AudioTile.tsx'
 import { useAudio } from './audio.ts'
@@ -42,6 +42,7 @@ import {
   Link2,
   Check,
 } from 'lucide-react'
+import { lineRoute, labelWidth } from './routes.ts'
 import { shapePaths, strokePattern } from './paths.ts'
 import { cropStyle } from './crop.ts'
 import { type Item, time, youtube, validURL, clamp, inkScale, textScale } from './model.ts'
@@ -121,7 +122,9 @@ export function BoxFace({
   const color = a.color ?? boxColors[0][1]
   const [r, g, b] = rgbOf(color)
   const ink = r * 299 + g * 587 + b * 114 > 145000 ? '#14212e' : '#fff'
-  const covers = contents.filter((i) => (i.kind === 'image' || i.kind === 'file') && !i.asset?.missing).slice(-3)
+  const covers = contents
+    .filter((i) => (i.kind === 'image' || i.kind === 'file') && !i.asset?.missing)
+    .slice(-3)
   return (
     <div
       className={'boxFace' + (target ? ' target' : '') + (expanded ? ' open' : '')}
@@ -193,30 +196,42 @@ export function BoxFace({
   )
 }
 function ShapePath({ a }: { a: Item }) {
-  const { d, head } = shapePaths(a)
+  const path = a.lineLabel ? lineRoute(a) : undefined
+  const { d, head } = path ?? shapePaths(a)
   return (
-    <svg className="stroke">
-      <path d={d + head} stroke="transparent" strokeWidth={Math.max(a.weight ?? 3, 9)} fill="none" />
-      <path
-        d={d}
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        stroke={a.color}
-        strokeWidth={a.weight}
-        strokeDasharray={strokePattern(a)}
-      />
-      {head && (
+    <>
+      <svg className="stroke">
+        <path d={d + head} stroke="transparent" strokeWidth={Math.max(a.weight ?? 3, 9)} fill="none" />
         <path
-          d={head}
-          stroke={a.color}
-          strokeWidth={a.weight}
+          d={d}
           fill="none"
           strokeLinecap="round"
           strokeLinejoin="round"
+          stroke={a.color}
+          strokeWidth={a.weight}
+          strokeDasharray={strokePattern(a)}
         />
+        {head && (
+          <path
+            d={head}
+            stroke={a.color}
+            strokeWidth={a.weight}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+      </svg>
+      {a.lineLabel && path && (
+        <span
+          className="lineCaption"
+          title={a.lineLabel}
+          style={{ left: path.label.x, top: path.label.y, maxWidth: labelWidth(a.lineLabel) }}
+        >
+          {a.lineLabel}
+        </span>
       )}
-    </svg>
+    </>
   )
 }
 const thumbnailIcons = {
@@ -258,10 +273,12 @@ function TextContent({ a, zoom }: { a: Item; zoom: number }) {
   const scale = textScale(a)
   return (
     <div
-      className={'words ' + (!a.runs && a.script ? 'script' : '')}
+      className={'words ' + (a.paper ? ' stickyPaper' : '') + (!a.runs && a.script ? ' script' : '')}
       style={{
-        ...textZoom(zoom * scale, live * scale),
+        // Keep line breaks on a note fixed when resizing it or zooming the board.
+        ...textZoom(zoom * scale, a.paper ? 1 : live * scale),
         width: 'max-content',
+        ...paperStyle(a),
         fontSize: a.weight,
         color: a.color,
         fontFamily: fontFamily(a),

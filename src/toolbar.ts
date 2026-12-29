@@ -1,5 +1,5 @@
 export const toolGroups = [
-  ['pen', 'text', 'erase', 'eyedropper'],
+  ['pen', 'text', 'sticky', 'erase', 'eyedropper'],
   ['rectangle', 'line', 'arrow'],
   ['box', 'import', 'link', 'palette', 'markdown', 'mindmap'],
   ['snap'],
@@ -13,5 +13,5 @@ export function readPins(value: unknown) {
 const common: Pin[] = ['pen', 'text', 'erase', 'box', 'snap']
 export const presets = {
   art: [...common, 'eyedropper', 'rectangle', 'line', 'arrow', 'import', 'palette'],
-  writing: [...common, 'link', 'markdown', 'mindmap'],
+  writing: [...common, 'sticky', 'link', 'markdown', 'mindmap'],
 } satisfies Record<string, Pin[]>

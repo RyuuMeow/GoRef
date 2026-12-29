@@ -14,6 +14,7 @@ export const accents = localized(() => ({
 export type BoxOpenMode = 'page' | 'tab' | 'expand'
 export type AppPrefs = {
   boxOpen: BoxOpenMode
+  hasStickyToolPrefs: boolean
   toolbar: Pin[]
   toolbarSide: 'left' | 'right'
   autoHideToolbar: boolean
@@ -51,6 +52,7 @@ export type Settings = AppPrefs &
   CanvasPrefs & { mode: Mode; name: string; project: string; count: number; tabsBlocked?: boolean }
 export type Update = Partial<CanvasPrefs & AppPrefs & { mode: Mode }>
 export const appDefault: AppPrefs = {
+  hasStickyToolPrefs: true,
   toolbar: originalPins,
   toolbarSide: 'left',
   autoHideToolbar: false,
@@ -126,13 +128,18 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
   const formats = v.colorFormats
   const toolbar = readPins(v.toolbar)
-  // Only upgrade the old, uncustomized toolbar. Once preferences have been
-  // saved with the eyedropper settings, hiding the tool remains permanent.
+  // Migrate only an untouched default set. The marker keeps a later
+  // choice to hide the sticky tool distinct from pre-sticky preferences.
   const oldDefault =
-    formats === undefined &&
-    toolbar.length === originalPins.length - 1 &&
-    originalPins.every((k) => k === 'eyedropper' || toolbar.includes(k))
+    toolbar.every((k) => originalPins.includes(k)) &&
+    originalPins.every(
+      (k) =>
+        toolbar.includes(k) ||
+        (k === 'sticky' && !('hasStickyToolPrefs' in v)) ||
+        (k === 'eyedropper' && formats === undefined),
+    )
   return {
+    hasStickyToolPrefs: true,
     toolbar: oldDefault ? originalPins : toolbar,
     toolbarSide: v.toolbarSide === 'right' ? 'right' : appDefault.toolbarSide,
     autoHideToolbar: v.autoHideToolbar === true,

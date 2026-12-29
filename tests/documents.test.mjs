@@ -23,7 +23,7 @@ import {
 
 test('favorite tools migrate, deduplicate, and stay independent of snapping', () => {
   assert.deepEqual(appPrefs({}).toolbar, originalPins)
-  assert.equal(pins.length, 14)
+  assert.equal(pins.length, 15)
   const legacy = originalPins.filter((key) => key !== 'eyedropper')
   assert.deepEqual(appPrefs({ toolbar: legacy }).toolbar, originalPins)
   assert.deepEqual(appPrefs({ toolbar: legacy, colorFormats: [] }).toolbar, legacy)

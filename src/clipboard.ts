@@ -1,3 +1,4 @@
+import { lineRoute, routeBounds, labelWidth } from './routes.ts'
 import { tr } from './i18n.ts'
 import { bounds, inkScale, type Item } from './model.ts'
 import { uncrop } from './crop.ts'
@@ -20,7 +21,7 @@ export function plainText(tree: Item[]) {
 export function raster(tree: Item[]) {
   const visuals = tree.filter((a) => ['shape', 'ink', 'palette'].includes(a.kind))
   if (!visuals.length) return
-  const r = bounds(visuals)
+  const r = bounds(visuals.map(routeBounds))
   const pad = visuals.reduce(
     (n, a) =>
       a.kind === 'palette' || a.crop ? n : Math.max(n, Math.ceil(((a.weight ?? 3) * inkScale(a)) / 2) + 1),
@@ -76,6 +77,19 @@ export function raster(tree: Item[]) {
         if (head) {
           ctx.setLineDash([])
           ctx.stroke(new Path2D(head))
+        }
+        if (full.lineLabel) {
+          const { label } = lineRoute(full)
+          const width = labelWidth(full.lineLabel)
+          ctx.fillStyle = '#ffffff'
+          ctx.beginPath()
+          ctx.roundRect(label.x - width / 2, label.y - 13, width, 26, 6)
+          ctx.fill()
+          ctx.fillStyle = '#22242a'
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.font = '500 15px "Segoe UI",sans-serif'
+          ctx.fillText(full.lineLabel, label.x, label.y, width - 12)
         }
       } else {
         ctx.beginPath()

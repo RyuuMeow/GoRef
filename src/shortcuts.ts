@@ -5,6 +5,7 @@ export const defaultKeys = {
   pan: 'H',
   pen: 'P',
   text: 'T',
+  sticky: '',
   erase: 'E',
   eyedropper: 'I',
   rectangle: 'R',
