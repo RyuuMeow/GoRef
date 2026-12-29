@@ -71,6 +71,12 @@ for (const mode of ['off', 'read', 'edit']) {
     assert.equal(initial.items.length, 7)
     assert.equal(initial.items.find((a) => a.asset).asset.id, undefined)
     if (mode === 'read') {
+      ok(
+        'snapshot',
+        { project: initial.project, ids: [initial.items[0].id] },
+        '--out',
+        path.join(profile, 'view.png'),
+      )
       denied('new')
       denied('apply', { ...flow, project: initial.project, revision: initial.revision })
       continue
@@ -99,9 +105,14 @@ for (const mode of ['off', 'read', 'edit']) {
     const image = ok('import', { project, revision: redo.revision, paths: [png], x: 10, y: 200 })
     assert.equal(image.count, 4)
     assert.equal(ok('read', { project, ids: image.added }).items[0].kind, 'image')
+    const attribution = ok('apply', {
+      project,
+      revision: image.revision,
+      ops: [{ op: 'update', id: image.added[0], set: { pinUrl: 'https://example.org/test' } }],
+    })
     assert.equal(ok('focus', { project }).project, project)
     const ids = [batch.aliases.start]
-    assert.deepEqual(ok('select', { project, revision: image.revision, ids }).selected, ids)
+    assert.deepEqual(ok('select', { project, revision: attribution.revision, ids }).selected, ids)
     const opened = ok('open', { path: extra })
     const update = ok('apply', { project: opened.project, revision: opened.revision, ops: flow.ops })
     assert.equal(update.count, 10)

@@ -4544,7 +4544,8 @@ function App() {
         dismiss()
       },
       release: (keep) => {
-        if (!importer.active.current) release([...keep, ...(clipboard.current?.tree ?? [])])
+        if (!importer.active.current && !automation?.importing())
+          release([...keep, ...(clipboard.current?.tree ?? [])])
       },
       paste: (tree, p) => {
         if (p) {

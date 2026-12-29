@@ -9,6 +9,8 @@ import {
   item,
   rect,
   scaleSize,
+  strokeSize,
+  inkScale,
   arrange,
   bounds,
   validURL,
@@ -62,6 +64,15 @@ export function region(value: unknown): Rect {
   const r = fields(value)
   return { ...point(r), w: number(r.w, 1), h: number(r.h, 1) }
 }
+// A horizontal or vertical line can have a stored extent of 0.01 units.
+// Include its stroke and both arrow wings when framing a selection.
+export function paintedBounds(a: Item): Rect {
+  const r = routeBounds(a)
+  if (a.crop || (a.kind !== 'shape' && a.kind !== 'ink')) return r
+  const pen = strokeSize(a) * inkScale(a)
+  const margin = pen / 2 + (a.shape === 'arrow' ? Math.max(9 * (a.strokeScale ?? 1), 4 * pen) : 0)
+  return rect(r.x - margin, r.y - margin, r.w + 2 * margin, r.h + 2 * margin)
+}
 export function subset(items: Item[], arg: Args) {
   const ids = arg.ids === undefined ? null : new Set(list(arg.ids).map((id) => string(id)))
   const area = arg.region === undefined ? undefined : region(arg.region)
@@ -75,7 +86,7 @@ export function subset(items: Item[], arg: Args) {
     (a) =>
       (!local || a.parent === (arg.parent ?? undefined)) &&
       (!ids || ids.has(a.id)) &&
-      (!area || intersects(routeBounds(a), area)),
+      (!area || intersects(paintedBounds(a), area)),
   )
   if (ids) check(found.length === ids.size, 'Unknown object or outside scope')
   return found
@@ -91,7 +102,7 @@ const editable: Record<Item['kind'], string[]> = {
   ink: [...style, 'points'],
   palette: ['palette'],
   link: ['url'],
-  image: ['crop', 'flip', 'grayscale'],
+  image: ['crop', 'flip', 'grayscale', 'pinUrl'],
   video: ['crop', 'flip', 'grayscale'],
   model: ['pose', 'light', 'crop', 'flip', 'grayscale'],
   pdf: ['page'],
@@ -157,6 +168,11 @@ function patch(original: Item, set: Args, get: Lookup, measureText: typeof measu
       if (k in set) Object.assign(style, { [k]: a[k] })
     Object.assign(a, measureText(restyle(a, style)))
   }
+  if (set.pinUrl !== undefined) {
+    check(a.asset, 'Only imported images can have a source link')
+    a.pinUrl = set.pinUrl === null ? undefined : validURL(string(set.pinUrl, 8192))
+    check(set.pinUrl === null || a.pinUrl, 'Expected an HTTP(S) source URL')
+  }
   if (set.url !== undefined) {
     const url = validURL(string(set.url, 8192))
     check(url, 'Expected an HTTP(S) URL')
@@ -169,7 +185,13 @@ function patch(original: Item, set: Args, get: Lookup, measureText: typeof measu
   }
   if (set.points !== undefined) {
     a.points = list(set.points, 50000).map((p) => point(fields(p)))
-    check(a.points.length >= 2, 'Need at least two points')
+    check(
+      a.points.length >= 2 && a.points.every((p) => p.x >= 0 && p.y >= 0),
+      'Use at least two local ink points',
+    )
+    const r = bounds(a.points.map((p) => ({ ...p, w: 0, h: 0 })))
+    a.w = Math.max(1, r.x + r.w) * inkScale(a)
+    a.h = Math.max(1, r.y + r.h) * inkScale(a)
   }
   if (set.fill !== undefined) {
     check(a.shape === 'rectangle', 'Only rectangles have fills')
@@ -268,15 +290,10 @@ function create(op: Args, get: Lookup, measureText: typeof measure) {
         kind === 'pin' ? { colorPin: true } : {},
       )
       break
-    case 'ink': {
-      const p = list(set.points, 50000).map((v) => point(fields(v)))
-      const r = bounds(p.map((q) => ({ ...q, w: 0, h: 0 })))
-      a = item('ink', 'Ink', rect(0, 0, Math.max(1, r.x + r.w), Math.max(1, r.y + r.h)), {
-        color: '#005bba',
-        weight: 3,
-      })
+    case 'ink':
+      check(set.points, 'Missing ink points')
+      a = item('ink', 'Ink', frame, { color: '#005bba', weight: 3 })
       break
-    }
     case 'rectangle':
     case 'line':
     case 'arrow':

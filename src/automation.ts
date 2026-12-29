@@ -7,8 +7,7 @@ import { arrange, bounds, uid, type Board, type Item } from './model.ts'
 import type { PreviewPrefs } from './orbit.ts'
 import { appendHistory } from './performance.ts'
 import { choose, discard, importAssets } from './storage.ts'
-import { edits, check, list, string, number, region, subset, type Args } from './cliEdits.ts'
-import { routeBounds } from './routes.ts'
+import { edits, paintedBounds, check, list, string, number, region, subset, type Args } from './cliEdits.ts'
 import { boardCanvas } from './preview.ts'
 import { isDocument } from './documents.ts'
 
@@ -114,6 +113,11 @@ function publish(tab: Tab, next: Board, step?: 'undo' | 'redo') {
     }
   })
 }
+// A concurrent save or tab close normally frees unused media. Keep newly
+// registered handles alive until they belong to a board or have been discarded.
+let pendingImports = 0
+export const importing = () => pendingImports > 0
+
 async function importFiles(tab: Tab, request: Request) {
   const { arg } = request
   const paths = list(arg.paths, 64).map((v) => string(v, 32767))
@@ -147,6 +151,9 @@ async function importFiles(tab: Tab, request: Request) {
 }
 async function execute(request: Request) {
   const { cmd, arg, access, pid } = request
+  // A busy WebView can receive a queued message after the session has closed.
+  if (access === 'edit' && !['tabs', 'read', 'snapshot'].includes(cmd))
+    check(await invoke<boolean>('cli_pending', { id: request.id }), 'Session expired')
   const { tabs } = host
   check(!tabs.booting, 'Workspace still loading')
   if (cmd === 'tabs')
@@ -201,7 +208,7 @@ async function execute(request: Request) {
     const parent = arg.parent === undefined ? (s.scope ?? null) : arg.parent
     const items = subset(s.board.items, { ...arg, parent }).map((a) => ({ ...a, parent: undefined }))
     check(items.length, 'No objects in this view')
-    const frame = arg.region === undefined ? bounds(items.map(routeBounds)) : region(arg.region)
+    const frame = arg.region === undefined ? bounds(items.map(paintedBounds)) : region(arg.region)
     const canvas = await boardCanvas(
       { ...s.board, items, canvas: s.canvas },
       tab !== tabs.active,
@@ -226,7 +233,14 @@ async function execute(request: Request) {
     return { ok: true, ...summary(tab.sheet) }
   }
   writable(tab, arg)
-  if (cmd === 'import') return importFiles(tab, request)
+  if (cmd === 'import') {
+    pendingImports++
+    try {
+      return await importFiles(tab, request)
+    } finally {
+      pendingImports--
+    }
+  }
   if (cmd === 'apply') {
     const { board, added, aliases } = edits(s.board, arg.ops)
     publish(tab, board)

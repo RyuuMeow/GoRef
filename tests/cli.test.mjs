@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { edits, subset } from '../src/cliEdits.ts'
+import { edits, paintedBounds, subset } from '../src/cliEdits.ts'
 import { port, ends } from '../src/connections.ts'
 import { readFileSync } from 'node:fs'
 
@@ -99,4 +99,21 @@ test('native documents, ink, palettes and layer layout can be batched', () => {
   assert.equal(board.items.length, 5)
   assert.ok(board.items.at(-1).group)
   assert.equal(board.items.at(-1).group, board.items.at(-2).group)
+})
+
+test('a horizontal arrow alone still has a visible snapshot, including the head', () => {
+  const arrow = edit([{ op: 'add', kind: 'arrow', from: { x: 10, y: 20 }, to: { x: 300, y: 20 } }]).board
+    .items[0]
+  const frame = paintedBounds(arrow)
+  assert.ok(frame.h > 12 && frame.x < 10 && frame.x + frame.w > 300)
+  assert.equal(subset([arrow], { region: { x: 290, y: 14, w: 5, h: 4 } }).length, 1)
+})
+
+test('source attribution is a web link, never a replacement for the imported file', () => {
+  const asset = { id: 'local', name: 'test.png', size: 100, missing: false }
+  const board = { name: 'a', items: [{ id: 'a', kind: 'image', asset, x: 0, y: 0, w: 50, h: 40 }] }
+  const link = (pinUrl) => edit([{ op: 'update', id: 'a', set: { pinUrl } }], board).board.items[0]
+  assert.equal(link('https://example.org/art').asset, asset)
+  assert.equal(link('https://example.org/art').pinUrl, 'https://example.org/art')
+  assert.throws(() => link('file:///private'))
 })

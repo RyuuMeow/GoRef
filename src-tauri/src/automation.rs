@@ -101,6 +101,10 @@ fn dispatch(
     mode: &str,
     request: &str,
 ) -> Result<Vec<u8>> {
+    // Other instances sharing this profile may have revoked access.
+    if permission() != mode {
+        return Err("Access changed. Reconnect to GoRef.".into());
+    }
     let (cmd, input) = request.split_once('\n').ok_or("Invalid request")?;
     match cmd {
         "tabs" | "read" | "snapshot" => (),
@@ -268,6 +272,7 @@ pub fn cli_access(
 #[tauri::command]
 pub fn cli_pending(window: WebviewWindow, state: State<Automation>, id: String) -> bool {
     window.label() == "main"
+        && permission() == "edit"
         && state
             .0
             .lock()
