@@ -23,11 +23,19 @@ const EyeDropper = (
 export function ColorPicker({ session }: { session: ColorSession }) {
   const { anchor: trigger, initial, close, preview } = session
   const picker = useRef<HTMLDivElement>(null)
-  const [hsv, setHSV] = useState(() => hsvOf(initial))
+  // Only fill colors include an alpha byte. Other pickers keep six-digit RGB.
+  const withAlpha = initial.length === 9
+  const originalAlpha = withAlpha ? parseInt(initial.slice(7), 16) : 255
+  const [alpha, setAlpha] = useState(originalAlpha)
+  const [hsv, setHSV] = useState(() => hsvOf(initial.slice(0, 7)))
   const [draft, type] = useState<string | null>(null)
   const [copied, copy] = useState(false)
   const hex = toHex(hsv),
     rgb = rgbOf(hex)
+  const paint = (h: string, a: number) => (withAlpha ? h + a.toString(16).padStart(2, '0') : h)
+  const current = paint(hex, alpha)
+  const opacity = Math.round((alpha / 255) * 100)
+  const changeOpacity = (v: number) => update(hsv, Math.round((v * 255) / 100))
   useLayoutEffect(() => {
     const el = picker.current!
     function place() {
@@ -62,11 +70,12 @@ export function ColorPicker({ session }: { session: ColorSession }) {
       window.removeEventListener('resize', place)
     }
   }, [trigger])
-  function update(next: HSV) {
+  function update(next: HSV, nextAlpha = alpha || 255) {
     setHSV(next)
+    setAlpha(nextAlpha)
     copy(false)
-    const value = toHex(next)
-    if (value !== hex) preview(value)
+    const value = paint(toHex(next), nextAlpha)
+    if (value !== current) preview(value)
   }
   function setHex(c: string) {
     update(hsvOf(c, hsv.h))
@@ -183,15 +192,45 @@ export function ColorPicker({ session }: { session: ColorSession }) {
           value={Math.round(hsv.h)}
           onChange={(e) => update({ ...hsv, h: +e.target.value })}
         />
+        {withAlpha && (
+          <div className="fillControls">
+            <button
+              title={tr('No fill')}
+              aria-label={tr('No fill')}
+              aria-pressed={alpha === 0}
+              onClick={() => changeOpacity(0)}
+            >
+              <span className="fillSwatch emptyFill" />
+            </button>
+            <input
+              type="range"
+              className="opacityBar"
+              aria-label={tr('Opacity')}
+              min={0}
+              max={100}
+              value={opacity}
+              style={{ '--fill': hex } as React.CSSProperties}
+              onChange={(e) => changeOpacity(+e.target.value)}
+            />
+            <NumberField
+              name={tr('Opacity')}
+              lo={0}
+              hi={100}
+              unit="%"
+              value={opacity}
+              change={changeOpacity}
+            />
+          </div>
+        )}
         <div className="pickerValues">
           <div className="colorPair">
             <button
               aria-label={tr('Reset to original color')}
               title={tr('Reset to original color ') + initial}
-              onClick={() => setHex(initial)}
+              onClick={() => update(hsvOf(initial.slice(0, 7)), originalAlpha)}
               style={{ background: initial }}
             />
-            <span title={hex} style={{ background: hex }} />
+            <span title={current} style={{ background: current }} />
           </div>
           <label className="pickerHex">
             <span>#</span>

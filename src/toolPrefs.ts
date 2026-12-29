@@ -11,7 +11,13 @@ import {
 } from './model.ts'
 
 export const colors = ['#ffffff', '#94efd1', '#ffbf66', '#ff7269', '#005bba', '#17191e']
-export type StrokePrefs = { color: string; weight: number; pattern: Pattern; routing?: Routing }
+export type StrokePrefs = {
+  color: string
+  weight: number
+  pattern: Pattern
+  routing?: Routing
+  fill?: string
+}
 type Tools = Record<Shape | 'pen' | 'branch', StrokePrefs> & {
   text: TextEffects & { color: string; weight: number; family: string }
   sticky: TextEffects & { color: string; weight: number; family: string; paper: string }
@@ -64,7 +70,12 @@ export function toolPrefs(v: Partial<Tools>, color: string): Tools {
     },
     pen: stroke(v.pen),
     handwriting: v.handwriting === true,
-    rectangle: stroke(v.rectangle),
+    rectangle: {
+      ...stroke(v.rectangle),
+      ...(typeof v.rectangle?.fill === 'string' && /^#[0-9a-f]{8}$/i.test(v.rectangle.fill)
+        ? { fill: v.rectangle.fill }
+        : {}),
+    },
     line: line(v.line),
     arrow: line(v.arrow),
     branch: {

@@ -7,6 +7,7 @@ import {
   type Side,
   type View,
   screen,
+  textScale,
   pt,
   rect,
   item,
@@ -147,6 +148,7 @@ export function traceLine(
   style: StrokePrefs,
   shiftKey: boolean,
   parent?: string,
+  placementScale = 1,
 ) {
   const { kind, source, from } = start
   const origin = source && items.find((a) => a.id === source.id)
@@ -168,9 +170,11 @@ export function traceLine(
     endAnchor = anchorFor(near)
     if (near?.snap) to = near.point
   }
+  const scale = start.branch && origin ? textScale(origin) : placementScale
   const line: Item = {
     ...makeShape(kind, from, to, style.weight, style.color, shiftKey && !endAnchor),
     ...style,
+    ...(scale !== 1 && { strokeScale: scale }),
     id: start.id,
     parent: origin ? origin.parent : near?.snap ? near.target.parent : parent,
     startAnchor: source,

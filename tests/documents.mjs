@@ -68,7 +68,7 @@ const run = async (web) => {
       return web ? option.tap() : option.click()
     }
     const checked = el('.pinGroup [aria-checked="true"]')
-    const basic = ['畫筆', '文字', '擦除筆跡', 'Box', '吸附物件']
+    const basic = ['畫筆', '文字', '便條紙', '擦除筆跡', 'Box', '吸附物件']
     const checkPreview = async (expected) => {
       await use('預覽工具列')
       assert.equal(await el('.pinGroup button').count(), 15)
@@ -76,7 +76,7 @@ const run = async (web) => {
       assert.deepEqual(names.sort(), [...basic, ...expected].sort())
     }
     const art = ['取色器', '矩形', '線條', '箭頭', '匯入素材', '色票']
-    const writing = ['便條紙', '連結', 'Markdown', '心智圖']
+    const writing = ['連結', 'Markdown', '心智圖']
     await choose('插畫與設計')
     await checkPreview(art)
     await use('上一步')

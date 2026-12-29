@@ -89,7 +89,7 @@ try {
   await find('.percent').click()
   const width = (await find('.node.text').boundingBox()).width
   assert.ok(Math.abs(width - 112 / 1.44) < 1)
-  for (const k of ['a', 'l']) {
+  for (const k of ['a', 'l', 'r']) {
     await key(k)
     await click(250, 465)
     await p.mouse.move(610, 610)

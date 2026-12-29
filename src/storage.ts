@@ -301,6 +301,15 @@ function parse(info: Loaded) {
           a.weight < 0 ||
           a.weight > 256 ||
           !/^#[0-9a-f]{6}$/i.test(a.color ?? ''))) ||
+      (a.strokeScale !== undefined &&
+        ((a.kind !== 'shape' && a.kind !== 'ink') ||
+          !Number.isFinite(a.strokeScale) ||
+          a.strokeScale <= 0)) ||
+      (a.fill !== undefined &&
+        (a.kind !== 'shape' ||
+          a.shape !== 'rectangle' ||
+          typeof a.fill !== 'string' ||
+          !/^#[0-9a-f]{8}$/i.test(a.fill))) ||
       (a.paper !== undefined &&
         (a.kind !== 'text' || typeof a.paper !== 'string' || !/^#[0-9a-f]{6}$/i.test(a.paper))) ||
       (a.noteBranch !== undefined &&

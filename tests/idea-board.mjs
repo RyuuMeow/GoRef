@@ -97,7 +97,8 @@ try {
   await page.mouse.move(656, 502)
   await page.mouse.wheel(0, -160)
   await page.waitForFunction(() => document.querySelector('.percent').innerText !== '100%')
-  assert.ok(Math.abs((await ghost.boundingBox()).width - 112) < 1)
+  const ghostZoom = parseInt(await find('.percent').innerText()) / 100
+  assert.ok(Math.abs((await ghost.boundingBox()).width - 112 * ghostZoom) < 1)
   await find('.percent').click()
   await page.mouse.move(656, 502)
   const ghostBox = await ghost.boundingBox()

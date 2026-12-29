@@ -43,9 +43,9 @@ import {
   Check,
 } from 'lucide-react'
 import { lineRoute, labelWidth } from './routes.ts'
-import { shapePaths, strokePattern } from './paths.ts'
+import { rectangleFill, shapePaths, strokePattern } from './paths.ts'
 import { cropStyle } from './crop.ts'
-import { type Item, time, youtube, validURL, clamp, inkScale, textScale } from './model.ts'
+import { type Item, time, youtube, validURL, clamp, inkScale, strokeSize, textScale } from './model.ts'
 import { source, visit } from './storage.ts'
 export function Button({
   title,
@@ -198,24 +198,32 @@ export function BoxFace({
 export function ShapePath({ a }: { a: Item }) {
   const path = a.lineLabel ? lineRoute(a) : undefined
   const { d, head } = path ?? shapePaths(a)
+  const scale = a.strokeScale ?? 1
+  const fill = rectangleFill(a)
   return (
     <>
       <svg className="stroke">
-        <path d={d + head} stroke="transparent" strokeWidth={Math.max(a.weight ?? 3, 9)} fill="none" />
+        <path
+          d={d + head}
+          stroke="transparent"
+          strokeWidth={Math.max(a.weight ?? 3, 9) * scale}
+          fill="none"
+        />
         <path
           d={d}
-          fill="none"
+          fill={fill ?? 'none'}
+          className={fill ? 'filled' : undefined}
           strokeLinecap="round"
           strokeLinejoin="round"
           stroke={a.color}
-          strokeWidth={a.weight}
+          strokeWidth={strokeSize(a)}
           strokeDasharray={strokePattern(a)}
         />
         {head && (
           <path
             d={head}
             stroke={a.color}
-            strokeWidth={a.weight}
+            strokeWidth={strokeSize(a)}
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -226,7 +234,12 @@ export function ShapePath({ a }: { a: Item }) {
         <span
           className="lineCaption"
           title={a.lineLabel}
-          style={{ left: path.label.x, top: path.label.y, maxWidth: labelWidth(a.lineLabel) }}
+          style={{
+            left: path.label.x,
+            top: path.label.y,
+            maxWidth: labelWidth(a.lineLabel),
+            transform: 'translate(-50%, -50%) scale(' + scale + ')',
+          }}
         >
           {a.lineLabel}
         </span>
@@ -336,7 +349,7 @@ export function Content({
           strokeLinejoin="round"
           fill="none"
           stroke={a.color}
-          strokeWidth={a.weight}
+          strokeWidth={strokeSize(a)}
           strokeDasharray={strokePattern(a)}
           points={a.points?.map((p) => p.x + ',' + p.y).join(' ')}
         />

@@ -11,7 +11,7 @@ import {
 } from './IdeaBoard'
 import { isLine, nearestPort, port, anchorFor, resolveConnections, type Nearby } from './connections'
 import { routeBounds } from './routes'
-import { type Side } from './model.ts'
+import { textScale, type Side } from './model.ts'
 import { ShortcutContext } from './ShortcutContext'
 import { actionFor, binding, keyTitle, type Action as Shortcut } from './shortcuts'
 import { ToolRail } from './ToolRail'
@@ -632,6 +632,7 @@ function App() {
     [marquee, outline] = useState<Rect | null>(null)
   const { family, color: textColor } = defaults.text
   const [previewColor, previewPaint] = useState<string>()
+  const [previewFill, setPreviewFill] = useState<string>()
   const [picker, setPicker] = useState<ColorSession>()
   const [caption, editCaption] = useState<string>()
   const [nearby, showPorts] = useState<Nearby>()
@@ -1521,6 +1522,7 @@ function App() {
         closed = true
         setPicker(undefined)
         previewPaint(undefined)
+        setPreviewFill(undefined)
         if (cancel || unchanged()) {
           if (next) B(board)
           if (draft) edit(draft)
@@ -1540,6 +1542,7 @@ function App() {
   const strokeTool = stroke?.kind === 'ink' ? 'pen' : (stroke?.shape ?? drawingTool)
   const strokeColor = stroke?.color ?? previewColor ?? color
   const strokeWidth = stroke?.weight ?? weight
+  const fill = (stroke ? stroke.fill : (previewFill ?? defaults.rectangle.fill)) ?? strokeColor + '00'
   const strokePattern = stroke ? (stroke.pattern ?? 'solid') : pattern
   function rememberStroke(p: Partial<StrokePrefs>) {
     const key = stroke?.noteBranch ? 'branch' : strokeTool
@@ -1631,6 +1634,29 @@ function App() {
     </>
   ) : stroke || toolsStyle ? (
     <>
+      {strokeTool === 'rectangle' && (
+        <>
+          <button
+            className="paperColor"
+            title={tr('Fill color')}
+            aria-label={tr('Fill color')}
+            onClick={(e) =>
+              chooseColor(
+                e.currentTarget,
+                fill,
+                (value) => (stroke ? { ...stroke, fill: value } : setPreviewFill(value)),
+                (value) => rememberStroke({ fill: value }),
+              )
+            }
+          >
+            <span
+              className={'fillSwatch' + (fill.endsWith('00') ? ' emptyFill' : '')}
+              style={{ '--fill': fill } as React.CSSProperties}
+            />
+          </button>
+          <i />
+        </>
+      )}
       <ColorDots
         label={tr('Line color')}
         value={strokeColor}
@@ -2414,11 +2440,7 @@ function App() {
   function trace(start: PendingLine, p: Point, shift: boolean, v = view) {
     const at = world(p, v)
     const style = start.branch ? defaults.branch : defaults[start.kind]
-    // Zooming while choosing a destination must keep the note at its
-    // placement size. A note already on the board keeps its own scale.
-    if (start.note && start.note.textScale !== placementScale)
-      start = { ...start, note: { ...start.note, ...noteBounds(at, undefined, placementScale) } }
-    return traceLine(start, at, v.z, level, style, shift, inline.at(at))
+    return traceLine(start, at, v.z, level, style, shift, inline.at(at), options.scalePlacement ? 1 / v.z : 1)
   }
   function placeConnection(p: Point, shift = false) {
     if (!pendingLine || editLocked) return
@@ -2597,7 +2619,7 @@ function App() {
       // Restrict live smoothing to about two screen pixels in writing mode.
       // The second pass works at letter scale, after the stroke is complete.
       const stabilization = writingEnabled ? Math.min(30, options.stabilization) : options.stabilization
-      g.pen = beginStroke(world(p, view), defaults.pen, stabilization, view.z)
+      g.pen = beginStroke(world(p, view), defaults.pen, stabilization, view.z, placementScale)
       preview([...items, g.pen.draw()])
     } else if (tool === 'erase') {
       g.type = 'erase'
@@ -2874,16 +2896,19 @@ function App() {
       beginPaper(
         noteBounds(world(g.start, g.v), g.moved && release ? world(release, g.v) : undefined, placementScale),
       )
-    } else if (!cancel && !g.moved && g.line && g.line.kind !== 'rectangle' && release) {
+    } else if (!cancel && !g.moved && g.line && release) {
       // A press and drag still commits on release. A tap fixes the first end
       // in board coordinates while the pointer is free to pan or zoom.
       const line = g.line
       const source = line.branch && g.items.find((a) => a.id === line.source?.id)
       let note: Item | undefined
       if (source) {
-        note = stickyItem(noteBounds(line.from, undefined, placementScale), {
+        // A branch belongs to this note, even when zoom changes before placement.
+        note = stickyItem(noteBounds(line.from, undefined, textScale(source)), {
           ...defaults.sticky,
           paper: source.paper,
+          weight: source.weight ?? defaults.sticky.weight,
+          family: source.family ?? defaults.sticky.family,
         })
         note.parent = source.parent
         S([])

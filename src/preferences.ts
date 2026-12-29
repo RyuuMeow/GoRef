@@ -131,17 +131,13 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
 }
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
   const formats = v.colorFormats
-  const toolbar = readPins(v.toolbar)
-  // Migrate only an untouched default set. The marker keeps a later
-  // choice to hide the sticky tool distinct from pre-sticky preferences.
+  // Offer the new note tool once, including on customized toolbars. Keep
+  // subsequent choices to hide it and all other custom pins intact.
+  const saved = readPins(v.toolbar)
+  const toolbar = v.hasStickyToolPrefs ? saved : readPins([...saved, 'sticky'])
   const oldDefault =
     toolbar.every((k) => originalPins.includes(k)) &&
-    originalPins.every(
-      (k) =>
-        toolbar.includes(k) ||
-        (k === 'sticky' && !('hasStickyToolPrefs' in v)) ||
-        (k === 'eyedropper' && formats === undefined),
-    )
+    originalPins.every((k) => toolbar.includes(k) || (k === 'eyedropper' && formats === undefined))
   return {
     hasStickyToolPrefs: true,
     toolbar: oldDefault ? originalPins : toolbar,

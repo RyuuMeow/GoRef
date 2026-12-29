@@ -10,7 +10,9 @@ import {
   sides,
 } from '../src/connections.ts'
 import { lineRoute, routeBounds } from '../src/routes.ts'
-import { marqueeHits } from '../src/paths.ts'
+import { beginStroke } from '../src/ink.ts'
+import { strokeSize } from '../src/model.ts'
+import { marqueeHits, strokePattern } from '../src/paths.ts'
 import { makeShape, copyTree } from '../src/objects.ts'
 import { pasteTree } from '../src/paste.ts'
 import { toolPrefs, updateTools, propertyUpdate } from '../src/toolPrefs.ts'
@@ -129,4 +131,45 @@ test('branch style defaults and both placement switches are independent of exist
     assert.equal(appPrefs({})[k], true)
     assert.equal(appPrefs({ [k]: false })[k], false)
   }
+})
+test('paint scale keeps screen widths, patterns, arrowheads, bend offsets and pen bounds consistent', () => {
+  for (const zoom of [0.125, 0.5, 1, 4, 12]) {
+    const scale = 1 / zoom
+    const arrow = { ...line, w: 600 * scale, h: 200 * scale, strokeScale: scale, pattern: 'dashed' }
+    const path = lineRoute(arrow)
+    assert.equal(strokeSize(arrow) * zoom, 3)
+    assert.deepEqual(
+      strokePattern(arrow)
+        .split(' ')
+        .map((n) => n * zoom),
+      [12, 7.5],
+    )
+    const tip = path.wings[0]
+    assert.ok(Math.abs(Math.hypot(tip.x - path.end.x, tip.y - path.end.y) * zoom - 12) < 0.0001)
+    const brush = { weight: 3, color: '#ffffff' }
+    const pen = beginStroke({ x: 5, y: 7 }, brush, 0, zoom, scale)
+    pen.append({ x: 5 + 80 * scale, y: 7 + 10 * scale })
+    const ink = pen.draw()
+    assert.ok(Math.abs(ink.w * zoom - 83) < 0.001)
+    assert.ok(Math.abs(ink.h * zoom - 13) < 0.001)
+    assert.equal(ink.weight, 3)
+    assert.equal(strokeSize(ink) * zoom, 3)
+    assert.equal(brush.strokeScale, undefined)
+  }
+})
+test('a visible fill is selectable inside the rectangle, transparent interiors stay hollow', () => {
+  const box = { kind: 'shape', shape: 'rectangle', weight: 2, x: 0, y: 0, w: 100, h: 100 }
+  const inside = { x: 25, y: 25, w: 20, h: 20 }
+  for (const fill of [undefined, '#22334400', '#22334401', '#22334480', '#223344ff']) {
+    const item = { ...box, fill }
+    assert.equal(marqueeHits(item, inside), !!fill && !fill.endsWith('00'))
+    assert.equal(marqueeHits(item, { ...inside, x: -5 }), true)
+    assert.equal(marqueeHits(item, { ...inside, x: 120 }), false)
+    assert.equal(toolPrefs({ rectangle: { fill } }, '#000000').rectangle.fill, fill)
+  }
+  assert.equal(toolPrefs({ rectangle: { fill: 'bad' } }, '#000000').rectangle.fill, undefined)
+  assert.equal(toolPrefs({ arrow: { fill: '#223344ff' } }, '#000000').arrow.fill, undefined)
+  const near = { x: 2, y: 22, w: 3, h: 5 }
+  assert.equal(marqueeHits(box, near), false)
+  assert.equal(marqueeHits({ ...box, strokeScale: 3 }, near), true)
 })

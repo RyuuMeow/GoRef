@@ -27,13 +27,14 @@ function elbow(a: Point, b: Point, u: Point, v: Point, reach: number) {
   return [a, first, corner(m, first), corner(m, last), last, b]
 }
 
-function elbowLabel(points: Point[]) {
+function elbowLabel(points: Point[], scale: number) {
   let score = -Infinity
   let label = points[0]
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i]
-    const rank = Math.min(114, length(a, b)) - Math.abs(i - points.length / 2) * 32 + (a.y === b.y ? 12 : 0)
+    const rank =
+      Math.min(114, length(a, b) / scale) - Math.abs(i - points.length / 2) * 32 + (a.y === b.y ? 12 : 0)
     if (rank > score) {
       label = halfway(a, b)
       score = rank
@@ -45,6 +46,7 @@ function elbowLabel(points: Point[]) {
 // Geometry is local to the unscaled line. The path, arrowhead, caption,
 // clipboard and hit tests use the same route even when endpoints reverse.
 export function lineRoute(a: Item) {
+  const scale = a.strokeScale ?? 1
   const start = pt(a.reverseX ? a.w : 0, a.reverseY ? a.h : 0)
   const end = pt(a.w - start.x, a.h - start.y)
   const axis = a.w >= a.h ? pt(Math.sign(end.x - start.x), 0) : pt(0, Math.sign(end.y - start.y))
@@ -56,7 +58,7 @@ export function lineRoute(a: Item) {
     tangent = start
   let d = 'M' + xy(start) + ' L' + xy(end)
   if (a.routing === 'curve') {
-    const reach = Math.min(220, Math.max(18, span * 0.45))
+    const reach = Math.min(220 * scale, Math.max(18 * scale, span * 0.45))
     const p = shift(start, u, reach),
       q = shift(end, v, reach)
     // Freehand horizontal and vertical curves should still look curved.
@@ -75,15 +77,15 @@ export function lineRoute(a: Item) {
     label = sample(0.5)
     points = Array.from({ length: 33 }, (_, i) => sample(i / 32))
   } else if (a.routing === 'elbow') {
-    points = elbow(start, end, u, v, Math.min(52, Math.max(16, span * 0.18))).filter(
+    points = elbow(start, end, u, v, Math.min(52 * scale, Math.max(16 * scale, span * 0.18))).filter(
       (p, i, ps) => !i || length(p, ps[i - 1]) > 0.0001,
     )
     tangent = points.at(-2) ?? start
-    label = elbowLabel(points)
+    label = elbowLabel(points, scale)
     d = 'M' + points.map(xy).join(' L')
   }
   const angle = Math.atan2(end.y - tangent.y, end.x - tangent.x)
-  const size = Math.min(span * 0.4, Math.max(9, (a.weight ?? 3) * 4))
+  const size = Math.min(span * 0.4, Math.max(9, (a.weight ?? 3) * 4) * scale)
   const wing = (r: number) => pt(end.x - size * Math.cos(r), end.y - size * Math.sin(r))
   const wings = a.shape === 'arrow' ? [wing(angle - 0.52), wing(angle + 0.52)] : []
   return {
@@ -115,11 +117,12 @@ export function routeBounds(a: Item) {
     bottom = Math.max(bottom, p.y)
   }
   if (a.lineLabel) {
-    const half = labelWidth(a.lineLabel) / 2
+    const scale = a.strokeScale ?? 1
+    const half = (labelWidth(a.lineLabel) * scale) / 2
     left = Math.min(left, label.x - half)
-    top = Math.min(top, label.y - 14)
+    top = Math.min(top, label.y - 14 * scale)
     right = Math.max(right, label.x + half)
-    bottom = Math.max(bottom, label.y + 14)
+    bottom = Math.max(bottom, label.y + 14 * scale)
   }
   return { x: a.x + left, y: a.y + top, w: right - left, h: bottom - top }
 }

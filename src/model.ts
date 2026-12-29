@@ -73,6 +73,9 @@ export type Item = Rect & TextEffects & {
   runs?: Run[]
   color?: string
   weight?: number
+  // Paint scale leaves endpoints in board coordinates and the tool width unchanged.
+  strokeScale?: number
+  fill?: string
   script?: boolean
   family?: string
   pattern?: Pattern
@@ -285,6 +288,7 @@ export const resizable = (a: Item) =>
     'markdown',
     'mindmap',
   ].includes(a.kind)
+export const strokeSize = (a: Item) => (a.weight ?? 3) * (a.strokeScale ?? 1)
 export const inkScale = (a: Item) => (a.kind === 'ink' ? (a.inkScale ?? 1) : 1)
 export const textScale = (a: Item) => (a.kind === 'text' ? (a.textScale ?? 1) : 1)
 export function scaleSize(a: Item, scale: number) {

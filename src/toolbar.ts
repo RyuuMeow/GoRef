@@ -10,8 +10,8 @@ export const originalPins: Pin[] = pins.filter((k) => k !== 'mindmap' && k !== '
 export function readPins(value: unknown) {
   return Array.isArray(value) ? pins.filter((k) => value.includes(k)) : originalPins
 }
-const common: Pin[] = ['pen', 'text', 'erase', 'box', 'snap']
+const common: Pin[] = ['pen', 'text', 'sticky', 'erase', 'box', 'snap']
 export const presets = {
   art: [...common, 'eyedropper', 'rectangle', 'line', 'arrow', 'import', 'palette'],
-  writing: [...common, 'sticky', 'link', 'markdown', 'mindmap'],
+  writing: [...common, 'link', 'markdown', 'mindmap'],
 } satisfies Record<string, Pin[]>

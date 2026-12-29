@@ -1,8 +1,8 @@
 import { lineRoute, routeBounds, labelWidth } from './routes.ts'
 import { tr } from './i18n.ts'
-import { bounds, inkScale, type Item } from './model.ts'
+import { bounds, inkScale, strokeSize, type Item } from './model.ts'
 import { uncrop } from './crop.ts'
-import { strokePattern, shapePaths } from './paths.ts'
+import { rectangleFill, strokePattern, shapePaths } from './paths.ts'
 import { pinPath } from './paint.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from './storage.ts'
@@ -24,7 +24,7 @@ export function raster(tree: Item[]) {
   const r = bounds(visuals.map(routeBounds))
   const pad = visuals.reduce(
     (n, a) =>
-      a.kind === 'palette' || a.crop ? n : Math.max(n, Math.ceil(((a.weight ?? 3) * inkScale(a)) / 2) + 1),
+      a.kind === 'palette' || a.crop ? n : Math.max(n, Math.ceil((strokeSize(a) * inkScale(a)) / 2) + 1),
     0,
   )
   const w = r.w + pad * 2,
@@ -69,11 +69,17 @@ export function raster(tree: Item[]) {
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
       ctx.strokeStyle = a.color ?? '#000'
-      ctx.lineWidth = a.weight ?? 3
+      ctx.lineWidth = strokeSize(a)
       ctx.setLineDash(strokePattern(a)?.split(' ').map(Number) ?? [])
       if (a.kind === 'shape') {
         const { d, head } = shapePaths(full)
-        ctx.stroke(new Path2D(d))
+        const path = new Path2D(d)
+        const fill = rectangleFill(a)
+        if (fill) {
+          ctx.fillStyle = fill
+          ctx.fill(path)
+        }
+        ctx.stroke(path)
         if (head) {
           ctx.setLineDash([])
           ctx.stroke(new Path2D(head))
@@ -81,15 +87,17 @@ export function raster(tree: Item[]) {
         if (full.lineLabel) {
           const { label } = lineRoute(full)
           const width = labelWidth(full.lineLabel)
+          ctx.translate(label.x, label.y)
+          ctx.scale(a.strokeScale ?? 1, a.strokeScale ?? 1)
           ctx.fillStyle = '#ffffff'
           ctx.beginPath()
-          ctx.roundRect(label.x - width / 2, label.y - 13, width, 26, 6)
+          ctx.roundRect(-width / 2, -13, width, 26, 6)
           ctx.fill()
           ctx.fillStyle = '#22242a'
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
           ctx.font = '500 15px "Segoe UI",sans-serif'
-          ctx.fillText(full.lineLabel, label.x, label.y, width - 12)
+          ctx.fillText(full.lineLabel, 0, 0, width - 12)
         }
       } else {
         ctx.beginPath()
