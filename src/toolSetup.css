@@ -163,6 +163,42 @@
     min-height: 40px;
   }
 }
+/* In settings the full-size preview can grow independently of the options.
+   The short onboarding dialog keeps its compact preview. */
+.preferencesBody .pinGroup:first-child h4 {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 4px;
+}
+@media (min-width: 741px) {
+  .preferencesBody .toolConfig {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+    padding-left: 4px;
+  }
+  .preferencesBody .pinPreview {
+    position: static;
+    margin: 0;
+    width: 40px;
+    max-height: none;
+    padding: 4px 0;
+    box-shadow: 0 2px 6px #0002;
+  }
+  .preferencesBody .pinPreview svg {
+    width: 18px;
+    height: 18px;
+    margin: 6px 0;
+    flex: none;
+  }
+  .preferencesBody .pinColumns {
+    gap: 26px;
+  }
+  .preferencesBody .pinGroup button {
+    min-height: 40px;
+  }
+}
 @media (max-width: 740px) {
   .preferencesBody .toolConfig {
     padding-left: 0;
