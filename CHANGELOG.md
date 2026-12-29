@@ -1,5 +1,33 @@
 # GoRef changelog
 
+## 1.15.0
+
+GoRef 1.15.0 adds connected sticky notes on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/). The Windows installer also includes a local command-line tool and a Skill for AI agents.
+
+### Map out ideas
+
+- Choose **Sticky note** and type. The note grows with the text. Drag a corner to scale the text and background together.
+- Hover by a note’s edge and click the arrow to preview a connected note. Click again to place it, or right-click or press Esc to cancel. Drag the arrow onto an existing object to connect it directly. Multiple branches can share the same anchor.
+- Choose straight, elbow or curved paths for lines and arrows. Double-click a connection to label it. Moving either object updates the path. GoRef remembers separate styles for lines, arrows and note branches.
+
+### Draw and type
+
+- Draw lines, arrows and rectangles by dragging or by clicking the two endpoints or corners. Rectangles start with a transparent fill. Choose a fill color and opacity in QuickBar.
+- New objects and stroke widths match the current zoom by default. A note created from another note inherits the original scale. Existing objects keep their size on the board. Lines stay sharp when zoomed in.
+- Enter now inserts a line break in text and sticky notes. Press Ctrl + Enter or click away to finish. Change either new default in **Settings → Interaction**.
+- Supported browsers can list local fonts after you grant permission. Web menus have clearer text, and the **Favorite tools** preview keeps consistent spacing.
+
+### Use a local agent on Windows
+
+- Open **Settings → AI & CLI**. Access defaults to **Read only**. Existing choices are preserved. Programs running under your Windows account can inspect open projects and export previews. Select **Off** to disable access or **Edit** to allow changes.
+- Choose **Add Skill** to install the [GoRef Skill](https://github.com/RyuuMeow/GoRef/blob/v1.15.0/skills/goref/SKILL.md) in selected user folders. GoRef keeps locally modified copies. If you tested the preview, close it before installing and update the Skill to use the regular installation path.
+- Inspect tabs, selections, board regions and complete Markdown objects. Export timestamped video frames, PDF pages, original image crops or another view of a 3D model. Frames and pages can be combined into one sheet or saved individually.
+- With edit permission, an agent can open a project, create a tab, import files or draw an editable flowchart outside your view. A batch of edits can be undone in one step.
+
+### Windows downloads
+
+Choose `GoRef_1.15.0_x64-setup.exe` for the app, CLI, Skill and optional Explorer thumbnails. Choose `GoRef_1.15.0_x64-portable.exe` for the standalone app without the companion files. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.14.1
 
 GoRef 1.14.1 keeps pasted and generated media inside linked projects on Windows. It also fixes how tool settings carry over between projects and windows on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
