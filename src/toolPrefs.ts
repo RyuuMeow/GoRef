@@ -12,7 +12,7 @@ import {
 
 export const colors = ['#ffffff', '#94efd1', '#ffbf66', '#ff7269', '#005bba', '#17191e']
 export type StrokePrefs = { color: string; weight: number; pattern: Pattern; routing?: Routing }
-type Tools = Record<Shape | 'pen', StrokePrefs> & {
+type Tools = Record<Shape | 'pen' | 'branch', StrokePrefs> & {
   text: TextEffects & { color: string; weight: number; family: string }
   sticky: TextEffects & { color: string; weight: number; family: string; paper: string }
   handwriting: boolean
@@ -67,6 +67,10 @@ export function toolPrefs(v: Partial<Tools>, color: string): Tools {
     rectangle: stroke(v.rectangle),
     line: line(v.line),
     arrow: line(v.arrow),
+    branch: {
+      ...stroke(v.branch),
+      routing: v.branch?.routing === 'straight' || v.branch?.routing === 'elbow' ? v.branch.routing : 'curve',
+    },
     box: hex(v.box, '#80b7ec'),
     palette: {
       count: number(v.palette?.count, 1, 64, colors.length),
@@ -105,7 +109,14 @@ export function propertyUpdate(before: Item, after: Item): Update | undefined {
     if (after.color && after.color !== before.color) return { box: after.color }
     return
   }
-  const tool = before.kind === 'ink' ? 'pen' : before.kind === 'shape' ? before.shape : undefined
+  const tool =
+    before.kind === 'ink'
+      ? 'pen'
+      : before.kind === 'shape'
+        ? before.noteBranch
+          ? 'branch'
+          : before.shape
+        : undefined
   if (!tool) return
   const patch: Partial<StrokePrefs> = {}
   if (after.color && after.color !== before.color) patch.color = after.color

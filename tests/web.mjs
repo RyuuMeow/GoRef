@@ -150,7 +150,7 @@ try {
   await tap('文字')
   await p.touchscreen.tap(80, 160)
   await p.getByLabel('文字內容').fill('冷暖對比')
-  await p.getByLabel('文字內容').press('Enter')
+  await p.getByLabel('文字內容').press('Control+Enter')
   await p.getByText('冷暖對比').waitFor()
   await tap('完成')
   await photo.tap()

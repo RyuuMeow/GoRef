@@ -29,7 +29,7 @@ try {
     await press('t')
     await page.mouse.click(x, 340)
     await page.getByLabel('Text content').fill('測試')
-    await press('Enter')
+    await press('Control+Enter')
   }
   await type(180)
   const saved = page.waitForEvent('download')

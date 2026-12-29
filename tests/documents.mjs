@@ -71,12 +71,12 @@ const run = async (web) => {
     const basic = ['畫筆', '文字', '擦除筆跡', 'Box', '吸附物件']
     const checkPreview = async (expected) => {
       await use('預覽工具列')
-      assert.equal(await el('.pinGroup button').count(), 14)
+      assert.equal(await el('.pinGroup button').count(), 15)
       const names = await checked.evaluateAll((buttons) => buttons.map((b) => b.ariaLabel))
       assert.deepEqual(names.sort(), [...basic, ...expected].sort())
     }
-    const art = ['取色器', '矩形', '直線', '箭頭', '匯入素材', '色票']
-    const writing = ['連結', 'Markdown', '心智圖']
+    const art = ['取色器', '矩形', '線條', '箭頭', '匯入素材', '色票']
+    const writing = ['便條紙', '連結', 'Markdown', '心智圖']
     await choose('插畫與設計')
     await checkPreview(art)
     await use('上一步')
@@ -90,7 +90,7 @@ const run = async (web) => {
     assert.deepEqual(await firstTool.boundingBox(), position)
     await shot(p, 'config-' + web)
     await use('套用')
-    assert.equal(await el('.rail button').count(), 10)
+    assert.equal(await el('.rail button').count(), 11)
     if (web) await el('.plusTab').click()
     await el('.rail').click({ button: 'right' })
     await el('.toolConfig').waitFor()
@@ -443,7 +443,7 @@ async function checkQuickPosition(web) {
     await key('t')
     await p.mouse.click(442, 380)
     await p.keyboard.insertText('Test')
-    await key('Enter')
+    await key('Control+Enter')
     const text = p.locator('.node.text.selected')
     await text.waitFor()
     const size = bar.getByRole('spinbutton', { name: '文字大小' })
@@ -943,7 +943,7 @@ async function checkGuideAndExtraction(web) {
     await key('F1')
     const guide = p.locator('.controlsGuide')
     await guide.locator('.keys').waitFor()
-    assert.equal(await guide.locator('.gesture svg').count(), 14)
+    assert.equal(await guide.locator('.gesture svg').count(), 15)
     assert.doesNotMatch(await p.locator('dialog').innerText(), /第三方授權|拖入檔案/)
     await shot(p, 'guide-' + web)
     await p.setViewportSize({ width: 768, height: 1024 })
@@ -1004,6 +1004,11 @@ async function checkTextZoom(web) {
       await p.waitForTimeout(300)
     }
     await p.mouse.move(435, 355)
+    // Exercise tiny canvas-sized text even with screen-sized placement now enabled by default.
+    await p.keyboard.press('Control+,')
+    await p.getByRole('button', { name: '操作偏好', exact: true }).click()
+    await p.getByRole('switch', { name: '依目前縮放調整放置大小' }).click()
+    await p.keyboard.press('Escape')
     await wheel(5, 190)
     await p.keyboard.press('t')
     const size = p.getByLabel('文字大小', { exact: true })
@@ -1012,7 +1017,7 @@ async function checkTextZoom(web) {
     await p.mouse.click(435, 355)
     await p.locator('.draft').waitFor()
     await p.keyboard.insertText('hello')
-    await p.keyboard.press('Enter')
+    await p.keyboard.press('Control+Enter')
     const node = p.locator('.node.text')
     const box = await node.boundingBox()
     assert.ok(box.height < 20)
@@ -1092,7 +1097,7 @@ async function checkTextAndPalette(web) {
       if (web) await label(name).tap()
       else await label(name).click()
     }
-    await key('Enter')
+    await key('Control+Enter')
     await p.locator('.node.text').waitFor()
     await shot(p, 'text-styles-' + web)
     if (web) {
@@ -1119,7 +1124,7 @@ async function checkTextAndPalette(web) {
     }
     await check(p)
     await key('t')
-    assert.equal(await label('文字陰影').getAttribute('aria-pressed'), 'false')
+    assert.equal(await label('文字陰影').getAttribute('aria-pressed'), 'true')
     await key('Escape')
     const data = await download(p, () => key('Control+s'))
     const other = await launch(!web, false, true)

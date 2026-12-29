@@ -89,6 +89,11 @@ async function open(items) {
 try {
   ctx.setDefaultTimeout(8000)
   if (process.env.WEB_LOCAL) await localBuild(p)
+  // These cases inspect selection immediately after placing text and enter a Box as a page.
+  await p.addInitScript(() => {
+    if (window === window.top && !localStorage.getItem('goref-preferences'))
+      localStorage.setItem('goref-preferences', JSON.stringify({ language: 'zh-TW', continuousTools: false, boxOpen: 'page' }))
+  })
   await returningVisit(p, url)
   await openExample(p)
   await p.waitForSelector('.image')
@@ -114,7 +119,7 @@ try {
   await p.locator('.quick .fontChoice .choice').click()
   await p.locator('[data-font=Caveat]').click()
   await shot('format')
-  await field.press('Enter')
+  await field.press('Control+Enter')
   await p.waitForSelector('.node.text.selected')
   assert.equal(await p.locator('.node.text.selected .words span').count(), 2)
   await p.locator('.node.text.selected').click({ button: 'right' })

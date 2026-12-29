@@ -46,6 +46,8 @@ export type AppPrefs = {
   gifHover: boolean
   videoClick: boolean
   continuousTools: boolean
+  enterNewline: boolean
+  scalePlacement: boolean
   quick: boolean
 }
 export type Settings = AppPrefs &
@@ -85,6 +87,8 @@ export const appDefault: AppPrefs = {
   gifHover: false,
   videoClick: true,
   continuousTools: true,
+  enterNewline: true,
+  scalePlacement: true,
   quick: true,
 }
 export const canvasDefault: CanvasPrefs = {
@@ -178,6 +182,8 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     gifHover: v.gifHover === true,
     videoClick: v.videoClick !== false,
     continuousTools: v.continuousTools !== false,
+    enterNewline: v.enterNewline !== false,
+    scalePlacement: v.scalePlacement !== false,
     quick: v.quick !== false,
   }
 }

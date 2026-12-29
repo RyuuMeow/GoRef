@@ -827,7 +827,7 @@ async function run() {
     assert.ok(await find('.draft').evaluate((el) => el === document.activeElement))
     await page.keyboard.type('GoRef')
     await page.keyboard.insertText(' 圖說')
-    await key('Enter')
+    await key('Control+Enter')
     assert.equal(await find('.node.text').textContent(), 'GoRef 圖說')
     assert.equal(await caption.textContent(), '潮汐計畫.goref*')
     const size = async () => (await find('.node.text').boundingBox()).height
@@ -1049,7 +1049,7 @@ async function run() {
     await find('.node.text').dblclick()
     await find('.draft').waitFor()
     assert.equal(await find('.draft').evaluate((el) => getComputedStyle(el).fontSize), '26px')
-    await key('Enter')
+    await key('Control+Enter')
     assert.ok(Math.abs((await find('.node.text').boundingBox()).width - largerText.width) < 1)
     await click('#menu5')
     await page.getByText('顯示物件名稱', { exact: true }).click()

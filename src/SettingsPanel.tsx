@@ -329,6 +329,8 @@ export function SettingsPanel({
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
       continuousTools: appDefault.continuousTools,
+      enterNewline: appDefault.enterNewline,
+      scalePlacement: appDefault.scalePlacement,
       quick: appDefault.quick,
       panWhenLocked: appDefault.panWhenLocked,
       boxOpen: appDefault.boxOpen,
@@ -707,6 +709,16 @@ export function SettingsPanel({
               name={tr('Keep tools active after use')}
               on={v.continuousTools}
               change={(continuousTools) => update({ continuousTools })}
+            />
+            <Toggle
+              name={tr('Size new objects to the current zoom')}
+              on={v.scalePlacement}
+              change={(scalePlacement) => update({ scalePlacement })}
+            />
+            <Toggle
+              name={tr('Enter inserts a new line')}
+              on={v.enterNewline}
+              change={(enterNewline) => update({ enterNewline })}
             />
             <Range
               name={tr('Scroll zoom speed')}

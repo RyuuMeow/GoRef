@@ -129,3 +129,14 @@ button.paperColor > span {
     height: 14px;
   }
 }
+
+.connectionPreview {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  opacity: 0.88;
+  pointer-events: none;
+}
+.connectionPreview .stroke path {
+  pointer-events: none;
+}

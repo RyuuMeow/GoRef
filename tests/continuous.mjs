@@ -117,7 +117,7 @@ async function check(engine, web) {
       await p.mouse.click(x, 400)
       await loc('.draft').waitFor()
       await p.keyboard.type('text ' + x)
-      await key('Enter')
+      await key('Control+Enter')
       await tool('text')
     }
     assert.equal(await loc('.node.text').count(), 2)

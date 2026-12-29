@@ -38,6 +38,7 @@ export function TextEditor({
   finish,
   revision,
   picking,
+  enterNewline,
 }: {
   a: Item
   view: View
@@ -47,6 +48,7 @@ export function TextEditor({
   finish: () => void
   revision: number
   picking: boolean
+  enterNewline: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const pos = screen(a, view)
@@ -91,10 +93,11 @@ export function TextEditor({
       spellCheck={false}
       onInput={(e) => update(e.currentTarget.innerText.replaceAll('\r', ''))}
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || e.key !== 'Enter') return
+        if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
         e.stopPropagation()
         e.preventDefault()
-        if (e.shiftKey) document.execCommand('insertText', false, '\n')
+        if (!e.ctrlKey && !e.metaKey && (e.shiftKey || enterNewline))
+          document.execCommand('insertText', false, '\n')
         else finish()
       }}
       style={{

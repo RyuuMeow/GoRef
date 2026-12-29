@@ -10,9 +10,13 @@ import {
   pt,
   rect,
   item,
-  intersects,
+  type Anchor,
+  type Shape,
 } from './model'
-import { type Nearby, sides, port, shift, outward, branchOffset } from './connections'
+import { type Nearby, sides, port, shift, outward, branchOffset, anchorFor, nearestPort } from './connections'
+import { makeShape } from './objects'
+import type { StrokePrefs } from './toolPrefs'
+import { ShapePath } from './Media'
 import { lineRoute } from './routes'
 import { InlineName } from './InlineName'
 import { ArrowRight } from 'lucide-react'
@@ -107,10 +111,10 @@ export function Ports({
     </>
   )
 }
-export function noteBounds(p: Point, to?: Point) {
+export function noteBounds(p: Point, to?: Point, clickScale = 1) {
   const scale = to
     ? Math.max(0.3, Math.min(Math.abs(to.x - p.x) / emptyNote.w, Math.abs(to.y - p.y) / emptyNote.h))
-    : 1
+    : clickScale
   const w = emptyNote.w * scale,
     h = emptyNote.h * scale
   return {
@@ -124,23 +128,101 @@ export function stickyItem(
 ) {
   return item('text', tr('Sticky note'), r, { ...style, text: '', script: style.family === 'Caveat' })
 }
-export function adjacentNote(source: Item, side: Side, items: Item[]) {
-  const n = outward[side]
-  const textScale = source.textScale ?? 1
-  const w = emptyNote.w * textScale,
-    h = emptyNote.h * textScale
-  const center = shift(port(source, side), n, 96 * textScale + (n.x ? w : h) / 2)
-  const sibling = { ...rect(center.x - w / 2, center.y - h / 2, w, h), textScale }
-  const direction = branchOffset(items, { id: source.id, side }) || 1
-  const peers = items.filter((a) => a.kind !== 'shape' && a.parent === source.parent)
-  for (let i = 0; i <= peers.length * 2; i++) {
-    const offset = Math.ceil(i / 2) * (i % 2 ? direction : -direction)
-    const candidate = {
-      ...sibling,
-      x: sibling.x + (n.y ? offset * (source.w + 36) : 0),
-      y: sibling.y + (n.x ? offset * (source.h + 36) : 0),
-    }
-    if (!peers.some((a) => intersects(a, candidate))) return candidate
+export type LineStart = {
+  kind: Shape
+  id: string
+  from: Point
+  source?: Anchor
+  branch?: boolean
+}
+export type PendingLine = LineStart & { cursor?: Point; shift?: boolean; note?: Item }
+
+// A click preview is deliberately outside the board, so saving, cancelling or
+// switching tabs cannot persist a half-drawn line or a provisional note.
+export function traceLine(
+  start: PendingLine,
+  at: Point,
+  z: number,
+  items: Item[],
+  style: StrokePrefs,
+  shiftKey: boolean,
+  parent?: string,
+) {
+  const { kind, source, from } = start
+  const origin = source && items.find((a) => a.id === source.id)
+  let note: Item | undefined
+  let near: Nearby | undefined
+  let endAnchor: Anchor | undefined
+  let to = at
+  if (start.note) {
+    const { w, h } = start.note
+    note = { ...start.note, x: at.x - w / 2, y: at.y - h / 2 }
+    const dx = from.x - at.x,
+      dy = from.y - at.y
+    const side: Side =
+      Math.abs(dx) * h >= Math.abs(dy) * w ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'top' : 'bottom'
+    endAnchor = { id: note.id, side }
+    to = port(note, side)
+  } else if (kind !== 'rectangle') {
+    near = nearestPort(items, at, z, origin?.id, origin ? { id: origin.parent } : undefined)
+    endAnchor = anchorFor(near)
+    if (near?.snap) to = near.point
   }
-  return sibling
+  const line: Item = {
+    ...makeShape(kind, from, to, style.weight, style.color, shiftKey && !endAnchor),
+    ...style,
+    id: start.id,
+    parent: origin ? origin.parent : near?.snap ? near.target.parent : parent,
+    startAnchor: source,
+    endAnchor,
+    ...(start.branch && { noteBranch: true }),
+  }
+  return { line, note, near, visible: Math.hypot(to.x - from.x, to.y - from.y) * z >= 2 }
+}
+export function ConnectionPreview({
+  view,
+  start,
+  trace,
+}: {
+  view: View
+  start: Point
+  trace?: ReturnType<typeof traceLine>
+}) {
+  const origin = screen(start, view)
+  const { line, note, visible } = trace ?? {}
+  const p = line && screen(line, view)
+  const q = note && screen(note, view)
+  return (
+    <div className="connectionPreview" aria-hidden="true">
+      <span className="ideaPort" style={{ left: origin.x, top: origin.y }} />
+      {p && line && visible && (
+        <div
+          style={{
+            position: 'absolute',
+            left: p.x,
+            top: p.y,
+            width: Math.max(line.w, 1),
+            height: Math.max(line.h, 1),
+            transformOrigin: 'top left',
+            transform: 'scale(' + view.z + ')',
+          }}
+        >
+          <ShapePath a={line} />
+        </div>
+      )}
+      {q && note && (
+        <div
+          className="stickyOutline"
+          style={{
+            left: q.x,
+            top: q.y,
+            width: note.w * view.z,
+            height: note.h * view.z,
+            background: note.paper,
+            borderRadius: 12 * view.z * (note.textScale ?? 1),
+          }}
+        />
+      )}
+    </div>
+  )
 }

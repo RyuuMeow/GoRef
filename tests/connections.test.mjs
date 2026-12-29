@@ -13,7 +13,7 @@ import { lineRoute, routeBounds } from '../src/routes.ts'
 import { marqueeHits } from '../src/paths.ts'
 import { makeShape, copyTree } from '../src/objects.ts'
 import { pasteTree } from '../src/paste.ts'
-import { toolPrefs } from '../src/toolPrefs.ts'
+import { toolPrefs, updateTools, propertyUpdate } from '../src/toolPrefs.ts'
 import { appPrefs } from '../src/preferences.ts'
 import { originalPins } from '../src/toolbar.ts'
 
@@ -106,4 +106,27 @@ test('toolbar defaults migrate once and text, note, line and arrow preferences s
   assert.equal(prefs.sticky.paper, '#ffee00')
   assert.equal(prefs.sticky.weight, 34)
   assert.equal(prefs.text.weight, 24)
+})
+
+test('branch style defaults and both placement switches are independent of existing tools', () => {
+  const legacy = { arrow: { routing: 'elbow', color: '#eeeeee' }, line: { routing: 'curve' } }
+  const before = toolPrefs(legacy, '#000000')
+  assert.equal(before.branch.routing, 'curve')
+  const arrow = { ...line, shape: 'arrow', noteBranch: true }
+  const after = toolPrefs(
+    updateTools(
+      { ...legacy, branch: { routing: 'straight' } },
+      '#000000',
+      propertyUpdate(arrow, { ...arrow, color: '#005bba' }),
+    ),
+    '#000000',
+  )
+  assert.equal(after.branch.routing, 'straight')
+  assert.equal(after.branch.color, '#005bba')
+  assert.deepEqual(after.arrow, before.arrow)
+  assert.deepEqual(after.line, before.line)
+  for (const k of ['enterNewline', 'scalePlacement']) {
+    assert.equal(appPrefs({})[k], true)
+    assert.equal(appPrefs({ [k]: false })[k], false)
+  }
 })

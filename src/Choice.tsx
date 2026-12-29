@@ -214,6 +214,20 @@ export function Choice({ label, value, options, onChange, menuWidth }: Props) {
 }
 type Face = { family: string; name: string; scripts: string[] }
 const installed = new Map<string, Promise<Face[]>>()
+// Chromium exposes this only in secure contexts. Keep the list in memory
+// and read only family names, never the font files.
+const fontWindow = window as Window & {
+  queryLocalFonts?: () => Promise<{ family: string }[]>
+}
+async function browserFonts(): Promise<Face[]> {
+  const names = new Set<string>()
+  for (const { family } of await fontWindow.queryLocalFonts!()) {
+    if (family.trim() && family.length <= 256 && !/[\x00-\x1f]/.test(family)) names.add(family)
+  }
+  return Array.from(names)
+    .sort((a, b) => a.localeCompare(b))
+    .map(fallback)
+}
 const defaults = [
   'Segoe UI',
   'Microsoft JhengHei',
@@ -259,9 +273,25 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
   const [query, search] = useState('')
   const [hover, highlight] = useState(0)
   const language = document.documentElement.lang
+  const canLoad = !desktop && typeof fontWindow.queryLocalFonts === 'function'
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function loadFonts() {
+    setLoading(true)
+    setFailed(false)
+    const rows = await browserFonts().catch(() => [])
+    setLoading(false)
+    setFailed(!rows.length)
+    if (!rows.length) return
+    installed.set(language, Promise.resolve(rows))
+    set(rows)
+    highlight(0)
+    popup.current?.querySelector('input')?.focus({ preventScroll: true })
+  }
   useEffect(() => {
-    if (!desktop) return
-    const pending = installed.get(language) ?? invoke<Face[]>('font_families').catch(() => [])
+    const pending =
+      installed.get(language) ?? (desktop ? invoke<Face[]>('font_families').catch(() => []) : undefined)
+    if (!pending) return
     installed.set(language, pending)
     let active = true
     void pending.then((rows) => {
@@ -294,6 +324,16 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
     search('')
     highlight(faces.indexOf(current))
     setOpen(true)
+    // Reuse an existing grant only when the user opens the font picker.
+    // A fresh permission prompt still requires clicking Load local fonts.
+    if (canLoad && !fonts.length && !loading && navigator.permissions) {
+      void navigator.permissions
+        .query({ name: 'local-fonts' as PermissionName })
+        .then(({ state }) => {
+          if (state === 'granted' && popup.current) void loadFonts()
+        })
+        .catch(() => {})
+    }
   }
   function select(face?: Face) {
     if (!face) return
@@ -343,7 +383,7 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
                 anchor.current?.focus()
                 e.preventDefault()
               }
-              if (e.key === 'Enter') {
+              if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
                 e.preventDefault()
                 select(filtered[hover])
               }
@@ -369,6 +409,17 @@ export function FontChoice({ value, onChange }: { value: string; onChange: (s: s
                 }}
               />
             </label>
+            {canLoad && !fonts.length && (
+              <>
+                <button type="button" className="loadFonts" disabled={loading} onClick={loadFonts}>
+                  {loading && <span aria-hidden="true" className="spin" />}
+                  {tr('Load local fonts')}
+                </button>
+                {failed && (
+                  <small role="status">{tr('Local fonts unavailable. Check site permissions.')}</small>
+                )}
+              </>
+            )}
             <div className="fontList" id={id} role="listbox" aria-label={tr('Font preview')}>
               {filtered.map((f, i) => (
                 <button

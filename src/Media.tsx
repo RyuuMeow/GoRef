@@ -195,7 +195,7 @@ export function BoxFace({
     </div>
   )
 }
-function ShapePath({ a }: { a: Item }) {
+export function ShapePath({ a }: { a: Item }) {
   const path = a.lineLabel ? lineRoute(a) : undefined
   const { d, head } = path ?? shapePaths(a)
   return (

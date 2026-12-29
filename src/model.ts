@@ -52,6 +52,7 @@ export type Item = Rect & TextEffects & {
   shape?: Shape
   // Store the two endpoints as before, so unbound lines and older readers still work.
   routing?: Routing
+  noteBranch?: boolean
   startAnchor?: Anchor
   endAnchor?: Anchor
   lineLabel?: string

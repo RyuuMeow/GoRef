@@ -44,6 +44,8 @@
   min-height: 0;
 }
 .fontList button {
+  /* Skip shaping off-screen font samples on machines with large catalogs. */
+  content-visibility: auto;
   width: 100%;
   display: grid;
   grid-template-columns: 19px minmax(0, 1fr) 36px 80px;
@@ -82,4 +84,19 @@
   text-align: center;
   padding: 10px;
   color: var(--sub);
+}
+
+.fontMenu .loadFonts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px;
+  color: var(--mint);
+  margin-bottom: 3px;
+}
+.fontMenu > small {
+  color: var(--sub);
+  padding: 0 6px 6px;
 }

@@ -45,7 +45,7 @@ try {
   await first.keyboard.press('Shift+ArrowLeft')
   await first.waitForFunction(() => String(getSelection()) === 't')
   await first.keyboard.press('Control+b')
-  await first.keyboard.press('Enter')
+  await first.keyboard.press('Control+Enter')
   await second.keyboard.press('t')
   await second.locator('button[title="粗體"].active').waitFor()
   await second.keyboard.press('r')
