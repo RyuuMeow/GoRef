@@ -26,6 +26,12 @@ const near = (a, b, tol = 0.03) => assert.ok(Math.abs(a - b) < tol, a + ' differ
 const width = async (el, expected) => {
   await el.waitFor({ state: 'attached' })
   near(await el.evaluate((p) => p.getScreenCTM().a * Number(p.getAttribute('stroke-width'))), expected)
+  // The SVG itself must be drawn at display size, even for nearly flat paths.
+  const [viewport, rendered] = await el.evaluate((p) => {
+    const svg = p.ownerSVGElement
+    return [svg.clientWidth, svg.getBoundingClientRect().width]
+  })
+  near(viewport, rendered, 0.51)
 }
 const paths = find('.node.shape .stroke path:nth-child(2)')
 const swatch = button('矩形底色')

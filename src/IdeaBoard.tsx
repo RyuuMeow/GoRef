@@ -205,13 +205,11 @@ export function ConnectionPreview({
             position: 'absolute',
             left: p.x,
             top: p.y,
-            width: Math.max(line.w, 1),
-            height: Math.max(line.h, 1),
-            transformOrigin: 'top left',
-            transform: 'scale(' + view.z + ')',
+            width: Math.max(1, line.w * view.z),
+            height: Math.max(1, line.h * view.z),
           }}
         >
-          <ShapePath a={line} />
+          <ShapePath a={line} zoom={view.z} />
         </div>
       )}
       {q && note && (

@@ -195,14 +195,23 @@ export function BoxFace({
     </div>
   )
 }
-export function ShapePath({ a }: { a: Item }) {
+// Size the viewport in screen pixels and scale the geometry inside the SVG.
+// Scaling a composited HTML wrapper can magnify a cached low-resolution stroke.
+function Stroke({ zoom, children }: { zoom: number; children: ReactNode }) {
+  return (
+    <svg className="stroke">
+      <g transform={'scale(' + zoom + ')'}>{children}</g>
+    </svg>
+  )
+}
+export function ShapePath({ a, zoom }: { a: Item; zoom: number }) {
   const path = a.lineLabel ? lineRoute(a) : undefined
   const { d, head } = path ?? shapePaths(a)
   const scale = a.strokeScale ?? 1
   const fill = rectangleFill(a)
   return (
     <>
-      <svg className="stroke">
+      <Stroke zoom={zoom}>
         <path
           d={d + head}
           stroke="transparent"
@@ -229,16 +238,16 @@ export function ShapePath({ a }: { a: Item }) {
             strokeLinejoin="round"
           />
         )}
-      </svg>
+      </Stroke>
       {a.lineLabel && path && (
         <span
           className="lineCaption"
           title={a.lineLabel}
           style={{
-            left: path.label.x,
-            top: path.label.y,
+            left: path.label.x * zoom,
+            top: path.label.y * zoom,
             maxWidth: labelWidth(a.lineLabel),
-            transform: 'translate(-50%, -50%) scale(' + scale + ')',
+            transform: 'translate(-50%, -50%) scale(' + scale * zoom + ')',
           }}
         >
           {a.lineLabel}
@@ -339,10 +348,10 @@ export function Content({
   useEffect(() => setFailed(false), [src])
   if (a.kind === 'file') return <FileTile key={a.asset?.id} a={a} thumbnail={thumbnail} relink={relink} />
   if (a.kind === 'text') return <TextContent a={a} zoom={zoom} />
-  if (a.kind === 'shape') return <ShapePath a={a} />
+  if (a.kind === 'shape') return <ShapePath a={a} zoom={zoom} />
   if (a.kind === 'ink')
     return (
-      <svg className="stroke" viewBox={'0 0 ' + a.w + ' ' + a.h} preserveAspectRatio="none">
+      <Stroke zoom={zoom}>
         <polyline
           transform={'scale(' + inkScale(a) + ')'}
           strokeLinecap="round"
@@ -353,7 +362,7 @@ export function Content({
           strokeDasharray={strokePattern(a)}
           points={a.points?.map((p) => p.x + ',' + p.y).join(' ')}
         />
-      </svg>
+      </Stroke>
     )
   if (a.colorPin && a.palette)
     return (
