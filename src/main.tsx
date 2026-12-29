@@ -171,8 +171,6 @@ import './canvasTools.css'
 // Only the web build loads the browser adapters. The editor, toolbar,
 // tab strip, panels, menus and settings stay shared with the Windows app.
 // Inline the build flag at the import so Vite skips web assets entirely on Windows.
-const automation =
-  !import.meta.env.VITE_GOREF_WEB && desktop && win?.label === 'main' ? await import('./automation') : undefined
 const browser = import.meta.env.VITE_GOREF_WEB ? await import('./web/browser') : undefined
 async function syncLocale() {
   const locale = desktop ? await invoke<string>('system_locale').catch(() => '') : ''
@@ -328,6 +326,7 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
 const activeSheet = [null]
 function App() {
   const [tabs] = useState(() => new Tabs())
+  const [automation, setAutomation] = useState<typeof import('./automation')>()
   const [, refreshTabs] = useState(0)
   const [board, B] = useState(initial),
     [saved, mark] = useState(initial)
@@ -4695,9 +4694,14 @@ function App() {
     select: pick,
     history,
   })
+  // Opening files and restoring tabs must never wait on the optional CLI.
+  useEffect(() => {
+    if (!import.meta.env.VITE_GOREF_WEB && !tabs.booting && win?.label === 'main')
+      void import('./automation').then(setAutomation).catch(error)
+  }, [tabs.booting])
   useEffect(() => {
     void automation?.connect().catch(error)
-  }, [tabs])
+  }, [automation])
   // Include a note that is still being typed in the local copy only. Escape
   // will put the original board back without adding an undo step.
   const recoveryBoard = useMemo(() => {
