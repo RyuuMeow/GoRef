@@ -116,6 +116,10 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 ## What's new
 
+### [v1.15.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.1) Sticky note width and branch direction
+
+Drag either side of a selected note to wrap text at a fixed width. Double-click a side handle to restore automatic width. New branches inherit the width and connect to the opposite edge, even when you place them diagonally.
+
 ### [v1.15.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.0) Sticky notes, connections and the Windows CLI
 
 - **Link your ideas.** Click the arrow beside a sticky note to preview a new branch, then click to place it. Drag to an existing object to connect it. Double-click the line to add a label. Choose a straight, elbow or curved path.

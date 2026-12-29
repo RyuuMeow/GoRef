@@ -116,6 +116,10 @@ GoRef 適用於 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。�
 
 ## 版本新功能
 
+### [v1.15.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.1) 便條寬度與分支方向
+
+選取便條後，拖曳左邊或右邊可固定寬度，文字會自動換行。雙擊側邊把手可恢復自動寬度。快速新增的便條會沿用手動設定的寬度，並固定連到對側。例如從右邊新增，就會連到新便條的左側。
+
 ### [v1.15.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.0) 便條紙、連線與 Windows CLI
 
 - **串起想法。** 點便條旁的箭頭預覽新分支，再點一下放置。直接拖到既有物件就能連接。線條和箭頭都可選直線、折線或曲線，雙擊線身即可加上文字。
