@@ -38,9 +38,13 @@ header,
 }
 .menu.commands .row {
   color: var(--text);
+  /* JhengHei UI has no medium face. Thicken the lighter browser glyphs
+     slightly without changing advances or jumping to the bold face. */
+  -webkit-text-stroke-width: 0.2px;
 }
 .menu.commands .row small {
   color: var(--menu-hint);
+  -webkit-text-stroke-width: 0.12px;
   font:
     400 13px/1.4 'Segoe UI',
     sans-serif;
