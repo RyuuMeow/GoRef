@@ -29,13 +29,14 @@ const type = async (s) => {
 const shot = async (name) => {
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/' + name + '.png' })
 }
-const side = async (index, side) => {
-  const r = await notes.nth(index).boundingBox()
+const edgePoint = async (element, side) => {
+  const r = await element.boundingBox()
   return [
     r.x + r.width * (side === 'right' ? 1 : side === 'left' ? 0 : 0.5),
     r.y + r.height * (side === 'bottom' ? 1 : side === 'top' ? 0 : 0.5),
   ]
 }
+const side = (index, side) => edgePoint(notes.nth(index), side)
 async function save() {
   const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
   const data = await readFile(await download.path())
@@ -331,6 +332,36 @@ try {
   await button('便條紙').click()
   assert.equal(await find('.paperColor>span').evaluate((e) => e.style.backgroundColor), 'rgb(183, 232, 215)')
   console.log('Quick drag to an image, reattaching, detaching and paper color across tabs passed')
+  // Place each branch far enough off-axis that the nearest side would be different.
+  await page.mouse.click(605, 416)
+  await type('起點')
+  await page.keyboard.press('v')
+  const branches = [
+    ['top', 'bottom', 1060, 298],
+    ['right', 'left', 945, 720],
+    ['bottom', 'top', 270, 600],
+    ['left', 'right', 395, 170],
+  ]
+  for (const [from, to, x, y] of branches) {
+    await page.mouse.move(...(await side(0, from)))
+    await find('[data-branch=' + from + ']').click()
+    await page.mouse.move(x, y)
+    const [u, v] = await edgePoint(ghost, to)
+    const tip = await find('.connectionPreview path').nth(1).evaluate((path) => {
+      const p = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM())
+      return [p.x, p.y]
+    })
+    assert.ok(Math.hypot(tip[0] - u, tip[1] - v) < 1, from + ' preview connects to ' + to)
+    await page.mouse.click(x, y)
+    await type('下一步')
+    await page.keyboard.press('v')
+  }
+  const linkedNotes = (await save()).items.filter((a) => a.noteBranch)
+  assert.deepEqual(
+    linkedNotes.map((a) => [a.startAnchor.side, a.endAnchor.side]),
+    branches.map(([from, to]) => [from, to]),
+  )
+  console.log('All four quick-add directions match in preview and saved notes')
   const tablet = await browser.newPage({
     viewport: { width: 1080, height: 800 },
     hasTouch: true,
