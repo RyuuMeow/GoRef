@@ -68,7 +68,8 @@ export const CanvasNode = memo(function CanvasNode({
   actions,
 }: Props) {
   const box = pinLabel ?? a
-  const scaled = a.kind === 'ink' || a.kind === 'shape'
+  // A perfectly horizontal/vertical line can round down to an empty SVG.
+  const minSize = a.kind === 'ink' || a.kind === 'shape' ? 1 : 0
   return (
     <div
       data-item={background ? undefined : a.id}
@@ -99,10 +100,8 @@ export const CanvasNode = memo(function CanvasNode({
         zIndex: layer,
         left: box.x * zoom,
         top: box.y * zoom,
-        width: scaled ? a.w : box.w * zoom,
-        height: scaled ? a.h : box.h * zoom,
-        transform: scaled ? 'scale(' + zoom + ')' : undefined,
-        transformOrigin: scaled ? '0 0' : undefined,
+        width: Math.max(minSize, box.w * zoom),
+        height: Math.max(minSize, box.h * zoom),
       }}
       onDoubleClick={(e) => {
         if (selectTool && !e.altKey && !(e.target as HTMLElement).closest('button,input,.seek,.waveform'))

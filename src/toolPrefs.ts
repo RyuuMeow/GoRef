@@ -1,11 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { readEffects } from './rich.ts'
-import { sorts, type Item, type TextEffects, type Pattern, type Shape, type Sort } from './model.ts'
+import {
+  sorts,
+  type Item,
+  type TextEffects,
+  type Pattern,
+  type Routing,
+  type Shape,
+  type Sort,
+} from './model.ts'
 
 export const colors = ['#ffffff', '#94efd1', '#ffbf66', '#ff7269', '#005bba', '#17191e']
-export type StrokePrefs = { color: string; weight: number; pattern: Pattern }
-type Tools = Record<Shape | 'pen', StrokePrefs> & {
+export type StrokePrefs = {
+  color: string
+  weight: number
+  pattern: Pattern
+  routing?: Routing
+  fill?: string
+}
+type Tools = Record<Shape | 'pen' | 'branch', StrokePrefs> & {
   text: TextEffects & { color: string; weight: number; family: string }
+  sticky: TextEffects & { color: string; weight: number; family: string; paper: string }
   handwriting: boolean
   box: string
   palette: { count: number; swatches: string[] }
@@ -28,7 +43,10 @@ export function toolPrefs(v: Partial<Tools>, color: string): Tools {
     color: hex(s?.color, color),
     pattern: s?.pattern === 'dashed' || s?.pattern === 'dotted' ? s.pattern : 'solid',
   })
+  const line = (s?: StrokePrefs): StrokePrefs =>
+    s?.routing === 'curve' || s?.routing === 'elbow' ? { ...stroke(s), routing: s.routing } : stroke(s)
   const family = v.text?.family
+  const face = v.sticky?.family
   const swatches = Array.isArray(v.palette?.swatches) ? v.palette.swatches.slice(0, 64) : colors
   return {
     text: {
@@ -40,11 +58,30 @@ export function toolPrefs(v: Partial<Tools>, color: string): Tools {
           ? family
           : 'Segoe UI',
     },
+    sticky: {
+      ...readEffects(v.sticky),
+      color: hex(v.sticky?.color, '#282620'),
+      paper: hex(v.sticky?.paper, '#ffeb99'),
+      weight: number(v.sticky?.weight, 1, 256, 20),
+      family:
+        typeof face === 'string' && face.trim() && face.length <= 256 && !/[\x00-\x1f]/.test(face)
+          ? face
+          : 'Segoe UI',
+    },
     pen: stroke(v.pen),
     handwriting: v.handwriting === true,
-    rectangle: stroke(v.rectangle),
-    line: stroke(v.line),
-    arrow: stroke(v.arrow),
+    rectangle: {
+      ...stroke(v.rectangle),
+      ...(typeof v.rectangle?.fill === 'string' && /^#[0-9a-f]{8}$/i.test(v.rectangle.fill)
+        ? { fill: v.rectangle.fill }
+        : {}),
+    },
+    line: line(v.line),
+    arrow: line(v.arrow),
+    branch: {
+      ...stroke(v.branch),
+      routing: v.branch?.routing === 'straight' || v.branch?.routing === 'elbow' ? v.branch.routing : 'curve',
+    },
     box: hex(v.box, '#80b7ec'),
     palette: {
       count: number(v.palette?.count, 1, 64, colors.length),
@@ -83,7 +120,14 @@ export function propertyUpdate(before: Item, after: Item): Update | undefined {
     if (after.color && after.color !== before.color) return { box: after.color }
     return
   }
-  const tool = before.kind === 'ink' ? 'pen' : before.kind === 'shape' ? before.shape : undefined
+  const tool =
+    before.kind === 'ink'
+      ? 'pen'
+      : before.kind === 'shape'
+        ? before.noteBranch
+          ? 'branch'
+          : before.shape
+        : undefined
   if (!tool) return
   const patch: Partial<StrokePrefs> = {}
   if (after.color && after.color !== before.color) patch.color = after.color

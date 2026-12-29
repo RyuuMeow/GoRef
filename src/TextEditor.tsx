@@ -2,7 +2,7 @@ import { tr } from './i18n.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { Item, View } from './model.ts'
 import { screen, textScale } from './model.ts'
-import { fontFamily, typeStyle, textZoom, runsOf, type Span } from './rich.ts'
+import { paperStyle, fontFamily, typeStyle, textZoom, runsOf, type Span } from './rich.ts'
 function selection(el: HTMLElement) {
   const sel = window.getSelection()
   if (!sel?.rangeCount) return
@@ -38,6 +38,7 @@ export function TextEditor({
   finish,
   revision,
   picking,
+  enterNewline,
 }: {
   a: Item
   view: View
@@ -47,11 +48,12 @@ export function TextEditor({
   finish: () => void
   revision: number
   picking: boolean
+  enterNewline: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const pos = screen(a, view)
   const scale = view.z * textScale(a)
-  const layout = textZoom(scale)
+  const layout = textZoom(scale, a.paper ? 1 : scale)
   useLayoutEffect(() => {
     const el = ref.current!
     const listen = () => {
@@ -83,7 +85,7 @@ export function TextEditor({
   }, [revision])
   return (
     <div
-      className={'draft words' + (!a.runs && a.script ? ' script' : '')}
+      className={'draft words' + (a.paper ? ' stickyPaper' : '') + (!a.runs && a.script ? ' script' : '')}
       ref={ref}
       contentEditable="plaintext-only"
       role="textbox"
@@ -91,10 +93,11 @@ export function TextEditor({
       spellCheck={false}
       onInput={(e) => update(e.currentTarget.innerText.replaceAll('\r', ''))}
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || e.key !== 'Enter') return
+        if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
         e.stopPropagation()
         e.preventDefault()
-        if (e.shiftKey) document.execCommand('insertText', false, '\n')
+        if (!e.ctrlKey && !e.metaKey && (e.shiftKey || enterNewline))
+          document.execCommand('insertText', false, '\n')
         else finish()
       }}
       style={{
@@ -103,6 +106,7 @@ export function TextEditor({
         top: pos.y / layout.zoom,
         minWidth: Math.max(90, 128 / scale),
         color: a.color,
+        ...paperStyle(a),
         fontSize: a.weight,
         fontFamily: fontFamily(a),
         ...(!a.runs && typeStyle(a)),

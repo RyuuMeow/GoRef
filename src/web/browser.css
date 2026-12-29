@@ -19,6 +19,46 @@ header,
 .library {
   -webkit-touch-callout: none;
 }
+/* Match the Windows popup's label and accelerator formats (menus/render.rs).
+   Keep the shared toolbar, title bar and editor typography unchanged. */
+.menu.commands {
+  --menu-hint: #b7bac3;
+  --menu-muted: #777b84;
+  --menu-danger: #ff8179;
+  font:
+    400 14px/1.4 'Microsoft JhengHei UI',
+    'Microsoft JhengHei',
+    'Segoe UI',
+    sans-serif;
+}
+:root[data-theme='light'] .menu.commands {
+  --menu-hint: #575e68;
+  --menu-muted: #9a9fa8;
+  --menu-danger: #c33731;
+}
+.menu.commands .row {
+  color: var(--text);
+  /* Reinforce the original glyph coverage without outlining small CJK text. */
+  text-shadow: 0 0 0 color-mix(in srgb, currentColor 55%, transparent);
+}
+.menu.commands .row small {
+  color: var(--menu-hint);
+  text-shadow: 0 0 0 color-mix(in srgb, currentColor 25%, transparent);
+  font:
+    400 13px/1.4 'Segoe UI',
+    sans-serif;
+}
+.menu.commands .row.danger:enabled,
+.menu.commands .row.danger:enabled .menuGlyph {
+  color: var(--menu-danger);
+}
+.menu.commands .row:disabled {
+  opacity: 1;
+  color: var(--menu-muted);
+}
+.menu.commands .row:disabled :is(small, .menuGlyph) {
+  color: inherit;
+}
 input,
 textarea,
 [contenteditable] {

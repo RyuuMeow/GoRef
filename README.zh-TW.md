@@ -116,6 +116,12 @@ GoRef 適用於 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。�
 
 ## 版本新功能
 
+### [v1.15.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.0) 便條紙、連線與 Windows CLI
+
+- **串起想法。** 點便條旁的箭頭預覽新分支，再點一下放置。直接拖到既有物件就能連接。線條和箭頭都可選直線、折線或曲線，雙擊線身即可加上文字。
+- **繪製與輸入。** 點兩下或拖曳就能畫線、箭頭和矩形，矩形可調整底色與透明度。新筆畫預設依目前縮放調整粗細。編輯文字或便條時，按 Enter 換行，Ctrl + Enter 完成。
+- **Windows 安裝版。** 到 **設定 → AI 與 CLI** 按「加入 Skill」。預設唯讀，本機程式可查看已開啟的畫布、讀取 Markdown、擷取影片畫格與 PDF 頁面。允許修改時選「編輯」，停用時選「關閉」。單檔免安裝版不附 CLI 和 Skill 檔案。詳見[使用說明](docs/cli.zh-TW.md)。
+
 ### [v1.14.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.1) 引用專案與工具設定
 
 - **Windows 引用模式**　貼上的圖片和擷取畫面會直接存入 `.goref`。開啟舊專案後選「儲存」或「另存新檔」，GoRef 會自動打包舊版在 `.goref.media` 中產生且仍可讀取的素材。一般引用、缺失的路徑和舊資料夾都會保留。

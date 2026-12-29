@@ -29,10 +29,11 @@ export function pinCorner(
   height: number,
   formats: ColorFormat[],
   hex?: string,
+  scale = 1,
 ): Item['pinCorner'] {
   const { w, h } = pinSize(formats, hex)
-  const left = p.x + w - pinWidth / 2 + 8 > width
-  const above = p.y >= h + 8 || p.y + h > height - 56
+  const left = p.x + (w - pinWidth / 2) * scale + 8 > width
+  const above = p.y >= h * scale + 8 || p.y + h * scale > height - 56
   return above ? (left ? 'above-left' : 'above-right') : left ? 'below-left' : 'below-right'
 }
 

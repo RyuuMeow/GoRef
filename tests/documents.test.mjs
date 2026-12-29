@@ -23,17 +23,18 @@ import {
 
 test('favorite tools migrate, deduplicate, and stay independent of snapping', () => {
   assert.deepEqual(appPrefs({}).toolbar, originalPins)
-  assert.equal(pins.length, 14)
+  assert.equal(pins.length, 15)
   const legacy = originalPins.filter((key) => key !== 'eyedropper')
   assert.deepEqual(appPrefs({ toolbar: legacy }).toolbar, originalPins)
   assert.deepEqual(appPrefs({ toolbar: legacy, colorFormats: [] }).toolbar, legacy)
   assert.deepEqual(readPins(['pen', 'unknown', 'text', 'pen', 'pan']), ['pen', 'text'])
-  assert.deepEqual(appPrefs({ toolbar: [] }).toolbar, [])
+  assert.deepEqual(appPrefs({ toolbar: [] }).toolbar, ['sticky'])
+  assert.deepEqual(appPrefs({ toolbar: [], hasStickyToolPrefs: true }).toolbar, [])
   assert.equal(appPrefs({ toolbar: [], snapObjects: true }).snapObjects, true)
-  assert.deepEqual(appPrefs({ toolbar: ['markdown'] }).toolbar, ['markdown'])
+  assert.deepEqual(appPrefs({ toolbar: ['markdown'] }).toolbar, ['sticky', 'markdown'])
 })
-test('both activities start with five common tools and combine in toolbar order', () => {
-  const common = ['pen', 'text', 'erase', 'box', 'snap']
+test('both activities include notes among the common tools and combine in toolbar order', () => {
+  const common = ['pen', 'text', 'sticky', 'erase', 'box', 'snap']
   assert.deepEqual(readPins(presets.art.filter((key) => presets.writing.includes(key))), common)
   assert.ok(common.every((key) => originalPins.includes(key)))
   assert.deepEqual(readPins([...presets.writing, ...presets.art]), pins)

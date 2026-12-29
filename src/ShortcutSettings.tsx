@@ -60,6 +60,7 @@ export function ShortcutSettings({ value, change }: { value: Shortcuts; change: 
         'smaller',
         'larger',
         'text',
+        'sticky',
         'erase',
         'eyedropper',
         'rectangle',

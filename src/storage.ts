@@ -1,3 +1,4 @@
+import { isLine, validAnchor, resolveConnections } from './connections.ts'
 import { filePreview, pruneFilePreviews } from './filePreview.ts'
 import { validEffects } from './rich.ts'
 import { validDocument, maxNote, isDocument, restoreMapBounds } from './documents.ts'
@@ -300,6 +301,28 @@ function parse(info: Loaded) {
           a.weight < 0 ||
           a.weight > 256 ||
           !/^#[0-9a-f]{6}$/i.test(a.color ?? ''))) ||
+      (a.strokeScale !== undefined &&
+        ((a.kind !== 'shape' && a.kind !== 'ink') ||
+          !Number.isFinite(a.strokeScale) ||
+          a.strokeScale <= 0)) ||
+      (a.fill !== undefined &&
+        (a.kind !== 'shape' ||
+          a.shape !== 'rectangle' ||
+          typeof a.fill !== 'string' ||
+          !/^#[0-9a-f]{8}$/i.test(a.fill))) ||
+      (a.paper !== undefined &&
+        (a.kind !== 'text' || typeof a.paper !== 'string' || !/^#[0-9a-f]{6}$/i.test(a.paper))) ||
+      (a.noteBranch !== undefined &&
+        (a.kind !== 'shape' || a.shape !== 'arrow' || typeof a.noteBranch !== 'boolean')) ||
+      ((a.startAnchor !== undefined ||
+        a.endAnchor !== undefined ||
+        a.routing !== undefined ||
+        a.lineLabel !== undefined) &&
+        (!isLine(a) ||
+          !validAnchor(a.startAnchor) ||
+          !validAnchor(a.endAnchor) ||
+          (a.routing !== undefined && !['straight', 'elbow', 'curve'].includes(a.routing)) ||
+          (a.lineLabel !== undefined && (typeof a.lineLabel !== 'string' || a.lineLabel.length > 160)))) ||
       (a.pattern !== undefined && !['solid', 'dashed', 'dotted'].includes(a.pattern)) ||
       (a.color !== undefined && !/^#[0-9a-f]{6}$/i.test(a.color)) ||
       invalidFamily(a.family) ||
@@ -333,7 +356,8 @@ function parse(info: Loaded) {
       (a.points && (!Array.isArray(a.points) || a.points.some((p) => !Number.isFinite(p.x + p.y)))) ||
       (a.spareColors &&
         (!Array.isArray(a.spareColors) || a.spareColors.some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) ||
-      (a.colorPin !== undefined && (a.colorPin !== true || a.kind !== 'palette' || a.palette?.length !== 1)) ||
+      (a.colorPin !== undefined &&
+        (a.colorPin !== true || a.kind !== 'palette' || a.palette?.length !== 1)) ||
       (a.pinCorner !== undefined &&
         (!a.colorPin || !['above-left', 'above-right', 'below-left', 'below-right'].includes(a.pinCorner))) ||
       (a.palette && (!Array.isArray(a.palette) || a.palette.some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) ||
@@ -345,6 +369,7 @@ function parse(info: Loaded) {
   }
   board.items = board.items.map(restoreMapBounds)
   checkParents(board.items)
+  board.items = resolveConnections(board.items)
   return { board, doc: info.doc, path: info.path, mode: info.mode }
 }
 export async function load(file?: File | string, recent = false, placeholders = false) {

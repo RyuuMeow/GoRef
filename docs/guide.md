@@ -115,9 +115,9 @@ Boxes sit behind other objects. Choose a color on the QuickBar or drag a corner 
 
 ## Drawing and text
 
-Press **T** to choose a font, size, and color, then click the canvas to type. Enter or clicking away finishes editing. Shift + Enter adds a line. Esc cancels. Double-click text to edit it again. Select characters to format just that range. Outside editing mode, formatting affects the entire text object.
+Press **T** to choose a font, size, and color, then click the canvas to type. Enter and Shift + Enter add a line by default. Press Ctrl + Enter or click away to finish. Turn off **Settings → Interaction → Enter inserts a new line** to finish with Enter. Esc cancels. Double-click text to edit it again. Select characters to format just that range. Outside editing mode, formatting affects the entire text object.
 
-The font menu previews installed Windows fonts and the bundled Caveat handwriting font. Search by name or filter by language. Language coverage is approximate. Projects store font names, so other computers may substitute fonts.
+On supported browsers, choose **Load local fonts** and grant permission to list fonts on this computer. The Windows font menu previews installed Windows fonts and the bundled Caveat handwriting font. Search by name or filter by language. Language coverage is approximate. Projects store font names, so other computers may substitute fonts.
 
 | Key | Tool |
 | --- | --- |
@@ -126,11 +126,19 @@ The font menu previews installed Windows fonts and the bundled Caveat handwritin
 | R, L, A | Rectangle, line, arrow |
 | Shift while drawing | Constrain a rectangle to a square or a line to 45° increments |
 
+Click twice or drag to draw a rectangle, line or arrow. A rectangle starts with no fill. Its fill swatch controls color and opacity.
+
+Choose **Sticky note** to type inside a rounded rectangle that grows with the text. Hover near an edge and click its arrow to preview a linked note. Click to place or right-click to cancel. Drag from the arrow to a port on another object to connect it. Double-click a line or arrow to add a label. Choose straight, elbow or curved paths. Each port can hold multiple connections.
+
 Before drawing, use the top controls. Afterward, use the same controls on the QuickBar. Drag a rectangle's edges or corners, or either endpoint of a line or arrow. A mixed selection uses one bounding box. Resizing text preserves its font sizes. Resizing ink scales stroke width and dash spacing without changing the pen preset.
 
-Font sizes and pen widths use 100% zoom as their reference. Text set to 24 px displays at 12 px when the canvas is at 50%. New profiles use 100% stroke stabilization. Lower it for sharper turns or choose zero for the original path. Changes affect future strokes only.
+By default, new objects and strokes look the same size at placement regardless of the current zoom. A branch inherits the source note’s scale. After placement, objects scale with the board. Turn off **Settings → Interaction → Size new objects to the current zoom** to use 100% as the reference for new objects. New profiles use 100% stroke stabilization. Lower it for sharper turns or choose zero for the original path. Changes affect future strokes only.
 
 Scroll over a size or palette count to adjust it. Drag a numeric field horizontally, type directly, or use arrow keys. Shift increases the step. GoRef remembers each tool’s settings across projects, tabs, windows, and restarts on this device. The desktop app and each browser profile keep separate preferences. New projects start with Select. Changing a style in the QuickBar, in a text selection, or in web asset properties updates that setting for future objects. Selecting an object or cancelling a color preview leaves the settings unchanged.
+
+## Local agents on Windows
+
+The installer includes `goref-cli.exe` and the [GoRef Skill](../skills/goref/SKILL.md). Open **Settings → AI & CLI** to install the Skill and control access. Other programs running under your Windows account can read open boards and export previews by default. Choose **Off** to disable access or **Edit** to allow changes. The single-file portable download omits the companion files.
 
 ## 3D models
 

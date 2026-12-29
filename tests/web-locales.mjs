@@ -29,7 +29,7 @@ try {
     await press('t')
     await page.mouse.click(x, 340)
     await page.getByLabel('Text content').fill('測試')
-    await press('Enter')
+    await press('Control+Enter')
   }
   await type(180)
   const saved = page.waitForEvent('download')
@@ -76,6 +76,23 @@ try {
     await press('Escape')
     await el('#menu0').click()
     await check('[role=menu]', 'Local projects', 'Examples', 'Export & share')
+    const label = await el('[role=menu] .commandLabel')
+      .first()
+      .evaluate((el) => {
+        const { fontFamily, fontSize, fontWeight } = getComputedStyle(el)
+        return { fontFamily, fontSize, fontWeight }
+      })
+    assert.match(label.fontFamily, /^["']?Microsoft JhengHei UI/)
+    assert.equal(label.fontSize, '14px')
+    assert.equal(label.fontWeight, '400')
+    const shortcut = el('[role=menu] small').first()
+    assert.equal(await shortcut.evaluate((el) => getComputedStyle(el).fontSize), '13px')
+    assert.ok(
+      await el('[role=menu]')
+        .getByText(dict['Reopen closed tab'], { exact: true })
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      lang + ' reopen label fits beside the shortcut',
+    )
     if (lang === 'en') await shot('en-file')
     await menu('Local projects').click()
     await el('.file small').first().waitFor()

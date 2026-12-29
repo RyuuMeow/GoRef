@@ -24,9 +24,26 @@ import { tr } from './i18n'
 import { toolGroups, presets, readPins, type Pin } from './toolbar'
 import './toolSetup.css'
 
+export function StickyIcon() {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    >
+      <path d="M6 4h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V7q0-3 3-3ZM8 10V8h8v2M12 8v8M10.5 16h3" />
+    </svg>
+  )
+}
 export const toolIcons = {
   pen: Pencil,
   text: Type,
+  sticky: StickyIcon,
   erase: Eraser,
   eyedropper: Pipette,
   rectangle: Square,
@@ -44,6 +61,7 @@ export function toolNames() {
   return {
     pen: tr('Pen  P').split('  ')[0],
     text: tr('Text'),
+    sticky: tr('Sticky note'),
     erase: tr('Erase strokes  E').split('  ')[0],
     eyedropper: tr('Eyedropper'),
     rectangle: tr('Rectangle  R').split('  ')[0],

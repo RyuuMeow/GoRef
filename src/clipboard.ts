@@ -1,7 +1,8 @@
+import { lineRoute, routeBounds, labelWidth } from './routes.ts'
 import { tr } from './i18n.ts'
-import { bounds, inkScale, type Item } from './model.ts'
+import { bounds, inkScale, strokeSize, type Item } from './model.ts'
 import { uncrop } from './crop.ts'
-import { strokePattern, shapePaths } from './paths.ts'
+import { rectangleFill, strokePattern, shapePaths } from './paths.ts'
 import { pinPath } from './paint.ts'
 import { invoke } from '@tauri-apps/api/core'
 import { desktop } from './storage.ts'
@@ -20,10 +21,10 @@ export function plainText(tree: Item[]) {
 export function raster(tree: Item[]) {
   const visuals = tree.filter((a) => ['shape', 'ink', 'palette'].includes(a.kind))
   if (!visuals.length) return
-  const r = bounds(visuals)
+  const r = bounds(visuals.map(routeBounds))
   const pad = visuals.reduce(
     (n, a) =>
-      a.kind === 'palette' || a.crop ? n : Math.max(n, Math.ceil(((a.weight ?? 3) * inkScale(a)) / 2) + 1),
+      a.kind === 'palette' || a.crop ? n : Math.max(n, Math.ceil((strokeSize(a) * inkScale(a)) / 2) + 1),
     0,
   )
   const w = r.w + pad * 2,
@@ -35,6 +36,11 @@ export function raster(tree: Item[]) {
   const ctx = canvas.getContext('2d')!
   ctx.scale(canvas.width / w, canvas.height / h)
   ctx.translate(pad - r.x, pad - r.y)
+  paintVectors(ctx, visuals, scale)
+  return canvas
+}
+
+export function paintVectors(ctx: CanvasRenderingContext2D, visuals: Item[], scale: number) {
   for (const a of visuals) {
     const full = uncrop(a)
     ctx.save()
@@ -68,14 +74,35 @@ export function raster(tree: Item[]) {
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
       ctx.strokeStyle = a.color ?? '#000'
-      ctx.lineWidth = a.weight ?? 3
+      ctx.lineWidth = strokeSize(a)
       ctx.setLineDash(strokePattern(a)?.split(' ').map(Number) ?? [])
       if (a.kind === 'shape') {
         const { d, head } = shapePaths(full)
-        ctx.stroke(new Path2D(d))
+        const path = new Path2D(d)
+        const fill = rectangleFill(a)
+        if (fill) {
+          ctx.fillStyle = fill
+          ctx.fill(path)
+        }
+        ctx.stroke(path)
         if (head) {
           ctx.setLineDash([])
           ctx.stroke(new Path2D(head))
+        }
+        if (full.lineLabel) {
+          const { label } = lineRoute(full)
+          const width = labelWidth(full.lineLabel)
+          ctx.translate(label.x, label.y)
+          ctx.scale(a.strokeScale ?? 1, a.strokeScale ?? 1)
+          ctx.fillStyle = '#ffffff'
+          ctx.beginPath()
+          ctx.roundRect(-width / 2, -13, width, 26, 6)
+          ctx.fill()
+          ctx.fillStyle = '#22242a'
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.font = '500 15px "Segoe UI",sans-serif'
+          ctx.fillText(full.lineLabel, 0, 0, width - 12)
         }
       } else {
         ctx.beginPath()
@@ -85,7 +112,6 @@ export function raster(tree: Item[]) {
     }
     ctx.restore()
   }
-  return canvas
 }
 export async function publish(tree: Item[], token: string) {
   const ids = [...new Set(tree.flatMap((a) => (a.asset ? [a.asset.id] : [])))]

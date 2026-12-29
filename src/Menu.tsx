@@ -56,7 +56,9 @@ function FloatingMenu({
   useEffect(() => () => clearTimeout(timer.current), [])
   const rowHeight = webBuild && matchMedia('(any-pointer: coarse)').matches ? 40 : 28
   const wide = rows.some((c) => c?.[4] === 'closeOthers' || c?.[2] === 'Ctrl+Shift+M')
-  const width = Math.min(innerWidth - 8, wide ? 288 : 232)
+  // Leave space for the localized "Reopen closed tab" and Ctrl+Shift+T.
+  const reopen = webBuild && rows.some((c) => c?.[4] === 'recent' && c[2])
+  const width = Math.min(innerWidth - 8, reopen ? 304 : wide ? 288 : 232)
   const left = clamp(at.x, 4, innerWidth - width - 4)
   // On a short tablet a long menu should scroll, leaving its trigger tappable.
   const top = belowTrigger

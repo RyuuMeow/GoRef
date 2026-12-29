@@ -1,31 +1,21 @@
+import { lineRoute, labelWidth } from './routes.ts'
 import { uncrop } from './crop.ts'
-import { inkScale, intersects, pt, type Item, type Point, type Rect } from './model.ts'
+import { inkScale, strokeSize, intersects, type Item, type Point, type Rect } from './model.ts'
+export function rectangleFill(a: Item) {
+  return a.shape === 'rectangle' && a.fill && !a.fill.endsWith('00') ? a.fill : undefined
+}
 export function strokePattern(a: Item) {
-  const w = a.weight ?? 3
+  const w = strokeSize(a)
   return a.pattern === 'dashed'
     ? [4 * w, 2.5 * w].join(' ')
     : a.pattern === 'dotted'
       ? [0, 2.5 * w].join(' ')
       : undefined
 }
-// Use the same endpoints and arrow wings for drawing and marquee selection.
-function linePoints(a: Item) {
-  const start = pt(a.reverseX ? a.w : 0, a.reverseY ? a.h : 0)
-  const end = pt(a.w - start.x, a.h - start.y)
-  if (a.shape !== 'arrow') return { start, end }
-  const angle = Math.atan2(end.y - start.y, end.x - start.x)
-  const length = Math.min(Math.hypot(a.w, a.h) * 0.4, Math.max(9, (a.weight ?? 3) * 4))
-  const wing = (angle: number) => pt(end.x - length * Math.cos(angle), end.y - length * Math.sin(angle))
-  return { start, end, wings: [wing(angle - 0.52), wing(angle + 0.52)] }
-}
 export function shapePaths(a: Item) {
   if (a.shape === 'rectangle') return { d: 'M0 0 H' + a.w + ' V' + a.h + ' H0 Z', head: '' }
-  const { start, end, wings } = linePoints(a)
-  const coords = (p: Point) => p.x + ' ' + p.y
-  return {
-    d: 'M' + coords(start) + ' L' + coords(end),
-    head: wings ? ' M' + coords(wings[0]) + ' L' + coords(end) + ' L' + coords(wings[1]) : '',
-  }
+  const { d, head } = lineRoute(a)
+  return { d, head }
 }
 
 // Both arguments are in board coordinates. Clip the marquee to the visible
@@ -45,7 +35,7 @@ export function marqueeHits(a: Item, area: Rect) {
   }
   const full = uncrop(a)
   const scale = inkScale(a)
-  const radius = (a.weight ?? 3) / 2
+  const radius = strokeSize(a) / 2
   // Transform the marquee once, even for a long, resized pen stroke.
   left = (left - full.x) / scale
   top = (top - full.y) / scale
@@ -55,6 +45,7 @@ export function marqueeHits(a: Item, area: Rect) {
     const dx = Math.max(0, -right, left - full.w)
     const dy = Math.max(0, -bottom, top - full.h)
     if (dx * dx + dy * dy > radius * radius) return false
+    if (rectangleFill(a)) return true
     return left <= radius || top <= radius || right >= full.w - radius || bottom >= full.h - radius
   }
 
@@ -86,6 +77,17 @@ export function marqueeHits(a: Item, area: Rect) {
     for (let i = 1; i < points.length; i++) if (hit(points[i - 1], points[i])) return true
     return false
   }
-  const { start, end, wings } = linePoints(full)
-  return hit(start, end) || !!wings?.some((wing) => hit(end, wing))
+  const { points, end, wings, label } = lineRoute(full)
+  if (full.lineLabel) {
+    const s = full.strokeScale ?? 1
+    const half = (labelWidth(full.lineLabel) * s) / 2
+    if (
+      left <= label.x + half &&
+      right >= label.x - half &&
+      top <= label.y + 14 * s &&
+      bottom >= label.y - 14 * s
+    )
+      return true
+  }
+  return points.some((p, i) => i > 0 && hit(points[i - 1], p)) || wings.some((wing) => hit(end, wing))
 }

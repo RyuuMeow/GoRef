@@ -2,6 +2,9 @@ import { tr, localized } from './i18n.ts'
 export type Point = { x: number; y: number }
 export type Rect = Point & { w: number; h: number }
 export type View = Point & { z: number }
+export type Routing = 'straight' | 'elbow' | 'curve'
+export type Side = 'top' | 'right' | 'bottom' | 'left'
+export type Anchor = { id: string; side: Side }
 export type Shape = 'rectangle' | 'line' | 'arrow'
 export type Kind =
   | 'box'
@@ -19,7 +22,8 @@ export type Kind =
   | 'pdf'
   | 'file'
 export type PlaceTool = 'palette' | 'markdown' | 'mindmap'
-export type Tool = Shape | PlaceTool | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'erase' | 'eyedropper'
+export type Tool =
+  Shape | PlaceTool | 'box' | 'select' | 'pan' | 'pen' | 'text' | 'sticky' | 'erase' | 'eyedropper'
 export type Clip = { start: number; end: number; name: string }
 export type Asset = { id: string; name: string; size: number; missing: boolean; linked?: boolean }
 export type Pattern = 'solid' | 'dashed' | 'dotted'
@@ -46,6 +50,14 @@ export type Item = Rect & TextEffects & {
   grayscale?: boolean
   parent?: string
   shape?: Shape
+  // Store the two endpoints as before, so unbound lines and older readers still work.
+  routing?: Routing
+  noteBranch?: boolean
+  startAnchor?: Anchor
+  endAnchor?: Anchor
+  lineLabel?: string
+  // Auto-sized rich text with a separate background color.
+  paper?: string
   reverseX?: boolean
   reverseY?: boolean
   topics?: import('./documents.ts').Topic[]
@@ -61,6 +73,9 @@ export type Item = Rect & TextEffects & {
   runs?: Run[]
   color?: string
   weight?: number
+  // Paint scale leaves endpoints in board coordinates and the tool width unchanged.
+  strokeScale?: number
+  fill?: string
   script?: boolean
   family?: string
   pattern?: Pattern
@@ -273,6 +288,7 @@ export const resizable = (a: Item) =>
     'markdown',
     'mindmap',
   ].includes(a.kind)
+export const strokeSize = (a: Item) => (a.weight ?? 3) * (a.strokeScale ?? 1)
 export const inkScale = (a: Item) => (a.kind === 'ink' ? (a.inkScale ?? 1) : 1)
 export const textScale = (a: Item) => (a.kind === 'text' ? (a.textScale ?? 1) : 1)
 export function scaleSize(a: Item, scale: number) {

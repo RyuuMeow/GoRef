@@ -1,8 +1,8 @@
 import { drawFileTile, filePreview, cachedFilePreview } from './filePreview'
 import { isDocument } from './documents'
-import { bounds, type Board, type Item } from './model.ts'
+import { bounds, type Rect, type Board, type Item } from './model.ts'
 import { topLayers } from './layers.ts'
-import { raster } from './clipboard.ts'
+import { paintVectors, raster } from './clipboard.ts'
 import { words } from './output.ts'
 import { previewPixels } from './performance.ts'
 import { resolution } from './framing.ts'
@@ -105,19 +105,20 @@ async function exportMedia(a: Item, media: Drawable | undefined, scale: number, 
   return media
 }
 
-export async function boardCanvas(board: Board, background = false, edge = EDGE, transparent = false) {
+export async function boardCanvas(board: Board, background = false, edge = EDGE, transparent = false, frame?: Rect) {
   const items = topLayers(board.items.filter((a) => !a.parent)).reverse()
   if (!items.length) return
-  const r = bounds(items)
-  const scale = (edge - 16) / Math.max(1, r.w, r.h)
+  const r = frame ?? bounds(items)
+  const margin = frame ? 0 : 8
+  const scale = (edge - margin * 2) / Math.max(1, r.w, r.h)
   const canvas = document.createElement('canvas')
-  canvas.width = Math.min(edge, Math.ceil(r.w * scale) + 16)
-  canvas.height = Math.min(edge, Math.ceil(r.h * scale) + 16)
+  canvas.width = Math.min(edge, Math.max(1, Math.ceil(r.w * scale)) + margin * 2)
+  canvas.height = Math.min(edge, Math.max(1, Math.ceil(r.h * scale)) + margin * 2)
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = getComputedStyle(document.querySelector('.board') ?? document.body).backgroundColor
   if (ctx.fillStyle === 'rgba(0, 0, 0, 0)') ctx.fillStyle = '#e4e6e9'
   if (!transparent) ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.translate(8, 8)
+  ctx.translate(margin, margin)
   ctx.scale(scale, scale)
   ctx.translate(-r.x, -r.y)
   const nodes = new Map(
@@ -159,6 +160,12 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
   const scratch = document.createElement('canvas')
   for (const a of items) {
     if (Math.max(a.w, a.h) * scale < 0.4) continue
+    if (frame && ['shape', 'ink', 'palette'].includes(a.kind)) {
+      paintVectors(ctx, [a], scale)
+      continue
+    }
+    // A tight crop can cover only a few pixels of a huge object.
+    const drawScale = frame ? Math.min(scale, 4096 / Math.max(a.w, a.h)) : scale
     ctx.save()
     ctx.translate(a.x, a.y)
     try {
@@ -191,13 +198,13 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
         isDocument(a) && edge > EDGE && !a.asset?.missing
           ? await (
               await import('./documentExport')
-            ).documentCanvas(a, Math.max(128, Math.ceil(Math.max(a.w, a.h) * scale)))
+            ).documentCanvas(a, Math.max(128, Math.ceil(Math.max(a.w, a.h) * drawScale)))
           : a.kind === 'text'
-            ? words(a, Math.min(scale * 2, 2))
+            ? words(a, frame ? drawScale : Math.min(scale * 2, 2))
             : ['shape', 'ink', 'palette'].includes(a.kind)
               ? raster([a])
               : edge > EDGE
-                ? await exportMedia(a, images.get(a.id), scale, board)
+                ? await exportMedia(a, images.get(a.id), drawScale, board)
                 : images.get(a.id)
       if (!image) {
         fallback(a, ctx)
@@ -217,8 +224,8 @@ export async function boardCanvas(board: Board, background = false, edge = EDGE,
             ? image.naturalHeight
             : image.height
       // Isolate cross-origin frames so a blocked image cannot taint the whole board.
-      scratch.width = Math.max(1, Math.ceil(a.w * scale))
-      scratch.height = Math.max(1, Math.ceil(a.h * scale))
+      scratch.width = Math.max(1, Math.ceil(a.w * drawScale))
+      scratch.height = Math.max(1, Math.ceil(a.h * drawScale))
       const part = scratch.getContext('2d', { willReadFrequently: true })!
       if (a.kind === 'model' && board.canvas?.modelBackground) {
         part.fillStyle = board.canvas.modelBackground

@@ -14,6 +14,7 @@ export const accents = localized(() => ({
 export type BoxOpenMode = 'page' | 'tab' | 'expand'
 export type AppPrefs = {
   boxOpen: BoxOpenMode
+  hasStickyToolPrefs: boolean
   toolbar: Pin[]
   toolbarSide: 'left' | 'right'
   autoHideToolbar: boolean
@@ -45,12 +46,15 @@ export type AppPrefs = {
   gifHover: boolean
   videoClick: boolean
   continuousTools: boolean
+  enterNewline: boolean
+  scalePlacement: boolean
   quick: boolean
 }
 export type Settings = AppPrefs &
   CanvasPrefs & { mode: Mode; name: string; project: string; count: number; tabsBlocked?: boolean }
 export type Update = Partial<CanvasPrefs & AppPrefs & { mode: Mode }>
 export const appDefault: AppPrefs = {
+  hasStickyToolPrefs: true,
   toolbar: originalPins,
   toolbarSide: 'left',
   autoHideToolbar: false,
@@ -83,6 +87,8 @@ export const appDefault: AppPrefs = {
   gifHover: false,
   videoClick: true,
   continuousTools: true,
+  enterNewline: true,
+  scalePlacement: true,
   quick: true,
 }
 export const canvasDefault: CanvasPrefs = {
@@ -125,14 +131,15 @@ export function canvasPrefs(value?: Partial<CanvasPrefs>): CanvasPrefs {
 }
 export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
   const formats = v.colorFormats
-  const toolbar = readPins(v.toolbar)
-  // Only upgrade the old, uncustomized toolbar. Once preferences have been
-  // saved with the eyedropper settings, hiding the tool remains permanent.
+  // Offer the new note tool once, including on customized toolbars. Keep
+  // subsequent choices to hide it and all other custom pins intact.
+  const saved = readPins(v.toolbar)
+  const toolbar = v.hasStickyToolPrefs ? saved : readPins([...saved, 'sticky'])
   const oldDefault =
-    formats === undefined &&
-    toolbar.length === originalPins.length - 1 &&
-    originalPins.every((k) => k === 'eyedropper' || toolbar.includes(k))
+    toolbar.every((k) => originalPins.includes(k)) &&
+    originalPins.every((k) => toolbar.includes(k) || (k === 'eyedropper' && formats === undefined))
   return {
+    hasStickyToolPrefs: true,
     toolbar: oldDefault ? originalPins : toolbar,
     toolbarSide: v.toolbarSide === 'right' ? 'right' : appDefault.toolbarSide,
     autoHideToolbar: v.autoHideToolbar === true,
@@ -171,6 +178,8 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     gifHover: v.gifHover === true,
     videoClick: v.videoClick !== false,
     continuousTools: v.continuousTools !== false,
+    enterNewline: v.enterNewline !== false,
+    scalePlacement: v.scalePlacement !== false,
     quick: v.quick !== false,
   }
 }

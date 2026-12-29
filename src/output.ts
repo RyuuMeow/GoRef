@@ -56,17 +56,53 @@ export function words(a: Item, scale = 2) {
   ctx.translate(full.x - a.x, full.y - a.y)
   ctx.scale(textScale(a), textScale(a))
   ctx.textBaseline = 'alphabetic'
+  const widthLimit = full.w / textScale(a) - 36
+  if (a.paper) {
+    ctx.fillStyle = a.paper
+    ctx.beginPath()
+    ctx.roundRect(0, 0, full.w / textScale(a), full.h / textScale(a), 12)
+    ctx.fill()
+    ctx.translate(18, 14)
+  }
   const lines: ReturnType<typeof runsOf>[] = [[]]
+  let widthUsed = 0
   for (const run of runsOf(a)) {
     for (const [i, text] of run.text.split('\n').entries()) {
-      if (i) lines.push([])
-      lines.at(-1)!.push({ ...run, text })
+      if (i) {
+        lines.push([])
+        widthUsed = 0
+      }
+      if (!a.paper) {
+        lines.at(-1)!.push({ ...run, text })
+        continue
+      }
+      ctx.font = runFont(run)
+      let chunk = ''
+      for (const char of text) {
+        const advance = ctx.measureText(char).width
+        if (widthUsed && widthUsed + advance > widthLimit) {
+          if (chunk) lines.at(-1)!.push({ ...run, text: chunk })
+          lines.push([])
+          chunk = ''
+          widthUsed = 0
+        }
+        chunk += char
+        widthUsed += advance
+      }
+      lines.at(-1)!.push({ ...run, text: chunk })
     }
   }
   let y = 0
   for (const line of lines) {
     const height = Math.max(a.weight ?? 24, ...line.map((r) => r.weight))
     let x = 0
+    if (a.paper) {
+      const width = line.reduce((sum, run) => {
+        ctx.font = runFont(run)
+        return sum + ctx.measureText(run.text).width
+      }, 0)
+      x = (widthLimit - width) / 2
+    }
     for (const run of line) {
       ctx.font = runFont(run)
       ctx.fillStyle = run.color

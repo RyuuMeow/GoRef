@@ -1,5 +1,5 @@
 import { tr } from './i18n.ts'
-import { item, pt, rect, type Item, type Point } from './model.ts'
+import { item, pt, rect, strokeSize, type Item, type Point } from './model.ts'
 import type { StrokePrefs } from './toolPrefs.ts'
 
 // Smooth by distance travelled on screen, independent of input sample rate.
@@ -47,9 +47,12 @@ export function smoothPath(path: Point[], radius: number) {
 
 // One gesture has a stable object ID and captures its brush settings at pen down.
 // Only the final, stabilized local points are kept in the project.
-export function beginStroke(first: Point, brush: StrokePrefs, amount: number, zoom: number) {
+export function beginStroke(first: Point, brush: StrokePrefs, amount: number, zoom: number, scale = 1) {
   const path = [first]
-  const base = item('ink', tr('Freehand strokes'), rect(0, 0, 1, 1), brush)
+  const base = item('ink', tr('Freehand strokes'), rect(0, 0, 1, 1), {
+    ...brush,
+    ...(scale !== 1 && { strokeScale: scale }),
+  })
   function append(p: Point) {
     const last = path[path.length - 1]
     if (p.x !== last.x || p.y !== last.y) path.push(p)
@@ -73,7 +76,7 @@ export function inkWithPath(base: Item, points: Point[]): Item {
     t = Math.min(t, p.y)
     b = Math.max(b, p.y)
   }
-  const size = base.weight!
+  const size = strokeSize(base)
   const bounds = rect(l - size / 2, t - size / 2, r - l + size, b - t + size)
   const local = points.map((p) => pt(p.x - bounds.x, p.y - bounds.y))
   // Round caps on a zero-length segment make a tap a visible dot.

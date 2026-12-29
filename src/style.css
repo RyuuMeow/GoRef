@@ -1054,6 +1054,9 @@ input.inlineName[type='text'] {
 .stroke polyline {
   pointer-events: stroke;
 }
+.node.shape .stroke path.filled {
+  pointer-events: painted;
+}
 .placePreview,
 .boxPreview {
   position: absolute;

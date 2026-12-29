@@ -124,7 +124,43 @@ export function retext(a: Item, text: string) {
     ...cut(runs, old.length - right),
   ])
 }
+export const emptyNote = { w: 112, h: 56 }
+export function paperStyle(a: Item) {
+  if (!a.paper) return
+  const scale = textScale(a)
+  return { width: a.w / scale, minWidth: 0, minHeight: a.h / scale, backgroundColor: a.paper }
+}
+function measurePaper(a: Item) {
+  // Use the same line breaking and fallback fonts as the editor, including CJK.
+  const el = document.createElement('div')
+  const scale = textScale(a)
+  el.className = 'words stickyPaper'
+  Object.assign(el.style, {
+    position: 'fixed',
+    visibility: 'hidden',
+    pointerEvents: 'none',
+    left: '0',
+    top: '0',
+    width: 'max-content',
+    minWidth: emptyNote.w + 'px',
+    maxWidth: '320px',
+    minHeight: emptyNote.h + 'px',
+    fontSize: a.weight + 'px',
+    fontFamily: fontFamily(a),
+  })
+  for (const run of runsOf(a)) {
+    const span = document.createElement('span')
+    Object.assign(span.style, typeStyle(run), { fontSize: run.weight + 'px', fontFamily: fontFamily(run) })
+    span.textContent = run.text
+    el.append(span)
+  }
+  document.body.append(el)
+  const { width, height } = el.getBoundingClientRect()
+  el.remove()
+  return { ...a, w: Math.ceil(width) * scale, h: Math.ceil(height) * scale }
+}
 export function measure(a: Item) {
+  if (a.paper) return measurePaper(a)
   // Detached canvases don't inherit the page language. Give measurement
   // and the text editor the same fallback font when a family is missing.
   const canvas = document.createElement('canvas')

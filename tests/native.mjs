@@ -1124,7 +1124,7 @@ try {
     await page.mouse.click(340, 320)
     await page.keyboard.type('GoRef')
     await page.keyboard.insertText(' 原生輸入')
-    await page.keyboard.press('Enter')
+    await page.keyboard.press('Control+Enter')
     assert.equal(await page.locator('.node.text').textContent(), 'GoRef 原生輸入')
     await page.keyboard.press('Control+z')
     await page.locator('.empty').waitFor()

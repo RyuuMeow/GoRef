@@ -1,3 +1,4 @@
+import { routeBounds } from './routes.ts'
 import type { Board, Item, Rect, View } from './model.ts'
 import { colorFormats, pinCard } from './paint.ts'
 
@@ -75,7 +76,7 @@ export function viewportIndex(layers: Item[], labels?: Map<string, Rect>) {
   const fixed: number[] = []
   const cell = (n: number) => Math.floor(n / 512)
   layers.forEach((item, i) => {
-    const a = item.colorPin ? (labels?.get(item.id) ?? pinCard(item, colorFormats)) : item
+    const a = item.colorPin ? (labels?.get(item.id) ?? pinCard(item, colorFormats)) : routeBounds(item)
     const x0 = cell(a.x),
       x1 = cell(a.x + a.w),
       y0 = cell(a.y),

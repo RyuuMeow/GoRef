@@ -116,6 +116,12 @@ Hold <kbd>Alt</kbd> and drag with the left, middle, or right button to orbit, pa
 
 ## What's new
 
+### [v1.15.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.0) Sticky notes, connections and the Windows CLI
+
+- **Link your ideas.** Click the arrow beside a sticky note to preview a new branch, then click to place it. Drag to an existing object to connect it. Double-click the line to add a label. Choose a straight, elbow or curved path.
+- **Draw at any zoom.** Click twice or drag to draw lines, arrows and rectangles. Set rectangle fill and opacity in QuickBar. New strokes match the current zoom. Enter adds a line in text and notes. Ctrl + Enter finishes editing.
+- **Windows installer.** Open **Settings → AI & CLI** to add the [GoRef Skill](skills/goref/SKILL.md). Read-only access lets local programs inspect open boards, read Markdown and export video frames or PDF pages. Choose **Edit** to allow changes or **Off** to disable access. The portable app omits the CLI and Skill files.
+
 ### [v1.14.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.1) Linked projects and tool settings
 
 - **Linked projects on Windows.** Pasted images and captured frames now stay in the `.goref` file. Open an older project and choose **Save** or **Save As** to embed available files generated in its `.goref.media` folder. GoRef keeps ordinary links, missing paths and the original folder.
