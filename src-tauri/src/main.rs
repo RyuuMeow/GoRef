@@ -960,6 +960,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             automation::cli_connect,
             automation::cli_access,
+            automation::cli_pending,
             automation::cli_reply,
             export::crop_movie,
             export::export_media,

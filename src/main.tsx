@@ -171,6 +171,8 @@ import './canvasTools.css'
 // Only the web build loads the browser adapters. The editor, toolbar,
 // tab strip, panels, menus and settings stay shared with the Windows app.
 // Inline the build flag at the import so Vite skips web assets entirely on Windows.
+const automation =
+  !import.meta.env.VITE_GOREF_WEB && desktop && win?.label === 'main' ? await import('./automation') : undefined
 const browser = import.meta.env.VITE_GOREF_WEB ? await import('./web/browser') : undefined
 async function syncLocale() {
   const locale = desktop ? await invoke<string>('system_locale').catch(() => '') : ''
@@ -4681,6 +4683,20 @@ function App() {
       dirty,
     },
   )
+  automation?.bind({
+    tabs,
+    blocked: !!(editLocked || draft || docs.active || renaming || pendingLine || placing),
+    preview: previewPrefs,
+    apply: (next) => {
+      commit(next)
+      S(ids.filter((id) => next.items.some((a) => a.id === id && a.parent === scope)))
+    },
+    select: pick,
+    history,
+  })
+  useEffect(() => {
+    void automation?.connect().catch(error)
+  }, [tabs])
   // Include a note that is still being typed in the local copy only. Escape
   // will put the original board back without adding an undo step.
   const recoveryBoard = useMemo(() => {

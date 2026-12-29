@@ -61,6 +61,39 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
     </div>
   )
 }
+function CliAccess() {
+  type Mode = 'off' | 'read' | 'edit'
+  const [value, setValue] = useState<Mode>()
+  const [failure, setFailure] = useState(false)
+  function access(mode?: Mode) {
+    setFailure(false)
+    void invoke<Mode>('cli_access', { mode })
+      .then(setValue)
+      .catch(() => {
+        setFailure(true)
+        setValue(undefined)
+      })
+  }
+  useEffect(() => access(), [])
+  return (
+    <>
+      {value && (
+        <Segment<Mode>
+          name={tr('Local CLI access')}
+          options={[
+            ['off', tr('Off')],
+            ['read', tr('Read only')],
+            ['edit', tr('Edit')],
+          ]}
+          value={value}
+          change={access}
+        />
+      )}
+      {failure && <p>{tr('Could not access CLI settings')}</p>}
+      {value && <p>{tr('When enabled, programs running under your Windows account can access open projects. This setting persists after restart.')}</p>}
+    </>
+  )
+}
 function Segment<T extends string | number | boolean>({
   name,
   options,
@@ -704,6 +737,7 @@ export function SettingsPanel({
                 />
               </>
             )}
+            {!webBuild && desktop && <CliAccess />}
             <h4>{tr('Canvas and tools')}</h4>
             <Toggle
               name={tr('Keep tools active after use')}

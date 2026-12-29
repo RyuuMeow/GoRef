@@ -266,6 +266,25 @@ pub fn cli_access(
     Ok(permission())
 }
 #[tauri::command]
+pub fn cli_pending(window: WebviewWindow, state: State<Automation>, id: String) -> bool {
+    window.label() == "main"
+        && state
+            .0
+            .lock()
+            .unwrap()
+            .session
+            .as_ref()
+            .is_some_and(|session| {
+                session
+                    .work
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|pending| pending.0 == id)
+            })
+}
+
+#[tauri::command]
 pub fn cli_reply(
     window: WebviewWindow,
     state: State<Automation>,
