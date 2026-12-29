@@ -259,7 +259,7 @@ export function useTouch(input: Input) {
       (pinRow ||
         input.tool === 'eyedropper' ||
         (drawing && !options.pencil) ||
-        el.closest('.corner,.shapeHandle,[data-crop-item],[data-branch]'))
+        el.closest('.corner,.shapeHandle,[data-paper-edge],[data-crop-item],[data-branch]'))
     ) {
       g.mode = 'native'
       input.down(e)

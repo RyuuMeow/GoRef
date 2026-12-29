@@ -312,6 +312,7 @@ function parse(info: Loaded) {
           !/^#[0-9a-f]{8}$/i.test(a.fill))) ||
       (a.paper !== undefined &&
         (a.kind !== 'text' || typeof a.paper !== 'string' || !/^#[0-9a-f]{6}$/i.test(a.paper))) ||
+      (a.fixedPaperWidth !== undefined && (!a.paper || a.fixedPaperWidth !== true)) ||
       (a.noteBranch !== undefined &&
         (a.kind !== 'shape' || a.shape !== 'arrow' || typeof a.noteBranch !== 'boolean')) ||
       ((a.startAnchor !== undefined ||

@@ -14,6 +14,31 @@
     inset 0 0 0 1px #16191e12,
     0 1px 3px #16191e14;
 }
+/* Leave the corners for proportional scaling and the outer buttons for branches. */
+.frame [data-paper-edge] {
+  position: absolute;
+  inset-block: 6px;
+  width: 14px;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.frame [data-paper-edge='w'] {
+  left: -7px;
+}
+.frame [data-paper-edge='e'] {
+  right: -7px;
+}
+.frame [data-paper-edge]::before {
+  content: '';
+  width: 6px;
+  height: min(18px, 100%);
+  border-radius: 3px;
+  border: 1px solid var(--bg);
+  background: var(--mint);
+}
 .draft.words.stickyPaper {
   position: absolute;
   z-index: 3;
@@ -120,6 +145,10 @@ button.paperColor > span {
   z-index: 5;
 }
 @media (pointer: coarse) {
+  .frame [data-paper-edge] {
+    width: 24px;
+    margin-inline: -5px;
+  }
   .branchButton {
     width: 32px;
     height: 32px;

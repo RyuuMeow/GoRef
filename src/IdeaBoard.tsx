@@ -94,7 +94,8 @@ export function Ports({
           )
         const n = outward[side]
         const dir = branchOffset(items, { id: a.id, side })
-        const q = shift(p, n, 22)
+        // Leave room for a finger on the note's width handle.
+        const q = shift(p, n, touch && n.x ? 36 : 22)
         return (
           <span
             key={side}

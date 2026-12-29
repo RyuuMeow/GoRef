@@ -171,6 +171,30 @@ try {
   const beforeScale = await sampleSize()
   const second = await notes.nth(1).boundingBox()
   await page.mouse.click(second.x + 40, second.y + 35)
+  // Resize from either side without scaling text or detaching the arrow.
+  const edge = (side) => find('[data-paper-edge="' + side + '"]')
+  const [rx, ry] = await side(1, 'right')
+  await drag(rx, ry, rx - 150, ry + 12)
+  const narrow = await notes.nth(1).boundingBox()
+  assert.ok(Math.abs(narrow.width - (second.width - 150)) < 1 && narrow.height > second.height)
+  assert.ok(Math.abs(narrow.x - second.x) < 1)
+  const [lx, ly] = await side(1, 'left')
+  await drag(lx, ly, lx - 250, ly)
+  const wide = await notes.nth(1).boundingBox()
+  assert.ok(Math.abs(wide.x + wide.width - narrow.x - narrow.width) < 1)
+  assert.ok(Math.abs(wide.width - (narrow.width + 250)) < 1)
+  const { data: widthData, items: resized } = await save()
+  const manual = resized.find((a) => a.fixedPaperWidth)
+  assert.equal(manual.textScale, 1)
+  const connection = resized.find((a) => a.endAnchor?.id === manual.id)
+  assert.ok(Math.abs(connection.x + connection.w - manual.x) < 1)
+  await shot('manual-width')
+  await page.keyboard.press('Control+z')
+  assert.ok(Math.abs((await sampleSize()).width - narrow.width) < 1)
+  await notes.nth(1).click()
+  await edge('e').dblclick()
+  assert.deepEqual(await sampleSize(), beforeScale)
+  await notes.nth(1).click()
   const corner = await find('.corner.c3').boundingBox()
   const x = corner.x + corner.width / 2,
     y = corner.y + corner.height / 2
@@ -218,6 +242,21 @@ try {
   assert.equal(await find('.lineCaption').count(), 0)
   await page.keyboard.press('Control+z')
   await find('.lineCaption').waitFor()
+  // Reopen a manually sized note and replace the content with a short line.
+  await page.keyboard.press('Control+t')
+  await find('.empty').waitFor()
+  await find('input[accept=".goref"]').setInputFiles({
+    name: '便條寬度.goref',
+    mimeType: 'application/octet-stream',
+    buffer: widthData,
+  })
+  await find('.lineCaption').waitFor()
+  const restored = await notes.nth(1).boundingBox()
+  await notes.nth(1).dblclick()
+  await find('.draft.stickyPaper').waitFor()
+  await page.keyboard.press('Control+a')
+  await type('短句')
+  assert.ok(Math.abs((await notes.nth(1).boundingBox()).width - restored.width) < 1)
   assert.deepEqual(errors, [])
   console.log(
     'Notes, shared anchors, curves, elbows, labels, preferences, undo and project round-trip passed',
@@ -315,9 +354,28 @@ try {
   await tablet.keyboard.press('Control+Enter')
   await tablet.locator('[data-branch=right]').waitFor()
   assert.equal(await tablet.locator('.branchButton').count(), 4)
+  const tabletNote = tablet.locator('.node.text .stickyPaper').first()
+  const original = await tabletNote.boundingBox()
+  const session = await tablet.context().newCDPSession(tablet)
+  const touch = (type, dx) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        dx === undefined
+          ? []
+          : [{ x: original.x + original.width + dx, y: original.y + original.height / 2 }],
+    })
+  await touch('touchStart', 0)
+  await touch('touchMove', 84)
+  await touch('touchEnd')
+  await session.detach()
+  const stretched = await tabletNote.boundingBox()
+  assert.ok(Math.abs(stretched.width - original.width - 84) < 1)
   await tablet.locator('[data-branch=right]').tap()
   await tablet.locator('.connectionPreview').waitFor()
-  await tablet.touchscreen.tap(530, 248)
+  const linked = await tablet.locator('.connectionPreview .stickyOutline').boundingBox()
+  assert.ok(Math.abs(linked.width - stretched.width) < 1)
+  await tablet.touchscreen.tap(660, 248)
   await tablet.locator('.draft.stickyPaper').waitFor()
   await tablet.keyboard.insertText('晚風')
   await tablet.keyboard.press('Control+Enter')

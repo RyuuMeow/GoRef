@@ -153,7 +153,10 @@ function patch(original: Item, set: Args, get: Lookup, measureText: typeof measu
     check(!/[\x00-\x1f]/.test(a.family), 'Invalid font')
     a.script = a.family === 'Caveat'
   }
-  if (set.paper !== undefined) a.paper = set.paper === null ? undefined : color(set.paper)
+  if (set.paper !== undefined) {
+    a.paper = set.paper === null ? undefined : color(set.paper)
+    if (!a.paper) delete a.fixedPaperWidth
+  }
   if (set.text !== undefined) {
     const text = string(set.text, maxNote)
     if (a.kind === 'text') Object.assign(a, retext(a, text))

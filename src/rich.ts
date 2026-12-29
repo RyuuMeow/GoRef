@@ -141,9 +141,9 @@ function measurePaper(a: Item) {
     pointerEvents: 'none',
     left: '0',
     top: '0',
-    width: 'max-content',
+    width: a.fixedPaperWidth ? a.w / scale + 'px' : 'max-content',
     minWidth: emptyNote.w + 'px',
-    maxWidth: '320px',
+    maxWidth: a.fixedPaperWidth ? 'none' : '320px',
     minHeight: emptyNote.h + 'px',
     fontSize: a.weight + 'px',
     fontFamily: fontFamily(a),
@@ -157,7 +157,14 @@ function measurePaper(a: Item) {
   document.body.append(el)
   const { width, height } = el.getBoundingClientRect()
   el.remove()
-  return { ...a, w: Math.ceil(width) * scale, h: Math.ceil(height) * scale }
+  return { ...a, w: a.fixedPaperWidth ? a.w : Math.ceil(width) * scale, h: Math.ceil(height) * scale }
+}
+// Only the wrap width changes. Keep the opposite side stationary even at the minimum.
+export function resizePaper(a: Item, edge: string, dx: number) {
+  const left = edge === 'w'
+  const w = Math.max(emptyNote.w * textScale(a), a.w + (left ? -dx : dx))
+  if (w === a.w) return a
+  return measurePaper({ ...a, fixedPaperWidth: true, w, x: left ? a.x + a.w - w : a.x })
 }
 export function measure(a: Item) {
   if (a.paper) return measurePaper(a)
