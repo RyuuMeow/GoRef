@@ -15,7 +15,7 @@ pub struct Workspace {
     channel: String,
 }
 
-fn profile() -> PathBuf {
+pub(crate) fn profile() -> PathBuf {
     std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
