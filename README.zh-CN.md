@@ -116,6 +116,10 @@ GoRef 适用于 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。�
 
 ## 版本新功能
 
+### [v1.15.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.1) 便签宽度与分支方向
+
+选中便签后，拖动左边或右边可固定宽度，文字会自动换行。双击侧边手柄可恢复自动宽度。快速添加的便签会沿用手动设置的宽度，并固定连接到对侧。例如从右边添加，就会连接到新便签的左侧。
+
 ### [v1.15.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.15.0) 便签、连线与 Windows CLI
 
 - **串联想法。** 点击便签旁的箭头预览新分支，再次点击即可放置。直接拖到已有对象即可连接。线条和箭头都可选直线、折线或曲线，双击线条即可添加文字。

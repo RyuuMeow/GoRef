@@ -1,5 +1,17 @@
 # GoRef changelog
 
+## 1.15.1
+
+Sticky notes now give you more control over text wrapping and connections on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).
+
+- **Set the width.** Select a note and drag its left or right edge. The text keeps its size, wraps to fit and adjusts the note's height. Double-click either side handle to restore automatic width. Dragging a corner still scales the entire note.
+- **Keep your layout.** GoRef saves the width with the project and uses it for new branches. On touchscreens, the branch arrows sit farther away from the width handles.
+- **Connect to the opposite edge.** Click the right arrow to connect to the new note's left edge, or the bottom arrow to connect to its top. The endpoint stays on that edge throughout the preview and placement. You can still drag a connection to any port on an existing object.
+
+### Windows downloads
+
+Choose `GoRef_1.15.1_x64-setup.exe` for the app, CLI, Skill and optional Explorer thumbnails. Choose `GoRef_1.15.1_x64-portable.exe` for the standalone app without the companion files. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.15.0
 
 GoRef 1.15.0 adds connected sticky notes on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/). The Windows installer also includes a local command-line tool and a Skill for AI agents.

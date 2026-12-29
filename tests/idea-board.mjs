@@ -29,13 +29,14 @@ const type = async (s) => {
 const shot = async (name) => {
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/' + name + '.png' })
 }
-const side = async (index, side) => {
-  const r = await notes.nth(index).boundingBox()
+const edgePoint = async (element, side) => {
+  const r = await element.boundingBox()
   return [
     r.x + r.width * (side === 'right' ? 1 : side === 'left' ? 0 : 0.5),
     r.y + r.height * (side === 'bottom' ? 1 : side === 'top' ? 0 : 0.5),
   ]
 }
+const side = (index, side) => edgePoint(notes.nth(index), side)
 async function save() {
   const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')])
   const data = await readFile(await download.path())
@@ -171,6 +172,30 @@ try {
   const beforeScale = await sampleSize()
   const second = await notes.nth(1).boundingBox()
   await page.mouse.click(second.x + 40, second.y + 35)
+  // Resize from either side without scaling text or detaching the arrow.
+  const edge = (side) => find('[data-paper-edge="' + side + '"]')
+  const [rx, ry] = await side(1, 'right')
+  await drag(rx, ry, rx - 150, ry + 12)
+  const narrow = await notes.nth(1).boundingBox()
+  assert.ok(Math.abs(narrow.width - (second.width - 150)) < 1 && narrow.height > second.height)
+  assert.ok(Math.abs(narrow.x - second.x) < 1)
+  const [lx, ly] = await side(1, 'left')
+  await drag(lx, ly, lx - 250, ly)
+  const wide = await notes.nth(1).boundingBox()
+  assert.ok(Math.abs(wide.x + wide.width - narrow.x - narrow.width) < 1)
+  assert.ok(Math.abs(wide.width - (narrow.width + 250)) < 1)
+  const { data: widthData, items: resized } = await save()
+  const manual = resized.find((a) => a.fixedPaperWidth)
+  assert.equal(manual.textScale, 1)
+  const connection = resized.find((a) => a.endAnchor?.id === manual.id)
+  assert.ok(Math.abs(connection.x + connection.w - manual.x) < 1)
+  await shot('manual-width')
+  await page.keyboard.press('Control+z')
+  assert.ok(Math.abs((await sampleSize()).width - narrow.width) < 1)
+  await notes.nth(1).click()
+  await edge('e').dblclick()
+  assert.deepEqual(await sampleSize(), beforeScale)
+  await notes.nth(1).click()
   const corner = await find('.corner.c3').boundingBox()
   const x = corner.x + corner.width / 2,
     y = corner.y + corner.height / 2
@@ -218,6 +243,21 @@ try {
   assert.equal(await find('.lineCaption').count(), 0)
   await page.keyboard.press('Control+z')
   await find('.lineCaption').waitFor()
+  // Reopen a manually sized note and replace the content with a short line.
+  await page.keyboard.press('Control+t')
+  await find('.empty').waitFor()
+  await find('input[accept=".goref"]').setInputFiles({
+    name: '便條寬度.goref',
+    mimeType: 'application/octet-stream',
+    buffer: widthData,
+  })
+  await find('.lineCaption').waitFor()
+  const restored = await notes.nth(1).boundingBox()
+  await notes.nth(1).dblclick()
+  await find('.draft.stickyPaper').waitFor()
+  await page.keyboard.press('Control+a')
+  await type('短句')
+  assert.ok(Math.abs((await notes.nth(1).boundingBox()).width - restored.width) < 1)
   assert.deepEqual(errors, [])
   console.log(
     'Notes, shared anchors, curves, elbows, labels, preferences, undo and project round-trip passed',
@@ -292,6 +332,36 @@ try {
   await button('便條紙').click()
   assert.equal(await find('.paperColor>span').evaluate((e) => e.style.backgroundColor), 'rgb(183, 232, 215)')
   console.log('Quick drag to an image, reattaching, detaching and paper color across tabs passed')
+  // Place each branch far enough off-axis that the nearest side would be different.
+  await page.mouse.click(605, 416)
+  await type('起點')
+  await page.keyboard.press('v')
+  const branches = [
+    ['top', 'bottom', 1060, 298],
+    ['right', 'left', 945, 720],
+    ['bottom', 'top', 270, 600],
+    ['left', 'right', 395, 170],
+  ]
+  for (const [from, to, x, y] of branches) {
+    await page.mouse.move(...(await side(0, from)))
+    await find('[data-branch=' + from + ']').click()
+    await page.mouse.move(x, y)
+    const [u, v] = await edgePoint(ghost, to)
+    const tip = await find('.connectionPreview path').nth(1).evaluate((path) => {
+      const p = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM())
+      return [p.x, p.y]
+    })
+    assert.ok(Math.hypot(tip[0] - u, tip[1] - v) < 1, from + ' preview connects to ' + to)
+    await page.mouse.click(x, y)
+    await type('下一步')
+    await page.keyboard.press('v')
+  }
+  const linkedNotes = (await save()).items.filter((a) => a.noteBranch)
+  assert.deepEqual(
+    linkedNotes.map((a) => [a.startAnchor.side, a.endAnchor.side]),
+    branches.map(([from, to]) => [from, to]),
+  )
+  console.log('All four quick-add directions match in preview and saved notes')
   const tablet = await browser.newPage({
     viewport: { width: 1080, height: 800 },
     hasTouch: true,
@@ -315,9 +385,28 @@ try {
   await tablet.keyboard.press('Control+Enter')
   await tablet.locator('[data-branch=right]').waitFor()
   assert.equal(await tablet.locator('.branchButton').count(), 4)
+  const tabletNote = tablet.locator('.node.text .stickyPaper').first()
+  const original = await tabletNote.boundingBox()
+  const session = await tablet.context().newCDPSession(tablet)
+  const touch = (type, dx) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        dx === undefined
+          ? []
+          : [{ x: original.x + original.width + dx, y: original.y + original.height / 2 }],
+    })
+  await touch('touchStart', 0)
+  await touch('touchMove', 84)
+  await touch('touchEnd')
+  await session.detach()
+  const stretched = await tabletNote.boundingBox()
+  assert.ok(Math.abs(stretched.width - original.width - 84) < 1)
   await tablet.locator('[data-branch=right]').tap()
   await tablet.locator('.connectionPreview').waitFor()
-  await tablet.touchscreen.tap(530, 248)
+  const linked = await tablet.locator('.connectionPreview .stickyOutline').boundingBox()
+  assert.ok(Math.abs(linked.width - stretched.width) < 1)
+  await tablet.touchscreen.tap(660, 248)
   await tablet.locator('.draft.stickyPaper').waitFor()
   await tablet.keyboard.insertText('晚風')
   await tablet.keyboard.press('Control+Enter')

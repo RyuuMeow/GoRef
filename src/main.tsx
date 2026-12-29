@@ -46,7 +46,16 @@ import { pinLayout, pinCorner, pinHeight, pinWidth } from './paint'
 import { ColorPicker, type ColorSession } from './ColorPicker.tsx'
 import { TextEditor } from './TextEditor.tsx'
 import { FontChoice } from './Choice.tsx'
-import { fontName, at as runAt, measure, restyle, retext, type Format, type Span } from './rich.ts'
+import {
+  fontName,
+  at as runAt,
+  measure,
+  resizePaper,
+  restyle,
+  retext,
+  type Format,
+  type Span,
+} from './rich.ts'
 import { InlineName, type Rename } from './InlineName.tsx'
 import {
   groupPath,
@@ -2472,6 +2481,10 @@ function App() {
       weight: source.weight ?? defaults.sticky.weight,
       family: source.family ?? defaults.sticky.family,
     })
+    if (source.fixedPaperWidth) {
+      note.w = source.w
+      note.fixedPaperWidth = true
+    }
     note.parent = source.parent
     S([])
     setPendingLine({ ...start, cursor, note })
@@ -2579,7 +2592,8 @@ function App() {
     const p = local(e),
       a = items.find((a) => a.id === hit(e)),
       handle = (e.target as HTMLElement).dataset.handle,
-      corner = (e.target as HTMLElement).dataset.corner
+      corner = (e.target as HTMLElement).dataset.corner,
+      paperEdge = (e.target as HTMLElement).dataset.paperEdge
     const add = e.shiftKey || e.ctrlKey || e.metaKey
     if (!add && !e.altKey && e.button === 0 && topicGesture(a, e.target as Element, p)) {
       e.preventDefault()
@@ -2664,6 +2678,11 @@ function App() {
     } else if (handle !== undefined && one?.kind === 'shape' && !one.locked) {
       g.type = 'reshape'
       g.corner = +handle
+    } else if (paperEdge && selected.length === 1 && one.paper && !one.locked && !editLocked) {
+      g.type = 'noteResize'
+      g.edge = paperEdge
+      g.ids = [one.id]
+      showPorts(undefined)
     } else if (corner !== undefined) {
       g.type = 'resize'
       g.corner = +corner
@@ -2690,8 +2709,17 @@ function App() {
     const capture =
       g.type === 'pan' && !g.clickIds
         ? e.currentTarget
-        : ((e.target as HTMLElement).closest<HTMLElement>('[data-swatch],[data-item]') ?? e.currentTarget)
+        : ((e.target as HTMLElement).closest<HTMLElement>('[data-swatch],[data-item],[data-paper-edge]') ??
+          e.currentTarget)
     capture.setPointerCapture(e.pointerId)
+  }
+  function resizedNote(g: Gesture, p: Point) {
+    const a = g.items.find((a) => a.id === g.ids[0])!
+    const dx = (p.x - g.start.x) / g.v.z
+    const next = a.paper
+      ? resizePaper(a, g.edge!, dx)
+      : resizeNote(a, g.edge!, dx, (p.y - g.start.y) / g.v.z)
+    return merge(g.items, [next])
   }
   function moveResult(g: Gesture, p: Point) {
     const group = g.snap!
@@ -2780,11 +2808,9 @@ function App() {
     }
     drag(true)
     switch (g.type) {
-      case 'noteResize': {
-        const a = g.items.find((a) => a.id === g.ids[0])!
-        preview(merge(g.items, [resizeNote(a, g.edge!, dx / z, dy / z)]))
+      case 'noteResize':
+        preview(resizedNote(g, p))
         break
-      }
       case 'crop':
       case 'orbit': {
         const a = g.items.find((a) => a.id === g.ids[0])!
@@ -2952,12 +2978,7 @@ function App() {
           )
       }
     } else if (g.type === 'noteResize' && g.moved && release && !cancel) {
-      const a = g.items.find((a) => a.id === g.ids[0])!
-      change(
-        merge(g.items, [
-          resizeNote(a, g.edge!, (release.x - g.start.x) / g.v.z, (release.y - g.start.y) / g.v.z),
-        ]),
-      )
+      change(resizedNote(g, release))
     } else if (g.pen && !cancel) {
       if (release) g.pen.append(world(release, g.v))
       const ink = g.pen.draw()
@@ -5212,7 +5233,7 @@ function App() {
               style={{
                 ...(pitch ? {} : gridStyle(canvas, view.z, view.x, view.y)),
                 cursor:
-                  active && gesture.current?.type === 'crop'
+                  active && (gesture.current?.type === 'crop' || gesture.current?.type === 'noteResize')
                     ? cropCursor(gesture.current.edge!)
                     : pendingLine && !space && !active
                       ? 'crosshair'
@@ -5444,6 +5465,25 @@ function App() {
                 : drawn &&
                   !canvasEdit?.mode && (
                     <div className="frame" style={pos(frame)}>
+                      {!editLocked &&
+                        selected.length === 1 &&
+                        one.paper &&
+                        !one.locked &&
+                        !one.crop &&
+                        ['w', 'e'].map((side) => (
+                          <span
+                            key={side}
+                            data-paper-edge={side}
+                            title={tr('Drag to set width, double-click to fit text')}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation()
+                              if (one.fixedPaperWidth) {
+                                const next = measureText({ ...one, fixedPaperWidth: undefined })
+                                change(merge(level, [next]))
+                              }
+                            }}
+                          />
+                        ))}
                       {!editLocked &&
                         !docs.topicEditor &&
                         selected.every((a) => resizable(a) && !a.locked) &&

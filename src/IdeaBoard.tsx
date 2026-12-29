@@ -94,7 +94,8 @@ export function Ports({
           )
         const n = outward[side]
         const dir = branchOffset(items, { id: a.id, side })
-        const q = shift(p, n, 22)
+        // Leave room for a finger on the note's width handle.
+        const q = shift(p, n, touch && n.x ? 36 : 22)
         return (
           <span
             key={side}
@@ -138,6 +139,8 @@ export type LineStart = {
 }
 export type PendingLine = LineStart & { cursor?: Point; shift?: boolean; note?: Item }
 
+const oppositeSide: Record<Side, Side> = { top: 'bottom', right: 'left', bottom: 'top', left: 'right' }
+
 // A click preview is deliberately outside the board, so saving, cancelling or
 // switching tabs cannot persist a half-drawn line or a provisional note.
 export function traceLine(
@@ -156,15 +159,12 @@ export function traceLine(
   let near: Nearby | undefined
   let endAnchor: Anchor | undefined
   let to = at
-  if (start.note) {
+  if (start.note && source) {
     const { w, h } = start.note
     note = { ...start.note, x: at.x - w / 2, y: at.y - h / 2 }
-    const dx = from.x - at.x,
-      dy = from.y - at.y
-    const side: Side =
-      Math.abs(dx) * h >= Math.abs(dy) * w ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'top' : 'bottom'
-    endAnchor = { id: note.id, side }
-    to = port(note, side)
+    // The quick-add button determines both ports, even when the cursor crosses the source.
+    endAnchor = { id: note.id, side: oppositeSide[source.side] }
+    to = port(note, endAnchor.side)
   } else if (kind !== 'rectangle') {
     near = nearestPort(items, at, z, origin?.id, origin ? { id: origin.parent } : undefined)
     endAnchor = anchorFor(near)

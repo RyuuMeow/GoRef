@@ -56,8 +56,9 @@ export type Item = Rect & TextEffects & {
   startAnchor?: Anchor
   endAnchor?: Anchor
   lineLabel?: string
-  // Auto-sized rich text with a separate background color.
+  // A note normally fits its content. After an edge drag, w sets the wrap width.
   paper?: string
+  fixedPaperWidth?: true
   reverseX?: boolean
   reverseY?: boolean
   topics?: import('./documents.ts').Topic[]

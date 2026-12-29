@@ -128,7 +128,9 @@ On supported browsers, choose **Load local fonts** and grant permission to list 
 
 Click twice or drag to draw a rectangle, line or arrow. A rectangle starts with no fill. Its fill swatch controls color and opacity.
 
-Choose **Sticky note** to type inside a rounded rectangle that grows with the text. Hover near an edge and click its arrow to preview a linked note. Click to place or right-click to cancel. Drag from the arrow to a port on another object to connect it. Double-click a line or arrow to add a label. Choose straight, elbow or curved paths. Each port can hold multiple connections.
+Choose **Sticky note** to type inside a rounded rectangle that grows with the text. Select one note and drag its left or right edge to set the width. The text wraps and the height adjusts automatically. Double-click a side handle to restore automatic width. Drag a corner to scale the entire note, including the text.
+
+Hover near an edge and click its arrow to preview a linked note. The arrow connects to the opposite edge of the new note, even when placed diagonally. If you set a width, the new note inherits it. Click to place or right-click to cancel. Drag from the arrow to a port on another object to connect it. Double-click a line or arrow to add a label. Choose straight, elbow or curved paths. Each port can hold multiple connections.
 
 Before drawing, use the top controls. Afterward, use the same controls on the QuickBar. Drag a rectangle's edges or corners, or either endpoint of a line or arrow. A mixed selection uses one bounding box. Resizing text preserves its font sizes. Resizing ink scales stroke width and dash spacing without changing the pen preset.
 
