@@ -1392,6 +1392,7 @@ function App() {
     )
   }
   const repeatText = useRef(false)
+  const initialPaper = useRef<Item | undefined>(undefined)
   function beginPaper(r: ReturnType<typeof noteBounds>) {
     const note = stickyItem(r, defaults.sticky)
     beginText(note, note)
@@ -1411,7 +1412,9 @@ function App() {
     T(b.paper ? 'sticky' : 'text')
     const text = b.text || content
     setSpan({ start: text.length, end: text.length })
-    edit({ ...b, text })
+    const value = { ...b, text }
+    initialPaper.current = b.paper ? value : undefined
+    edit(value)
     dismiss()
   }
   // When a connected note grows, leave its first attached port in place.
@@ -1446,6 +1449,13 @@ function App() {
     if (!draft) return
     edit(null)
     if (!repeatText.current) T('select')
+    // A branch has already placed the note and arrow in one undo step.
+    // An untouched editor must not add another step. A fresh standalone
+    // note still needs to be inserted, even if it is empty.
+    if (draft === initialPaper.current && level.some((a) => a.id === draft.id)) {
+      S([draft.id])
+      return
+    }
     const a = textItem()
     if (!a) return
     change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a], undefined, undefined, a)
@@ -2442,6 +2452,29 @@ function App() {
     const style = start.branch ? defaults.branch : defaults[start.kind]
     return traceLine(start, at, v.z, level, style, shift, inline.at(at), options.scalePlacement ? 1 / v.z : 1)
   }
+  function finishBranch(g: Gesture, start: LineStart, cursor: Point) {
+    const source = g.items.find((a) => a.id === start.source?.id)
+    if (!source) return
+    // Only a drag released on another port connects immediately. Recheck the
+    // release position, since the last preview may be a pointer event behind.
+    if (g.moved) {
+      const { line } = trace(start, cursor, false, g.v)
+      if (line.endAnchor) {
+        commit({ ...board, items: [...board.items, inline.local(line)] })
+        pick([line.id])
+        return
+      }
+    }
+    const note = stickyItem(noteBounds(start.from, undefined, textScale(source)), {
+      ...defaults.sticky,
+      paper: source.paper,
+      weight: source.weight ?? defaults.sticky.weight,
+      family: source.family ?? defaults.sticky.family,
+    })
+    note.parent = source.parent
+    S([])
+    setPendingLine({ ...start, cursor, note })
+  }
   function placeConnection(p: Point, shift = false) {
     if (!pendingLine || editLocked) return
     const { line, note, visible } = trace(pendingLine, p, shift)
@@ -2712,7 +2745,7 @@ function App() {
       dy = p.y - g.start.y,
       z = g.v.z
     const selectPan = g.type === 'pan' && g.clickIds !== undefined
-    const threshold = g.rightClickUntil ? 5 : g.type === 'move' || selectPan ? 4 : 2
+    const threshold = g.line?.branch ? 6 : g.rightClickUntil ? 5 : g.type === 'move' || selectPan ? 4 : 2
     if (g.type !== 'pen' && !g.moved && Math.hypot(dx, dy) < threshold) return
     if (!g.moved) {
       cancelClick()
@@ -2896,24 +2929,12 @@ function App() {
       beginPaper(
         noteBounds(world(g.start, g.v), g.moved && release ? world(release, g.v) : undefined, placementScale),
       )
+    } else if (g.line?.branch) {
+      if (!cancel && release) finishBranch(g, g.line, release)
     } else if (!cancel && !g.moved && g.line && release) {
       // A press and drag still commits on release. A tap fixes the first end
       // in board coordinates while the pointer is free to pan or zoom.
-      const line = g.line
-      const source = line.branch && g.items.find((a) => a.id === line.source?.id)
-      let note: Item | undefined
-      if (source) {
-        // A branch belongs to this note, even when zoom changes before placement.
-        note = stickyItem(noteBounds(line.from, undefined, textScale(source)), {
-          ...defaults.sticky,
-          paper: source.paper,
-          weight: source.weight ?? defaults.sticky.weight,
-          family: source.family ?? defaults.sticky.family,
-        })
-        note.parent = source.parent
-        S([])
-      }
-      setPendingLine({ ...line, cursor: release, note })
+      setPendingLine({ ...g.line, cursor: release })
     } else if (g.movePoint && !cancel) {
       repositionQuick()
       // A release can arrive before the last preview, or across a Box boundary.
@@ -2952,7 +2973,7 @@ function App() {
         const line = inline.local(shape)
         commit({ ...board, items: [...board.items, line] })
       } else change(temp)
-      if (g.type === 'shape' && (g.line?.branch || !options.continuousTools)) pick([shape.id])
+      if (g.type === 'shape' && !options.continuousTools) pick([shape.id])
     }
     showPorts(undefined)
     setPaperRect(undefined)
