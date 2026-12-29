@@ -91,6 +91,12 @@ const run = async (web) => {
     await shot(p, 'config-' + web)
     await use('套用')
     assert.equal(await el('.rail button').count(), 11)
+    // These workflows immediately edit the newly selected object.
+    await key('Control+,')
+    await use('操作偏好')
+    const continuous = p.getByRole('switch', { name: '連續使用工具' })
+    if (await continuous.isChecked()) await continuous.click()
+    await key('Escape')
     if (web) await el('.plusTab').click()
     await el('.rail').click({ button: 'right' })
     await el('.toolConfig').waitFor()
