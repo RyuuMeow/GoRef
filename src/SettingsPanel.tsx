@@ -106,7 +106,7 @@ function CliAccess() {
       {value && value !== 'off' && (
         <p>
           {tr(
-            'When enabled, programs running under your Windows account can access open projects. This setting persists after restart.',
+            'Programs under your Windows account can read open projects, capture the current canvas and follow selections and recent changes. Access persists after restart.',
           )}
         </p>
       )}

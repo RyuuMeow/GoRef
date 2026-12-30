@@ -498,7 +498,7 @@
   "Local CLI access": "本地 CLI 访问",
   "Read only": "只读",
   "Could not access CLI settings": "无法读取 CLI 设置",
-  "When enabled, programs running under your Windows account can access open projects. This setting persists after restart.": "开启后，使用同一个 Windows 账户运行的程序能访问已打开的项目。重启后仍会保留此设置。",
+  "Programs under your Windows account can read open projects, capture the current canvas and follow selections and recent changes. Access persists after restart.": "同一 Windows 账户下的程序可以读取已打开的项目、截取当前画布，并跟踪选中内容和最近的更改。重启后仍会保留此权限。",
   "Canvas and tools": "画布与工具",
   "Size new objects to the current zoom": "根据当前缩放调整放置大小",
   "Enter inserts a new line": "按 Enter 换行",

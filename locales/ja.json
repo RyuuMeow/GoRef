@@ -498,7 +498,7 @@
   "Local CLI access": "ローカル CLI アクセス",
   "Read only": "読み取り専用",
   "Could not access CLI settings": "CLI 設定にアクセスできません",
-  "When enabled, programs running under your Windows account can access open projects. This setting persists after restart.": "有効にすると、同じ Windows アカウントで実行中のプログラムが開いているプロジェクトにアクセスできます。再起動後も設定は維持されます。",
+  "Programs under your Windows account can read open projects, capture the current canvas and follow selections and recent changes. Access persists after restart.": "同じ Windows アカウントで動作するプログラムは、開いているプロジェクトの読み取り、現在のキャンバスの撮影、選択内容や最近の変更の追跡ができます。再起動後も権限は維持されます。",
   "Canvas and tools": "キャンバスとツール",
   "Size new objects to the current zoom": "ズームに合わせて新しいオブジェクトのサイズを調整",
   "Enter inserts a new line": "Enter キーで改行",

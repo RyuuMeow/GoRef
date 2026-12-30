@@ -4708,16 +4708,20 @@ function App() {
       dirty,
     },
   )
-  automation?.bind({
-    tabs,
-    blocked: !!(editLocked || draft || docs.active || renaming || pendingLine || placing),
-    preview: previewPrefs,
-    apply: (next) => {
-      commit(next)
-      S(ids.filter((id) => next.items.some((a) => a.id === id && a.parent === scope)))
-    },
-    select: pick,
-    history,
+  useLayoutEffect(() => {
+    automation?.bind({
+      tabs,
+      level,
+      canCapture: !modal && !busy && !tabs.busy,
+      blocked: !!(editLocked || draft || docs.active || renaming || pendingLine || placing),
+      preview: previewPrefs,
+      apply: (next) => {
+        commit(next)
+        S(ids.filter((id) => next.items.some((a) => a.id === id && a.parent === scope)))
+      },
+      select: pick,
+      history,
+    })
   })
   // Opening files and restoring tabs must never wait on the optional CLI.
   useEffect(() => {

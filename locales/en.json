@@ -498,7 +498,7 @@
   "Local CLI access": "Local CLI access",
   "Read only": "Read only",
   "Could not access CLI settings": "Could not access CLI settings",
-  "When enabled, programs running under your Windows account can access open projects. This setting persists after restart.": "When enabled, programs running under your Windows account can access open projects. This setting persists after restart.",
+  "Programs under your Windows account can read open projects, capture the current canvas and follow selections and recent changes. Access persists after restart.": "Programs under your Windows account can read open projects, capture the current canvas and follow selections and recent changes. Access persists after restart.",
   "Canvas and tools": "Canvas and tools",
   "Size new objects to the current zoom": "Size new objects to the current zoom",
   "Enter inserts a new line": "Enter inserts a new line",
