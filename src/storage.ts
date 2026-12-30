@@ -313,6 +313,8 @@ function parse(info: Loaded) {
       (a.paper !== undefined &&
         (a.kind !== 'text' || typeof a.paper !== 'string' || !/^#[0-9a-f]{6}$/i.test(a.paper))) ||
       (a.fixedPaperWidth !== undefined && (!a.paper || a.fixedPaperWidth !== true)) ||
+      (a.paperMin !== undefined &&
+        (!a.paper || !a.paperMin || ![a.paperMin.w, a.paperMin.h].every((n) => Number.isFinite(n) && n > 0))) ||
       (a.noteBranch !== undefined &&
         (a.kind !== 'shape' || a.shape !== 'arrow' || typeof a.noteBranch !== 'boolean')) ||
       ((a.startAnchor !== undefined ||

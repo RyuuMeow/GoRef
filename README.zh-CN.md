@@ -124,7 +124,7 @@ GoRef 适用于 **Windows x64**，需要 **Microsoft Edge WebView2 Runtime**。�
 
 - **串联想法。** 点击便签旁的箭头预览新分支，再次点击即可放置。直接拖到已有对象即可连接。线条和箭头都可选直线、折线或曲线，双击线条即可添加文字。
 - **绘制与输入。** 点击两次或拖动即可绘制线条、箭头和矩形。矩形可调整填充颜色和透明度。新笔画的粗细默认随当前缩放比例调整。编辑文字或便签时，按 Enter 换行，Ctrl + Enter 完成。
-- **Windows 安装版。** 在 **设置 → AI 与 CLI** 中添加 [GoRef Skill](skills/goref/SKILL.md)。默认只读，本机程序可以查看已打开的画布、读取 Markdown、提取视频帧和 PDF 页面。允许修改时选择编辑，也可以关闭访问。单文件便携版不附带 CLI 和 Skill 文件。
+- **Windows 安装版。** 在 **设置 → AI 与 CLI** 中添加 [GoRef Skill](skills/goref/SKILL.md)。默认只读，本机程序可以查看当前画面与选中内容、跟踪最近的更改、读取 Markdown、提取视频帧和 PDF 页面。允许修改时选择编辑，也可以关闭访问。单文件便携版不附带 CLI 和 Skill 文件。
 
 ### [v1.14.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.1) 链接项目与工具设置
 

@@ -124,7 +124,7 @@ Drag either side of a selected note to wrap text at a fixed width. Double-click 
 
 - **Link your ideas.** Click the arrow beside a sticky note to preview a new branch, then click to place it. Drag to an existing object to connect it. Double-click the line to add a label. Choose a straight, elbow or curved path.
 - **Draw at any zoom.** Click twice or drag to draw lines, arrows and rectangles. Set rectangle fill and opacity in QuickBar. New strokes match the current zoom. Enter adds a line in text and notes. Ctrl + Enter finishes editing.
-- **Windows installer.** Open **Settings → AI & CLI** to add the [GoRef Skill](skills/goref/SKILL.md). Read-only access lets local programs inspect open boards, read Markdown and export video frames or PDF pages. Choose **Edit** to allow changes or **Off** to disable access. The portable app omits the CLI and Skill files.
+- **Windows installer.** Open **Settings → AI & CLI** to add the [GoRef Skill](skills/goref/SKILL.md). Read-only access lets local programs inspect open boards, capture the current canvas, follow selections and recent changes, read Markdown and export video frames or PDF pages. Choose **Edit** to allow changes or **Off** to disable access. The portable app omits the CLI and Skill files.
 
 ### [v1.14.1](https://github.com/RyuuMeow/GoRef/releases/tag/v1.14.1) Linked projects and tool settings
 

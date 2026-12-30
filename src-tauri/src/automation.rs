@@ -107,13 +107,16 @@ fn dispatch(
         return Err("Access changed. Reconnect to GoRef.".into());
     }
     let (cmd, input) = request.split_once('\n').ok_or("Invalid request")?;
+    let watch = cmd == "changes-watch";
     let (cmd, separate) = match cmd {
+        "changes-watch" => ("changes", false),
         "frames-dir" => ("frames", true),
         "pages-dir" => ("pages", true),
         _ => (cmd, false),
     };
     match cmd {
-        "tabs" | "read" | "snapshot" | "frames" | "pages" | "model" | "image" | "markdown" => (),
+        "tabs" | "context" | "changes" | "read" | "snapshot" | "frames" | "pages" | "model"
+        | "image" | "markdown" => (),
         "new" | "open" | "focus" | "select" | "apply" | "import" | "undo" | "redo" | "save"
             if mode == "edit" =>
         {
@@ -149,7 +152,7 @@ fn dispatch(
             .collect()
     };
     let response = channel
-        .send(json!({"id": key, "cmd": cmd, "separate": separate, "arg": arg, "access":mode, "pid":std::process::id()}))
+        .send(json!({"id": key, "cmd": cmd, "separate": separate, "watch": watch, "arg": arg, "access":mode, "pid":std::process::id()}))
         .map_err(err)
         .and_then(|_| {
             receive.recv_timeout(Duration::from_secs(90)).map_err(|_| {
@@ -163,10 +166,24 @@ fn dispatch(
     }
     drop(drops);
     let response = response?;
+    if permission() != mode {
+        return Err("Access changed. Reconnect to GoRef.".into());
+    }
     if let Some(e) = response["error"].as_str() {
         return Err(e.to_string());
     }
-    let data = if separate {
+    let data = if watch {
+        // Keep JSON parsing in the editor. The standalone watcher only needs
+        // the next cursor, followed by one unmodified JSON line for stdout.
+        let mut bytes = response["cursor"]
+            .as_str()
+            .ok_or("Missing cursor")?
+            .as_bytes()
+            .to_vec();
+        bytes.push(b'\n');
+        serde_json::to_writer(&mut bytes, &response).map_err(err)?;
+        bytes
+    } else if separate {
         // Only the client knows the output directory. Send a length-prefixed
         // JSON index followed by the PNGs, without any filesystem names.
         let index = serde_json::to_vec(&response["values"]).map_err(err)?;
@@ -200,12 +217,13 @@ fn dispatch(
 impl Runtime {
     fn restart(&mut self, app: AppHandle, mode: &str) -> Result<()> {
         self.session.take();
-        if mode == "off" {
-            return Ok(());
-        }
         let Some(channel) = self.channel.clone() else {
             return Ok(());
         };
+        channel.send(json!({"tracking": false})).map_err(err)?;
+        if mode == "off" {
+            return Ok(());
+        }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(err)?;
         let port = listener.local_addr().map_err(err)?.port();
         let file = profile()
@@ -221,6 +239,10 @@ impl Runtime {
             port,
             work: work.clone(),
         });
+        if let Err(e) = channel.send(json!({"tracking": true})) {
+            self.session.take();
+            return Err(err(e));
+        }
         let mode = mode.to_owned();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
@@ -287,7 +309,7 @@ pub fn cli_access(
         atomic(&profile().join("cli.access"), "off")?;
         runtime.restart(window.app_handle().clone(), &mode)?;
         if let Err(e) = atomic(&profile().join("cli.access"), &mode) {
-            runtime.session.take();
+            runtime.restart(window.app_handle().clone(), "off")?;
             return Err(e);
         }
     }

@@ -443,6 +443,22 @@ test('text resizing changes object scale without rewriting font sizes', () => {
   )
   assert.equal(retext(result, 'ABC').textScale, 2)
 })
+test('resizing a sticky note fixes its wrap width through deletion and retyping', () => {
+  const note = item('text', 'Note', rect(10, 12, 260, 80), { text: 'a long line', paper: '#ffefb6' })
+  assert.equal(scaleSize(note, 1).fixedPaperWidth, undefined)
+  assert.equal(scaleSize({ ...note, paper: undefined }, 2).fixedPaperWidth, undefined)
+  for (const scale of [0.6, 1.5]) {
+    const resized = { ...note, ...scaleSize(note, scale) }
+    const cleared = retext(resized, '')
+    const short = retext(cleared, '字')
+    for (const a of [resized, cleared, short]) {
+      assert.equal(a.fixedPaperWidth, true)
+      assert.equal(a.w, note.w * scale)
+      assert.equal(a.textScale, scale)
+    }
+  }
+  assert.equal(note.fixedPaperWidth, undefined)
+})
 test('anchor stays put over zoom and text dimensions scale from a 100% base', () => {
   const a = item('text', 'text', rect(10, 12, 133, 22))
   const view = fit([a], 1400, 820)

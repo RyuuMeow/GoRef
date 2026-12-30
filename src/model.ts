@@ -56,9 +56,11 @@ export type Item = Rect & TextEffects & {
   startAnchor?: Anchor
   endAnchor?: Anchor
   lineLabel?: string
-  // A note normally fits its content. After an edge drag, w sets the wrap width.
+  // A note normally fits its content. After resizing, w sets the wrap width.
   paper?: string
   fixedPaperWidth?: true
+  // Size inherited at branch creation, before textScale and canvas zoom.
+  paperMin?: { w: number; h: number }
   reverseX?: boolean
   reverseY?: boolean
   topics?: import('./documents.ts').Topic[]
@@ -297,6 +299,8 @@ export function scaleSize(a: Item, scale: number) {
     w: a.w * scale,
     h: a.h * scale,
     ...(a.kind === 'text' ? { textScale: textScale(a) * scale } : {}),
+    // Retain the chosen width on subsequent text edits, just like an edge drag.
+    ...(a.paper && scale !== 1 ? { fixedPaperWidth: true as const } : {}),
     ...(a.kind === 'ink' ? { inkScale: inkScale(a) * scale } : {}),
   }
 }

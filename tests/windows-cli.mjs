@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -68,6 +69,20 @@ for (const mode of ['off', 'default', 'read', 'edit']) {
     const tabs = ok('tabs', {}, '--instance', String(app.pid))
     assert.equal(tabs.access, mode === 'default' ? 'read' : mode)
     const initial = ok('read', { project: tabs.active })
+    const context = ok('context')
+    assert.equal(context.project, tabs.active)
+    assert.deepEqual(context.selected, initial.selected)
+    assert.deepEqual(context.visibleRegion, initial.visibleRegion)
+    assert.deepEqual(
+      ok('read', { scope: 'viewport' })
+        .items.map((a) => a.id)
+        .sort(),
+      context.visible.sort(),
+    )
+    assert.deepEqual(ok('read', { scope: 'selection' }).items, [])
+    denied('snapshot', { scope: 'selection' }, '--out', path.join(profile, 'empty.png'))
+    denied('read', { scope: 'selection', cursor: 'old' })
+    assert.equal(ok('changes', { since: 'old' }).reset, true)
     assert.equal(initial.items.length, 7)
     assert.equal(initial.items.find((a) => a.asset).asset.id, undefined)
     if (mode === 'default' || mode === 'read') {
@@ -84,6 +99,11 @@ for (const mode of ['off', 'default', 'read', 'edit']) {
       assert.deepEqual([crop.readUInt32BE(16), crop.readUInt32BE(20)], [64, 32])
       denied('image', { project: initial.project, id: video.id }, '--out', out + '.wrong')
       if (mode === 'default') {
+        const viewport = path.join(profile, 'viewport.png')
+        ok('snapshot', { project: tabs.active, scope: 'viewport', edge: 800 }, '--out', viewport)
+        const pixels = await readFile(viewport)
+        const ratio = pixels.readUInt32BE(16) / pixels.readUInt32BE(20)
+        assert.ok(Math.abs(ratio - context.viewport.w / context.viewport.h) < 0.02)
         const clip = { project: initial.project, id: video.id, start: 1, end: 4, count: 4, edge: 640 }
         const sheet = path.join(profile, 'sheet.png')
         ok('frames', clip, '--out', sheet)
@@ -111,7 +131,25 @@ for (const mode of ['off', 'default', 'read', 'edit']) {
       denied('apply', { ...flow, project: initial.project, revision: initial.revision })
       continue
     }
-    const { project, revision } = ok('new', { background: true, title: '靈感' })
+    const watcher = spawn(cli, ['changes', '--watch', '--instance', String(app.pid)], { env })
+    const lines = createInterface({ input: watcher.stdout })
+    const next = () =>
+      once(lines, 'line', { signal: AbortSignal.timeout(15000) }).then(([line]) => JSON.parse(line))
+    let project, revision
+    try {
+      assert.equal((await next()).project, tabs.active)
+      const update = next()
+      const created = ok('new', { background: true, title: '靈感' })
+      project = created.project
+      revision = created.revision
+      const message = await update
+      assert.ok(message.events.some((e) => e.type === 'open' && e.project === project))
+      assert.equal(message.project, tabs.active)
+    } finally {
+      lines.close()
+      watcher.kill()
+    }
+    denied('read', { project, scope: 'viewport' })
     const req = { ...flow, project, revision }
     const batch = ok('apply', req)
     assert.equal(batch.count, 3)
@@ -143,6 +181,19 @@ for (const mode of ['off', 'default', 'read', 'edit']) {
     assert.equal(ok('focus', { project }).project, project)
     const ids = [batch.aliases.start]
     assert.deepEqual(ok('select', { project, revision: attribution.revision, ids }).selected, ids)
+    const changes = ok('changes', { since: context.cursor })
+    assert.equal(changes.reset, false)
+    assert.equal(changes.project, project)
+    assert.deepEqual(changes.selected, ids)
+    assert.ok(changes.events.some((e) => e.type === 'edit' && e.source === 'cli' && e.added.includes(ids[0])))
+    assert.ok(changes.events.some((e) => e.type === 'selection' && e.selected.includes(ids[0])))
+    assert.deepEqual(ok('changes', { since: changes.cursor }).events, [])
+    const scope = { project, scope: 'selection', cursor: changes.cursor }
+    assert.deepEqual(
+      ok('read', scope).items.map((a) => a.id),
+      ids,
+    )
+    ok('snapshot', scope, '--out', path.join(profile, 'selected.png'))
     const before = ok('read', { project })
     const { x, y } = before.visibleRegion
     const region = { x: x - 1200, y: y - 1200, w: 500, h: 400 }

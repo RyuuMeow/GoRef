@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import documentStyles from './documents.css?inline'
-import { invoke } from '@tauri-apps/api/core'
+import { windowPixels } from './windowFrame.ts'
 import { desktop } from './storage.ts'
 import { clamp, type Point } from './model.ts'
 import { hexOf } from './paint.ts'
@@ -20,10 +20,7 @@ function tile(image: ImageData) {
 
 async function windowFrame(board: HTMLElement): Promise<ReadPixels> {
   const rect = board.getBoundingClientRect()
-  const data = await invoke<ArrayBuffer>('sample_window')
-  const [w, h] = new Uint32Array(data, 0, 2)
-  const bgra = new Uint8Array(data, 8)
-  if (!w || !h || bgra.length !== w * h * 4) throw Error('Invalid window frame')
+  const { w, h, bgra } = await windowPixels()
   return (p) => {
     const x = Math.floor(((rect.left + p.x) * w) / innerWidth)
     const y = Math.floor(((rect.top + p.y) * h) / innerHeight)

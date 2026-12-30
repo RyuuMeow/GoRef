@@ -1,5 +1,23 @@
 # GoRef changelog
 
+## 1.16.0
+
+### Work with an agent on Windows
+
+- Ask an agent to look at what you selected or what is on screen. `context` reports the active tab, Box, zoom, visible area and selection. The `read` and `snapshot` commands now support `selection` and `viewport` without moving the canvas.
+- Use `changes` to catch up on recent edits, selections and view changes, or `changes --watch` to follow along. Watching never takes screenshots automatically. GoRef keeps up to 96 entries in memory and clears them when you change CLI permissions or restart the app.
+- The CLI still defaults to read-only access. If you installed the GoRef Skill before, open **Settings → AI & CLI** and choose **Add Skill** again to update the instructions for your agent.
+
+### Arrange your board on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/)
+
+- A new branch previews and starts at the size of its source sticky note, including on high-DPI displays. The new note can grow to fit more text.
+- Resized notes keep their width when you shorten or clear the text. Double-click either side handle to return to automatic width.
+- Hold **Shift** while dragging objects to temporarily switch object snapping on or off. Release it to restore your usual setting. Grid snapping stays unchanged.
+
+### Windows downloads
+
+Choose `GoRef_1.16.0_x64-setup.exe` for the app, CLI, Skill and optional Explorer thumbnails. Choose `GoRef_1.16.0_x64-portable.exe` for the standalone app without the companion files. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.15.1
 
 Sticky notes now give you more control over text wrapping and connections on Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/).

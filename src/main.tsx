@@ -287,7 +287,7 @@ type Gesture = {
   rightClickUntil?: number
   target?: string
   pinDrag?: ReturnType<typeof startPinDrag>
-  movePoint?: Point
+  movePoint?: Point & { shift: boolean }
   moveFrame?: number
   alternate?: boolean
 }
@@ -2475,16 +2475,20 @@ function App() {
         return
       }
     }
-    const note = stickyItem(noteBounds(start.from, undefined, textScale(source)), {
-      ...defaults.sticky,
-      paper: source.paper,
-      weight: source.weight ?? defaults.sticky.weight,
-      family: source.family ?? defaults.sticky.family,
-    })
-    if (source.fixedPaperWidth) {
-      note.w = source.w
-      note.fixedPaperWidth = true
-    }
+    // The source already includes wrapping and corner scaling in board units.
+    const scale = textScale(source)
+    const { w, h } = source
+    const note = stickyItem(
+      { ...start.from, w, h, textScale: scale },
+      {
+        ...defaults.sticky,
+        paper: source.paper,
+        weight: source.weight ?? defaults.sticky.weight,
+        family: source.family ?? defaults.sticky.family,
+      },
+    )
+    note.fixedPaperWidth = source.fixedPaperWidth
+    note.paperMin = { w: w / scale, h: h / scale }
     note.parent = source.parent
     S([])
     setPendingLine({ ...start, cursor, note })
@@ -2689,17 +2693,25 @@ function App() {
     } else if (a) {
       const all = grouped([a], e.altKey)
       if (add) {
-        S(ids.includes(a.id) ? ids.filter((id) => !all.includes(id)) : [...new Set([...ids, ...all])])
-        return
+        const next = ids.includes(a.id) ? ids.filter((id) => !all.includes(id)) : [...new Set([...ids, ...all])]
+        if (e.ctrlKey || e.metaKey || e.altKey || editLocked) {
+          S(next)
+          return
+        }
+        // A Shift-click toggles membership on release. Crossing the drag
+        // threshold instead moves the original selection or the hit object.
+        g.clickIds = next
+        g.ids = ids.includes(a.id) ? ids : all
+      } else {
+        if (ids.includes(a.id) && ids.length > all.length && !e.altKey)
+          multiClick.current = { id: a.id, ids, time: performance.now() }
+        if (a.kind === 'video' && options.videoClick && !e.altKey && idSet.has(a.id))
+          g.video = (e.target as HTMLElement).closest<HTMLElement>('[data-item]') ?? undefined
+        if (a.kind === 'box' && (e.target as HTMLElement).closest('[data-box-label]')) g.boxLabel = a
+        g.clickIds = all
+        g.ids = ids.includes(a.id) && !e.altKey ? ids : all
+        S(g.ids)
       }
-      if (ids.includes(a.id) && ids.length > all.length && !e.altKey)
-        multiClick.current = { id: a.id, ids, time: performance.now() }
-      if (a.kind === 'video' && options.videoClick && !e.altKey && idSet.has(a.id))
-        g.video = (e.target as HTMLElement).closest<HTMLElement>('[data-item]') ?? undefined
-      if (a.kind === 'box' && (e.target as HTMLElement).closest('[data-box-label]')) g.boxLabel = a
-      g.clickIds = all
-      g.ids = ids.includes(a.id) && !e.altKey ? ids : all
-      S(g.ids)
       g.type = 'move'
     } else S(g.add)
     if (g.type === 'move' || g.type === 'resize' || g.type === 'reshape')
@@ -2721,7 +2733,7 @@ function App() {
       : resizeNote(a, g.edge!, dx, (p.y - g.start.y) / g.v.z)
     return merge(g.items, [next])
   }
-  function moveResult(g: Gesture, p: Point) {
+  function moveResult(g: Gesture, p: Point, shift: boolean) {
     const group = g.snap!
     const z = g.v.z
     const at = world(p, g.v)
@@ -2736,7 +2748,7 @@ function App() {
     const snap = snapMove(
       group.frame,
       pt((p.x - g.start.x) / z, (p.y - g.start.y) / z),
-      !target && options.snapObjects ? group.others : [],
+      !target && options.snapObjects !== shift ? group.others : [],
       z,
       !target && options.snapGrid ? gridStep(canvas.pitch, z) : 0,
     )
@@ -2756,6 +2768,33 @@ function App() {
           : a,
       ),
     }
+  }
+  function queueMove(g: Gesture, p: Point, shift: boolean) {
+    // Coalesce high-frequency input, then paint the latest position before
+    // this frame is presented, including the Box highlight and snap guides.
+    g.movePoint = { x: p.x, y: p.y, shift }
+    if (g.moveFrame === undefined)
+      g.moveFrame = requestAnimationFrame(() => {
+        g.moveFrame = undefined
+        if (gesture.current !== g) return
+        const point = g.movePoint!
+        const next = moveResult(g, point, point.shift)
+        const pins = !next.target ? g.pinDrag?.(next.items) : undefined
+        pins?.pending?.then((apply) => {
+          if (gesture.current === g && g.movePoint === point) preview(apply(pins.items))
+        })
+        flushSync(() => {
+          drag(true)
+          highlightBox(next.highlight)
+          setGuides(next.guides)
+          preview(pins?.items ?? next.items)
+        })
+      })
+  }
+  function shiftMove(held: boolean) {
+    const g = gesture.current
+    // Recompute the guides even if the pointer stays still.
+    if (g?.movePoint && g.movePoint.shift !== held) queueMove(g, g.movePoint, held)
   }
   function move(e: PE<HTMLDivElement>) {
     const g = gesture.current,
@@ -2779,31 +2818,13 @@ function App() {
     if (!g.moved) {
       cancelClick()
       if (selectPan) e.currentTarget.setPointerCapture(e.pointerId)
+      if (g.type === 'move' && g.ids !== ids) S(g.ids)
     }
     g.moved = true
     if (editLocked && g.type !== 'pan' && g.type !== 'box') return
     if (g.type === 'move') {
       if (!g.snap) return
-      // Coalesce high-frequency input, then paint the latest position before
-      // this frame is presented, including the Box highlight and snap guides.
-      g.movePoint = p
-      if (g.moveFrame === undefined)
-        g.moveFrame = requestAnimationFrame(() => {
-          g.moveFrame = undefined
-          if (gesture.current !== g) return
-          const point = g.movePoint!
-          const next = moveResult(g, point)
-          const pins = !next.target ? g.pinDrag?.(next.items) : undefined
-          pins?.pending?.then((apply) => {
-            if (gesture.current === g && g.movePoint === point) preview(apply(pins.items))
-          })
-          flushSync(() => {
-            drag(true)
-            highlightBox(next.highlight)
-            setGuides(next.guides)
-            preview(pins?.items ?? next.items)
-          })
-        })
+      queueMove(g, p, e.shiftKey)
       return
     }
     drag(true)
@@ -2914,7 +2935,7 @@ function App() {
       }
     }
   }
-  function end(cancel = false, release?: Point) {
+  function end(cancel = false, release?: Point, shift?: boolean) {
     if (!gesture.current && colorSampler.current) return colorSampler.current.end(cancel, release)
     if (docs.endTopic(cancel || !release)) return
     if (!gesture.current) return
@@ -2965,7 +2986,7 @@ function App() {
     } else if (g.movePoint && !cancel) {
       repositionQuick()
       // A release can arrive before the last preview, or across a Box boundary.
-      const next = moveResult(g, release ?? g.movePoint)
+      const next = moveResult(g, release ?? g.movePoint, shift ?? g.movePoint.shift)
       if (next.target) moveInto(next.target)
       else {
         const pins = g.pinDrag?.(next.items)
@@ -3476,6 +3497,7 @@ function App() {
     exit: () => {},
     wheel: (_e: WheelEvent) => {},
     key: keys,
+    shiftMove,
     paste: (_e: ClipboardEvent) => {},
     altUp: () => {},
     blur: () => {},
@@ -3531,6 +3553,7 @@ function App() {
         })
     },
     key: keys,
+    shiftMove,
     blur: () => {
       setAlt(false)
       setSpace(false)
@@ -3634,8 +3657,12 @@ function App() {
     })
     resize.observe(canvas)
     const wheel = (e: WheelEvent) => state.current.wheel(e)
-    const kd = (e: KeyboardEvent) => state.current.key(e)
+    const kd = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') state.current.shiftMove(e.shiftKey)
+      state.current.key(e)
+    }
     const ku = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') state.current.shiftMove(e.shiftKey)
       if (e.key === 'Alt') state.current.altUp()
       if (e.code === 'Space') setSpace(false)
     }
@@ -3808,6 +3835,7 @@ function App() {
     )
     return rows.filter(([key]) => filter(key)).map(([, row]) => row)
   }
+  const moveSnap = options.snapObjects !== !!gesture.current?.movePoint?.shift
   const snapAction = () => updatePrefs({ snapObjects: !options.snapObjects })
   const buttons: Record<Pin, () => void> = {
     pen: () => chooseTool('pen'),
@@ -4704,16 +4732,20 @@ function App() {
       dirty,
     },
   )
-  automation?.bind({
-    tabs,
-    blocked: !!(editLocked || draft || docs.active || renaming || pendingLine || placing),
-    preview: previewPrefs,
-    apply: (next) => {
-      commit(next)
-      S(ids.filter((id) => next.items.some((a) => a.id === id && a.parent === scope)))
-    },
-    select: pick,
-    history,
+  useLayoutEffect(() => {
+    automation?.bind({
+      tabs,
+      level,
+      canCapture: !modal && !busy && !tabs.busy,
+      blocked: !!(editLocked || draft || docs.active || renaming || pendingLine || placing),
+      preview: previewPrefs,
+      apply: (next) => {
+        commit(next)
+        S(ids.filter((id) => next.items.some((a) => a.id === id && a.parent === scope)))
+      },
+      select: pick,
+      history,
+    })
   })
   // Opening files and restoring tabs must never wait on the optional CLI.
   useEffect(() => {
@@ -5204,7 +5236,7 @@ function App() {
               {...(touch?.handlers ?? {
                 onPointerDown: down,
                 onPointerMove: move,
-                onPointerUp: (e: PE<HTMLDivElement>) => end(false, local(e)),
+                onPointerUp: (e: PE<HTMLDivElement>) => end(false, local(e), e.shiftKey),
                 onPointerCancel: () => end(true),
               })}
               onDoubleClick={(e) => {
@@ -5477,8 +5509,12 @@ function App() {
                             title={tr('Drag to set width, double-click to fit text')}
                             onDoubleClick={(e) => {
                               e.stopPropagation()
-                              if (one.fixedPaperWidth) {
-                                const next = measureText({ ...one, fixedPaperWidth: undefined })
+                              if (one.fixedPaperWidth || one.paperMin) {
+                                const next = measureText({
+                                  ...one,
+                                  fixedPaperWidth: undefined,
+                                  paperMin: undefined,
+                                })
                                 change(merge(level, [next]))
                               }
                             }}
@@ -5617,7 +5653,7 @@ function App() {
                                 cls={k === 'snap' ? 'snapToggle' : ''}
                                 title={titleFor(k, tooltip[k])}
                                 disabled={editLocked && k !== 'snap' && k !== 'eyedropper'}
-                                active={k === 'snap' ? options.snapObjects : !space && chosenTool === k}
+                                active={k === 'snap' ? moveSnap : !space && chosenTool === k}
                                 onClick={buttons[k]}
                               >
                                 <Icon />

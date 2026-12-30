@@ -90,6 +90,7 @@ Choose equal-height rows, grid, masonry, a row, or a column on the QuickBar. Its
 Sorting the library only changes the list. Sorting and applying a grid also moves items. With no selection, arrangement applies to unlocked items on the current board or inside the current Box. Undo restores the previous layout.
 
 - The magnet at the bottom of the toolbar snaps moving items to edges, centers, adjacent items, and equal gaps within six screen pixels. Matching distances use canvas pixels at 100% zoom.
+- Hold Shift before or during a drag to temporarily toggle object snapping. Release Shift to restore it. The magnet shows the current state. Shift-click still toggles selection.
 - The grid control at the bottom right snaps the top-left corner to the grid spacing, even if the grid is hidden. Object alignment takes priority on each axis.
 - Dragging a resize corner keeps the opposite corner fixed. Edges and shape handles can snap during resizing. Both snap modes start off and remember your choices.
 
@@ -128,9 +129,9 @@ On supported browsers, choose **Load local fonts** and grant permission to list 
 
 Click twice or drag to draw a rectangle, line or arrow. A rectangle starts with no fill. Its fill swatch controls color and opacity.
 
-Choose **Sticky note** to type inside a rounded rectangle that grows with the text. Select one note and drag its left or right edge to set the width. The text wraps and the height adjusts automatically. Double-click a side handle to restore automatic width. Drag a corner to scale the entire note, including the text.
+Choose **Sticky note** to type inside a rounded rectangle that grows with the text. Drag a side to change the width or a corner to scale the entire note, including its text. Both keep the chosen width even if you delete all the text. The text wraps and the height adjusts automatically. Double-click a side handle to restore automatic width.
 
-Hover near an edge and click its arrow to preview a linked note. The arrow connects to the opposite edge of the new note, even when placed diagonally. If you set a width, the new note inherits it. Click to place or right-click to cancel. Drag from the arrow to a port on another object to connect it. Double-click a line or arrow to add a label. Choose straight, elbow or curved paths. Each port can hold multiple connections.
+Hover near an edge and click its arrow to preview a linked note. The arrow connects to the opposite edge of the new note, even when placed diagonally. The new note starts at the same size as its parent and keeps that size for short text. Longer text can expand it, respecting any fixed width. Double-click a side handle to fit the note to its own text. Click to place or right-click to cancel. Drag from the arrow to a port on another object to connect it. Double-click a line or arrow to add a label. Choose straight, elbow or curved paths. Each port can hold multiple connections.
 
 Before drawing, use the top controls. Afterward, use the same controls on the QuickBar. Drag a rectangle's edges or corners, or either endpoint of a line or arrow. A mixed selection uses one bounding box. Resizing text preserves its font sizes. Resizing ink scales stroke width and dash spacing without changing the pen preset.
 

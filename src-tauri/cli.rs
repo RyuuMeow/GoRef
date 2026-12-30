@@ -10,18 +10,19 @@ use std::{
 
 const HELP: &str = "GoRef CLI — control an open GoRef desktop workspace
   goref-cli tabs
+  goref-cli context
+  goref-cli changes [--watch] [--instance PID]
   goref-cli <command> [--input request.json | - | JSON] [--instance PID]
   goref-cli <snapshot|frames|pages|image|model> --out preview.png [--input request.json]
   goref-cli <frames|pages> --out-dir new-folder --input request.json
   goref-cli skill
 
-Read: tabs, read, snapshot, frames, pages, image, model, markdown
+Read: tabs, context, changes, read, snapshot, frames, pages, image, model, markdown
 Edit: new, open, focus, select, apply, import, undo, redo, save
 Read-only by default. Change access in GoRef Settings > AI & CLI. Use --input - for UTF-8 stdin.
 Use goref-cli skill for request examples. PNG output never replaces an existing file.";
 
-fn connect(path: &Path) -> Option<TcpStream> {
-    let data = fs::read_to_string(path).ok()?;
+fn connect(data: &str) -> Option<TcpStream> {
     let (port, secret) = data.split_once(' ')?;
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port.parse().ok()?));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
@@ -82,6 +83,47 @@ fn write_sequence(dir: &Path, mut data: &[u8]) -> io::Result<usize> {
     Ok(parts.len() - 1)
 }
 
+fn query(mut s: TcpStream, cmd: &str, json: &str) -> io::Result<Vec<u8>> {
+    s.set_read_timeout(Some(Duration::from_secs(100)))?;
+    write!(s, "{cmd}\n{json}")?;
+    s.shutdown(Shutdown::Write)?;
+    let mut data = vec![];
+    s.take(32 * 1024 * 1024 + 1).read_to_end(&mut data)?;
+    if data.is_empty() || data.len() > 32 * 1024 * 1024 {
+        return Err(io::Error::other(
+            "Incomplete response. Check GoRef before retrying.",
+        ));
+    }
+    Ok(data)
+}
+
+// One request at a time so a watcher never holds the editor's single
+// dispatch slot while waiting. Pin the original authenticated session.
+fn watch(mut stream: TcpStream, session: &str) -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let mut cursor = String::new();
+    let mut request = "{}".to_owned();
+    loop {
+        let data = query(stream, "changes-watch", &request)?;
+        let response = std::str::from_utf8(&data)?;
+        let Some((next, line)) = response.split_once('\n') else {
+            println!("{response}");
+            return Ok(ExitCode::from(1));
+        };
+        if next.len() != 36 || !next.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-') {
+            return Err("Invalid activity cursor".into());
+        }
+        if cursor != next {
+            let mut out = io::stdout().lock();
+            writeln!(out, "{line}")?;
+            out.flush()?;
+            cursor = next.to_owned();
+            request = format!(r#"{{"since":"{cursor}"}}"#);
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        stream = connect(session).ok_or("GoRef session closed. Reconnect to follow changes.")?;
+    }
+}
+
 fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
     let cmd = args.next().unwrap_or_default();
@@ -102,10 +144,12 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         "snapshot" | "frames" | "pages" | "image" | "model"
     );
     let mut separate = false;
+    let mut watching = false;
     let mut out = None;
     let mut body = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--watch" if cmd == "changes" => watching = true,
             "--instance" => pid = Some(args.next().ok_or("Expected PID")?.parse::<u32>()?),
             "--out" if visual && out.is_none() => {
                 out = Some(args.next().ok_or("Expected output path")?)
@@ -126,6 +170,9 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
             _ if arg.trim_start().starts_with('{') => body = Some(arg),
             _ => return Err(format!("Unknown argument {arg}. See goref-cli help").into()),
         }
+    }
+    if watching && body.is_some() {
+        return Err("Use changes --watch without JSON to follow the active view".into());
     }
     if visual && out.is_none() {
         return Err(format!("{cmd} requires --out PATH").into());
@@ -156,8 +203,11 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         if pid.is_some_and(|p| p != id) {
             continue;
         }
-        if let Some(s) = connect(&path) {
-            live.push((id, s));
+        let Ok(session) = fs::read_to_string(path) else {
+            continue;
+        };
+        if let Some(s) = connect(&session) {
+            live.push((id, s, session));
         }
     }
     if live.len() > 1 {
@@ -167,22 +217,18 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         )
         .into());
     }
-    let (_, mut s) = live
+    let (_, s, session) = live
         .pop()
         .ok_or("GoRef is unavailable. Open GoRef and enable local CLI access in Settings.")?;
-    s.set_read_timeout(Some(Duration::from_secs(100)))?;
+    if watching {
+        return watch(s, &session);
+    }
     let json = body
         .as_deref()
         .unwrap_or("{}")
         .trim_start_matches('\u{feff}');
     let suffix = if separate { "-dir" } else { "" };
-    write!(s, "{cmd}{suffix}\n{json}")?;
-    s.shutdown(Shutdown::Write)?;
-    let mut data = vec![];
-    s.take(32 * 1024 * 1024 + 1).read_to_end(&mut data)?;
-    if data.is_empty() || data.len() > 32 * 1024 * 1024 {
-        return Err("Incomplete response. Check GoRef before retrying.".into());
-    }
+    let data = query(s, &format!("{cmd}{suffix}"), json)?;
     if let Some(path) = out {
         if separate && data.starts_with(b"GRIM") {
             let count = write_sequence(Path::new(&path), &data[4..])?;

@@ -3,7 +3,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import type { Tabs, Tab, Sheet } from './tabs.ts'
-import { arrange, bounds, uid, world, type Board, type Item } from './model.ts'
+import { arrange, bounds, uid, type Board, type Item } from './model.ts'
 import type { PreviewPrefs } from './orbit.ts'
 import { appendHistory } from './performance.ts'
 import { choose, discard, importAssets } from './storage.ts'
@@ -12,25 +12,45 @@ import { boardCanvas } from './preview.ts'
 import { isDocument } from './documents.ts'
 import { inspectMedia } from './cliMedia.ts'
 import { markdownLines } from './cliRanges.ts'
+import { Activity, currentItems, location } from './cliActivity.ts'
+import { viewportCanvas } from './cliViewport.ts'
 
 type Host = {
   tabs: Tabs
+  level: Item[]
+  canCapture: boolean
   blocked: boolean
   preview: PreviewPrefs
   apply: (b: Board) => void
   select: (ids: string[]) => void
   history: (redo: boolean) => void
 }
-type Request = { separate: boolean; id: string; cmd: string; arg: Args; access: 'read' | 'edit'; pid: number }
+type Request = {
+  separate: boolean
+  watch: boolean
+  id: string
+  cmd: string
+  arg: Args
+  access: 'read' | 'edit'
+  pid: number
+}
 let host: Host
-let channel: Channel<Request> | undefined
+type Message = Request | { tracking: boolean }
+let channel: Channel<Message> | undefined
+let activity: Activity | undefined
 export function bind(current: Host) {
   host = current
+  activity?.observe(current.tabs)
 }
 export async function connect() {
   if (channel) return
-  channel = new Channel<Request>()
+  channel = new Channel<Message>()
   channel.onmessage = async (request) => {
+    if ('tracking' in request) {
+      activity = request.tracking ? new Activity() : undefined
+      activity?.observe(host.tabs)
+      return
+    }
     let response
     try {
       response = await execute(request)
@@ -43,6 +63,7 @@ export async function connect() {
     await invoke('cli_connect', { channel })
   } catch (error) {
     channel = undefined
+    activity = undefined
     throw error
   }
 }
@@ -84,6 +105,10 @@ function writable(tab: Tab, arg: Args) {
   check(!host.tabs.hasLinks(tab), 'Rejoin detached Box windows before editing')
   check(revision(tab.sheet.board) === arg.revision, 'Board changed. Read the project again.')
 }
+function command(fn: () => void) {
+  check(activity, 'CLI session closed')
+  activity.fromCLI(fn)
+}
 function publish(tab: Tab, next: Board, step?: 'undo' | 'redo') {
   const { tabs } = host
   const s = tab.sheet
@@ -92,28 +117,30 @@ function publish(tab: Tab, next: Board, step?: 'undo' | 'redo') {
       next.items.some((a) => a.id === s.scope),
       'Cannot remove the open Box',
     )
-  flushSync(() => {
-    if (tab === tabs.active) {
-      if (step) host.history(step === 'redo')
-      else host.apply(next)
-    } else {
-      const past = step === 'undo' ? s.past.slice(0, -1) : appendHistory(s.past, s.board)
-      const future = step === 'undo' ? [...s.future, s.board] : step === 'redo' ? s.future.slice(0, -1) : []
-      const dirty =
-        next !== s.saved ||
-        s.mode !== s.savedMode ||
-        JSON.stringify(s.canvas) !== JSON.stringify(s.savedCanvas)
-      tab.sheet = {
-        ...s,
-        board: next,
-        past,
-        future,
-        dirty,
-        ids: s.ids.filter((id) => next.items.some((a) => a.id === id && a.parent === s.scope)),
+  command(() =>
+    flushSync(() => {
+      if (tab === tabs.active) {
+        if (step) host.history(step === 'redo')
+        else host.apply(next)
+      } else {
+        const past = step === 'undo' ? s.past.slice(0, -1) : appendHistory(s.past, s.board)
+        const future = step === 'undo' ? [...s.future, s.board] : step === 'redo' ? s.future.slice(0, -1) : []
+        const dirty =
+          next !== s.saved ||
+          s.mode !== s.savedMode ||
+          JSON.stringify(s.canvas) !== JSON.stringify(s.savedCanvas)
+        tab.sheet = {
+          ...s,
+          board: next,
+          past,
+          future,
+          dirty,
+          ids: s.ids.filter((id) => next.items.some((a) => a.id === id && a.parent === s.scope)),
+        }
+        tabs.editor.refresh()
       }
-      tabs.editor.refresh()
-    }
-  })
+    }),
+  )
 }
 // A concurrent save or tab close normally frees unused media. Keep newly
 // registered handles alive until they belong to a board or have been discarded.
@@ -157,6 +184,20 @@ async function execute(request: Request) {
   if (access === 'edit') check(await invoke<boolean>('cli_pending', { id: request.id }), 'Session expired')
   const { tabs } = host
   check(!tabs.booting, 'Workspace still loading')
+  check(activity, 'CLI session closed')
+  if (cmd === 'context' || cmd === 'changes') {
+    const s = tabs.active.sheet
+    check(arg.project === undefined || arg.project === s.project, 'Active project changed')
+    // Idle watchers only need a cursor. Avoid serializing large selections.
+    if (request.watch && arg.since === activity.cursor) return { cursor: arg.since }
+    const current = { ok: true, access, pid, ...summary(s), key: tabs.activeKey, ...location(s) }
+    if (cmd === 'changes') return { ...current, ...activity.since(arg.since) }
+    return {
+      ...current,
+      cursor: activity.cursor,
+      visible: currentItems(s, host.level, 'viewport').map((a) => a.id),
+    }
+  }
   if (cmd === 'tabs')
     return {
       ok: true,
@@ -179,8 +220,10 @@ async function execute(request: Request) {
       if (arg.title !== undefined) sheet.board.name = sheet.title = string(arg.title)
       const tab = { sheet, pinned: false }
       tabs.list.push(tab)
-      if (arg.background === true) flushSync(() => tabs.editor.refresh())
-      else tabs.select(tab)
+      command(() => {
+        if (arg.background === true) flushSync(() => tabs.editor.refresh())
+        else tabs.select(tab)
+      })
       return { ok: true, ...summary(tab.sheet) }
     }
     const path = string(arg.path, 32767)
@@ -196,16 +239,36 @@ async function execute(request: Request) {
       : tabs.list.find((t) => t.sheet.project === arg.project)
   check(tab, 'Specify an open project ID from tabs')
   const s = tab.sheet
-  if (cmd === 'read')
-    return {
-      ok: true,
-      ...summary(s),
-      view: s.view,
-      viewport: { w: s.w, h: s.h },
-      visibleRegion: { ...world({ x: 0, y: 0 }, s.view), w: s.w / s.view.z, h: s.h / s.view.z },
-      canvas: s.canvas,
-      items: subset(s.board.items, arg).map(describe),
+  let current: Item[] | undefined
+  let capturedAt: string | undefined
+  if (reading && arg.scope !== undefined) {
+    check(tab === tabs.active && (arg.key === undefined || arg.key === tabs.activeKey), 'Active view changed')
+    check(
+      arg.ids === undefined && arg.parent === undefined && arg.region === undefined,
+      'Use scope without ids, parent or region',
+    )
+    const cursor = activity.cursor
+    check(arg.cursor === undefined || arg.cursor === cursor, 'Workspace changed. Read context again.')
+    if (cmd === 'snapshot' && arg.scope === 'viewport') {
+      check(host.canCapture, 'Close dialogs and finish loading before capturing the canvas')
+      const canvas = await viewportCanvas(
+        Math.round(number(arg.edge ?? 1600, 640, 4096)),
+        () => host.canCapture && activity?.cursor === cursor,
+      )
+      return { png: canvas.toDataURL('image/png').split(',')[1] }
     }
+    capturedAt = cursor
+    current = currentItems(s, host.level, arg.scope)
+  }
+  if (cmd === 'read') {
+    const projected = current && new Map(current.map((a) => [a.id, paintedBounds(a)]))
+    const items = projected
+      ? s.board.items
+          .filter((a) => projected.has(a.id))
+          .map((a) => ({ ...describe(a), displayBounds: projected.get(a.id) }))
+      : subset(s.board.items, arg).map(describe)
+    return { ok: true, ...summary(s), ...location(s), canvas: s.canvas, items }
+  }
   if (['markdown', 'frames', 'pages', 'image', 'model'].includes(cmd)) {
     const id = string(arg.id)
     const a = s.board.items.find((a) => a.id === id)
@@ -224,8 +287,11 @@ async function execute(request: Request) {
   }
   if (cmd === 'snapshot') {
     const parent = arg.parent === undefined ? (s.scope ?? null) : arg.parent
-    const items = subset(s.board.items, { ...arg, parent }).map((a) => ({ ...a, parent: undefined }))
-    check(items.length, 'No objects in this view')
+    const items = (current ?? subset(s.board.items, { ...arg, parent })).map((a) => ({
+      ...a,
+      parent: undefined,
+    }))
+    check(items.length, current ? 'No objects selected' : 'No objects in this view')
     const frame = arg.region === undefined ? bounds(items.map(paintedBounds)) : region(arg.region)
     const canvas = await boardCanvas(
       { ...s.board, items, canvas: s.canvas },
@@ -235,18 +301,19 @@ async function execute(request: Request) {
       frame,
     )
     check(canvas, 'No preview available')
+    if (capturedAt) check(activity?.cursor === capturedAt, 'Workspace changed. Read context again.')
     return { png: canvas.toDataURL('image/png').split(',')[1] }
   }
   check(access === 'edit', 'Read-only access')
   ready()
   if (cmd === 'focus') {
-    if (arg.key === undefined) tabs.select(tab)
+    if (arg.key === undefined) command(() => tabs.select(tab))
     else {
       check(
         tabs.views.some((v) => v.owner === tab && v.key === arg.key),
         'Unknown view',
       )
-      tabs.selectView(tab, string(arg.key))
+      command(() => tabs.selectView(tab, string(arg.key)))
     }
     return { ok: true, ...summary(tab.sheet) }
   }
@@ -273,7 +340,7 @@ async function execute(request: Request) {
     const ids = arg.ids.length
       ? subset(s.board.items, { ids: arg.ids, parent: s.scope ?? null }).map((a) => a.id)
       : []
-    flushSync(() => host.select(ids))
+    command(() => flushSync(() => host.select(ids)))
   } else if (cmd === 'save') {
     const newFormat = [isDocument, (a: Item) => a.kind === 'file'].some(
       (test) => !s.saved.items.some(test) && s.board.items.some(test),

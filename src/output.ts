@@ -92,9 +92,12 @@ export function words(a: Item, scale = 2) {
       lines.at(-1)!.push({ ...run, text: chunk })
     }
   }
-  let y = 0
-  for (const line of lines) {
-    const height = Math.max(a.weight ?? 24, ...line.map((r) => r.weight))
+  const heights = lines.map((line) => Math.max(a.weight ?? 24, ...line.map((r) => r.weight)))
+  let y = a.paperMin
+    ? Math.max(0, (full.h / textScale(a) - 28 - heights.reduce((sum, h) => sum + h * 1.32, 0)) / 2)
+    : 0
+  for (const [i, line] of lines.entries()) {
+    const height = heights[i]
     let x = 0
     if (a.paper) {
       const width = line.reduce((sum, run) => {

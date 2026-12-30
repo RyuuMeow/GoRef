@@ -82,7 +82,7 @@ type Input = {
   tap: (id: string | undefined, twice: boolean, el: HTMLElement) => void
   down: (e: PE) => void
   move: (e: PE) => void
-  end: (cancel: boolean, p?: Point) => void
+  end: (cancel: boolean, p?: Point, shift?: boolean) => void
   editing: boolean
   disabled: boolean
   viewer: boolean
@@ -320,7 +320,7 @@ export function useTouch(input: Input) {
     if (!points.delete(e.pointerId)) {
       if (e.pointerId === pen.current) pen.current = undefined
       if (e.pointerType !== 'touch' && !input.viewer && e.type !== 'lostpointercapture')
-        input.end(cancel, input.local(e))
+        input.end(cancel, input.local(e), e.shiftKey)
       return
     }
     resetTimer()
@@ -344,7 +344,7 @@ export function useTouch(input: Input) {
       else input.tap(g.id, g.twice, g.el)
     } else if (g.mode === 'native' || g.mode === 'drag') {
       last.current = undefined
-      input.end(cancel, input.local(e))
+      input.end(cancel, input.local(e), e.shiftKey)
     }
   }
   const settings = (
