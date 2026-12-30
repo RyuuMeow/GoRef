@@ -128,7 +128,13 @@ export const emptyNote = { w: 112, h: 56 }
 export function paperStyle(a: Item) {
   if (!a.paper) return
   const scale = textScale(a)
-  return { width: a.w / scale, minWidth: 0, minHeight: a.h / scale, backgroundColor: a.paper }
+  return {
+    width: a.w / scale,
+    minWidth: 0,
+    minHeight: a.h / scale,
+    backgroundColor: a.paper,
+    alignContent: a.paperMin ? 'center' : undefined,
+  }
 }
 function measurePaper(a: Item) {
   // Use the same line breaking and fallback fonts as the editor, including CJK.
@@ -157,14 +163,19 @@ function measurePaper(a: Item) {
   document.body.append(el)
   const { width, height } = el.getBoundingClientRect()
   el.remove()
-  return { ...a, w: a.fixedPaperWidth ? a.w : Math.ceil(width) * scale, h: Math.ceil(height) * scale }
+  const min = a.paperMin ?? emptyNote
+  return {
+    ...a,
+    w: a.fixedPaperWidth ? a.w : Math.max(min.w, Math.ceil(width)) * scale,
+    h: Math.max(min.h, Math.ceil(height)) * scale,
+  }
 }
 // Only the wrap width changes. Keep the opposite side stationary even at the minimum.
 export function resizePaper(a: Item, edge: string, dx: number) {
   const left = edge === 'w'
   const w = Math.max(emptyNote.w * textScale(a), a.w + (left ? -dx : dx))
   if (w === a.w) return a
-  return measurePaper({ ...a, fixedPaperWidth: true, w, x: left ? a.x + a.w - w : a.x })
+  return measurePaper({ ...a, fixedPaperWidth: true, paperMin: undefined, w, x: left ? a.x + a.w - w : a.x })
 }
 export function measure(a: Item) {
   if (a.paper) return measurePaper(a)

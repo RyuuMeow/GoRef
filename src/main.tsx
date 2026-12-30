@@ -2475,16 +2475,20 @@ function App() {
         return
       }
     }
-    const note = stickyItem(noteBounds(start.from, undefined, textScale(source)), {
-      ...defaults.sticky,
-      paper: source.paper,
-      weight: source.weight ?? defaults.sticky.weight,
-      family: source.family ?? defaults.sticky.family,
-    })
-    if (source.fixedPaperWidth) {
-      note.w = source.w
-      note.fixedPaperWidth = true
-    }
+    // The source already includes wrapping and corner scaling in board units.
+    const scale = textScale(source)
+    const { w, h } = source
+    const note = stickyItem(
+      { ...start.from, w, h, textScale: scale },
+      {
+        ...defaults.sticky,
+        paper: source.paper,
+        weight: source.weight ?? defaults.sticky.weight,
+        family: source.family ?? defaults.sticky.family,
+      },
+    )
+    note.fixedPaperWidth = source.fixedPaperWidth
+    note.paperMin = { w: w / scale, h: h / scale }
     note.parent = source.parent
     S([])
     setPendingLine({ ...start, cursor, note })
@@ -5477,8 +5481,12 @@ function App() {
                             title={tr('Drag to set width, double-click to fit text')}
                             onDoubleClick={(e) => {
                               e.stopPropagation()
-                              if (one.fixedPaperWidth) {
-                                const next = measureText({ ...one, fixedPaperWidth: undefined })
+                              if (one.fixedPaperWidth || one.paperMin) {
+                                const next = measureText({
+                                  ...one,
+                                  fixedPaperWidth: undefined,
+                                  paperMin: undefined,
+                                })
                                 change(merge(level, [next]))
                               }
                             }}

@@ -155,7 +155,10 @@ function patch(original: Item, set: Args, get: Lookup, measureText: typeof measu
   }
   if (set.paper !== undefined) {
     a.paper = set.paper === null ? undefined : color(set.paper)
-    if (!a.paper) delete a.fixedPaperWidth
+    if (!a.paper) {
+      delete a.fixedPaperWidth
+      delete a.paperMin
+    }
   }
   if (set.text !== undefined) {
     const text = string(set.text, maxNote)

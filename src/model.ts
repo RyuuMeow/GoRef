@@ -59,6 +59,8 @@ export type Item = Rect & TextEffects & {
   // A note normally fits its content. After an edge drag, w sets the wrap width.
   paper?: string
   fixedPaperWidth?: true
+  // Size inherited at branch creation, before textScale and canvas zoom.
+  paperMin?: { w: number; h: number }
   reverseX?: boolean
   reverseY?: boolean
   topics?: import('./documents.ts').Topic[]
