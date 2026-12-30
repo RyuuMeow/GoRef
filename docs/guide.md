@@ -128,7 +128,7 @@ On supported browsers, choose **Load local fonts** and grant permission to list 
 
 Click twice or drag to draw a rectangle, line or arrow. A rectangle starts with no fill. Its fill swatch controls color and opacity.
 
-Choose **Sticky note** to type inside a rounded rectangle that grows with the text. Select one note and drag its left or right edge to set the width. The text wraps and the height adjusts automatically. Double-click a side handle to restore automatic width. Drag a corner to scale the entire note, including the text.
+Choose **Sticky note** to type inside a rounded rectangle that grows with the text. Drag a side to change the width or a corner to scale the entire note, including its text. Both keep the chosen width even if you delete all the text. The text wraps and the height adjusts automatically. Double-click a side handle to restore automatic width.
 
 Hover near an edge and click its arrow to preview a linked note. The arrow connects to the opposite edge of the new note, even when placed diagonally. The new note starts at the same size as its parent and keeps that size for short text. Longer text can expand it, respecting any fixed width. Double-click a side handle to fit the note to its own text. Click to place or right-click to cancel. Drag from the arrow to a port on another object to connect it. Double-click a line or arrow to add a label. Choose straight, elbow or curved paths. Each port can hold multiple connections.
 
