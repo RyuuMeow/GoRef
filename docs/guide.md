@@ -90,6 +90,7 @@ Choose equal-height rows, grid, masonry, a row, or a column on the QuickBar. Its
 Sorting the library only changes the list. Sorting and applying a grid also moves items. With no selection, arrangement applies to unlocked items on the current board or inside the current Box. Undo restores the previous layout.
 
 - The magnet at the bottom of the toolbar snaps moving items to edges, centers, adjacent items, and equal gaps within six screen pixels. Matching distances use canvas pixels at 100% zoom.
+- Hold Shift before or during a drag to temporarily toggle object snapping. Release Shift to restore it. The magnet shows the current state. Shift-click still toggles selection.
 - The grid control at the bottom right snaps the top-left corner to the grid spacing, even if the grid is hidden. Object alignment takes priority on each axis.
 - Dragging a resize corner keeps the opposite corner fixed. Edges and shape handles can snap during resizing. Both snap modes start off and remember your choices.
 
