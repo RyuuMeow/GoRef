@@ -1,5 +1,21 @@
 # GoRef changelog
 
+## 1.17.0
+
+### Export exactly what you need
+
+On Windows and [GoRef Web](https://ryuumeow.github.io/GoRef/), open **File → Export** or right-click a selection and choose **Export**.
+
+- **Export separately** saves each selected object as its own file. Choose a folder on Windows or download a ZIP on the web. Duplicate filenames get a number. Uncropped local assets keep their original files, Markdown saves as .md, and notes and drawings become PNGs.
+- **Export as one image** keeps the selected objects in their relative positions and layer order. Other objects stay out of the image, even when they overlap your selection.
+- **Export area** lets you draw a rectangle anywhere on the canvas and keep just the parts inside it. Preview the result and redraw the area if needed. Press Esc or right-click while drawing to cancel.
+
+For either image export, choose PNG, JPG or WebP and a long edge of 1024, 2048 or 4096 pixels including padding. PNG and WebP support transparent backgrounds. Pause videos on the frame you want. Boxes and unavailable media appear as named tiles.
+
+### Windows downloads
+
+Choose `GoRef_1.17.0_x64-setup.exe` for the app, CLI, Skill and optional Explorer thumbnails. Choose `GoRef_1.17.0_x64-portable.exe` for the standalone app without the companion files. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.16.0
 
 ### Work with an agent on Windows
