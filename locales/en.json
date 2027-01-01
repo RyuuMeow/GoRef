@@ -908,5 +908,18 @@
   "Clear shortcut": "Clear shortcut",
   "Reset shortcut": "Reset shortcut",
   "{key} is assigned to {command}": "{key} is assigned to {command}",
-  "This key is reserved. Try another combination.": "This key is reserved. Try another combination."
+  "This key is reserved. Try another combination.": "This key is reserved. Try another combination.",
+  "Export": "Export",
+  "Export separately…": "Export separately…",
+  "Export as one image…": "Export as one image…",
+  "Export area…": "Export area…",
+  "Drag to mark the export area": "Drag to mark the export area",
+  "Redraw area": "Redraw area",
+  "No objects in this area": "No objects in this area",
+  "Format": "Format",
+  "Padding": "Padding",
+  "Export complete": "Export complete",
+  "Boxes and unavailable media show their names. Pause videos on the frame you want.": "Boxes and unavailable media show their names. Pause videos on the frame you want.",
+  "Selection too large for ZIP. Export smaller batches.": "Selection too large for ZIP. Export smaller batches.",
+  "Image format unavailable. Try PNG.": "Image format unavailable. Try PNG."
 }

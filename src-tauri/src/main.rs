@@ -966,6 +966,7 @@ fn main() {
             automation::cli_reply,
             export::crop_movie,
             export::export_media,
+            export::export_batch,
             external::open_media,
             external::reload_media,
             file_preview::preview_key,

@@ -83,6 +83,16 @@ With automatic title-bar hiding enabled, move within 20 pixels of the top or tap
 
 Right-click empty space for canvas commands without clearing the selection. Left-click empty space to deselect. Right-click a selected item or handle for selection commands. Right-clicking another item selects it or its group first. Dragging with the right button pans without opening a menu.
 
+### Export objects or an area
+
+Open **File → Export** or right-click the selection and choose **Export**. The web editor also lists the commands in **Export & share**.
+
+- **Export separately** creates one file per selected object. Choose a folder on Windows or download a ZIP on the web. Duplicate names get a number. Uncropped local assets keep their source files, Markdown saves as .md, and drawn objects become PNGs. Existing crop and trim rules still apply.
+- **Export as one image** keeps the selected objects in their relative positions and layer order. Unselected objects are excluded even if they overlap the selection.
+- **Export area** lets you drag a rectangle in either direction without selecting anything first. The image includes only the part inside the rectangle. Choose **Redraw area** to try again. Press Esc or right-click while drawing to cancel.
+
+For the two image commands, choose PNG, JPG or WebP and a long edge of 1024, 2048 or 4096 pixels. Padding is included in that size. PNG and WebP support transparent backgrounds. Pause videos on the frame you want. Boxes and unavailable media use named tiles.
+
 ### Layout, alignment, and snapping
 
 Choose equal-height rows, grid, masonry, a row, or a column on the QuickBar. Its sliders open columns, gaps, sorting, alignment, and distribution. Grid layout uses the actual item widths in each row and preserves dimensions. Set columns to zero for automatic wrapping. A positive value limits items per row.

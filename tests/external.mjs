@@ -95,7 +95,21 @@ async function check(mode) {
           const row = window.labels.indexOf(window.action)
           return row >= 0 && rows[row][2] ? row + start : null
         }
+        if (cmd === 'export_batch') {
+          window.calls.batch = args.ids
+          return true
+        }
+        if (cmd === 'export_media') {
+          window.calls.exported = args.id
+          return true
+        }
         if (cmd === 'paste_media') {
+          const name = decodeURIComponent(opts.headers['x-name'])
+          if (name.endsWith('.png')) {
+            const bytes = new DataView(args.buffer, args.byteOffset)
+            window.calls.png = [name, bytes.getUint32(16), bytes.getUint32(20)]
+            return { id: 'rendered', name, size: args.length, missing: false }
+          }
           window.calls.text = new TextDecoder().decode(args)
           return {
             id: 'md',
@@ -188,6 +202,30 @@ async function check(mode) {
     await menu('photo', reload)
     await page.waitForFunction(() => window.calls.reload.includes('original-new'))
   } else assert.deepEqual(await page.evaluate(() => window.calls.reload), [])
+  if (!linked) {
+    await page.locator('.node[data-item="photo"]').click()
+    await page.locator('.node[data-item="note"]').click({ modifiers: ['Shift'] })
+    await menu('photo', '個別匯出…')
+    await page.waitForFunction(() => window.calls.batch)
+    assert.deepEqual(await page.evaluate(() => window.calls.batch), ['original', 'md'])
+    await menu('photo', '合併匯出…')
+    await page.locator('.exportSheet canvas').waitFor()
+    await page.getByRole('button', { name: '匯出', exact: true }).click()
+    await page.waitForFunction(() => window.calls.discard.includes('rendered'))
+    const output = await page.evaluate(() => window.calls)
+    assert.equal(output.exported, 'rendered')
+    assert.deepEqual(output.png, ['Project.png', 2048, 694])
+    await menu(null, '自由框選匯出…')
+    await page.locator('.regionPicker').waitFor()
+    await page.mouse.move(100, 120)
+    await page.mouse.down()
+    await page.mouse.move(840, 490)
+    await page.mouse.up()
+    await page.locator('.exportSheet canvas').waitFor()
+    await page.getByRole('button', { name: '匯出', exact: true }).click()
+    await page.waitForFunction(() => window.calls.discard.filter((id) => id === 'rendered').length === 2)
+    assert.deepEqual(await page.evaluate(() => window.calls.png), ['Project.png', 2048, 1024])
+  }
   await page.close()
 }
 try {

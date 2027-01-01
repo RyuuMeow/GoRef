@@ -55,8 +55,11 @@ pub(crate) fn stage(
         });
         match fs::File::create_new(&path) {
             Ok(mut f) => {
-                write(&mut f)?;
-                f.flush().map_err(err)?;
+                if let Err(error) = write(&mut f).and_then(|_| f.flush().map_err(err)) {
+                    drop(f);
+                    let _ = fs::remove_file(&path);
+                    return Err(error);
+                }
                 return Ok(path);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => index += 1,
@@ -606,4 +609,18 @@ fn embedded_copy_stays_in_staging_folder() {
     assert_eq!(fs::read(p).unwrap(), b"a");
     assert_eq!(fs::read(q).unwrap(), b"b");
     assert!(safe_name("bad.cmd").is_err());
+}
+
+#[test]
+fn failed_batch_write_only_removes_the_new_partial_copy() {
+    let folder = tempfile::tempdir().unwrap();
+    let original = folder.path().join("source.png");
+    fs::write(&original, b"keep").unwrap();
+    let result = stage(folder.path(), "source.png", |file| {
+        file.write_all(b"partial").map_err(err)?;
+        Err("source unavailable".into())
+    });
+    assert!(result.is_err());
+    assert_eq!(fs::read(original).unwrap(), b"keep");
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
 }

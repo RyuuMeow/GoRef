@@ -1,5 +1,5 @@
 import { outward, shift } from './connections.ts'
-import { pt, type Item, type Point } from './model.ts'
+import { pt, rect, inkScale, strokeSize, type Item, type Rect, type Point } from './model.ts'
 
 const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
 const halfway = (a: Point, b: Point) => pt((a.x + b.x) / 2, (a.y + b.y) / 2)
@@ -125,4 +125,14 @@ export function routeBounds(a: Item) {
     bottom = Math.max(bottom, label.y + 14 * scale)
   }
   return { x: a.x + left, y: a.y + top, w: right - left, h: bottom - top }
+}
+
+// A horizontal or vertical line can have a stored extent of 0.01 units.
+// Include its stroke and both arrow wings when framing a selection.
+export function paintedBounds(a: Item): Rect {
+  const r = routeBounds(a)
+  if (a.crop || (a.kind !== 'shape' && a.kind !== 'ink')) return r
+  const pen = strokeSize(a) * inkScale(a)
+  const margin = pen / 2 + (a.shape === 'arrow' ? Math.max(9 * (a.strokeScale ?? 1), 4 * pen) : 0)
+  return rect(r.x - margin, r.y - margin, r.w + 2 * margin, r.h + 2 * margin)
 }

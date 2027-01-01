@@ -908,5 +908,18 @@
   "Clear shortcut": "清除快捷鍵",
   "Reset shortcut": "還原預設快捷鍵",
   "{key} is assigned to {command}": "{key} 已用於「{command}」",
-  "This key is reserved. Try another combination.": "這個按鍵已保留，請換一組快捷鍵。"
+  "This key is reserved. Try another combination.": "這個按鍵已保留，請換一組快捷鍵。",
+  "Export": "匯出",
+  "Export separately…": "個別匯出…",
+  "Export as one image…": "合併匯出…",
+  "Export area…": "自由框選匯出…",
+  "Drag to mark the export area": "拖曳框選要匯出的範圍",
+  "Redraw area": "重新框選",
+  "No objects in this area": "框選範圍內沒有物件",
+  "Format": "格式",
+  "Padding": "邊距",
+  "Export complete": "匯出完成",
+  "Boxes and unavailable media show their names. Pause videos on the frame you want.": "Box 和無法讀取的素材會顯示名稱。影片請先暫停在想保留的畫面。",
+  "Selection too large for ZIP. Export smaller batches.": "選取的檔案超過 ZIP 上限，請分批匯出。",
+  "Image format unavailable. Try PNG.": "無法輸出此格式，請改用 PNG。"
 }
