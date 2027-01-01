@@ -23,7 +23,8 @@ import { initialMapSize, initialRootOffset, isDocument, resizeNote } from './doc
 import { Bold, Italic, Underline, Blend, Ellipsis } from 'lucide-react'
 import { appendHistory, planeRegion, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
-import { hasCut, materialize, exportOne, openInDefaultApp } from './output.ts'
+import { ExportPanel, RegionPicker } from './ExportPanel.tsx'
+import { hasCut, materialize, exportOne, exportPicture, exportSeparate, openInDefaultApp } from './output.ts'
 import { hasMediaFile, isLinked, withSource } from './linkedAssets.ts'
 import { discard } from './storage.ts'
 import { publish, plainText } from './clipboard.ts'
@@ -554,6 +555,7 @@ function App() {
   }
   const [menu, M] = useState(''),
     [modal, D] = useState('')
+  const [exportRegion, setExportRegion] = useState<Rect>()
   const menus = useMenu()
   const viewer: boolean =
     browser?.useScreen(() => {
@@ -3066,6 +3068,33 @@ function App() {
       setBusy('')
     }
   }
+  async function runExport(task: () => Promise<boolean>) {
+    if (busy) return
+    dismiss()
+    D('')
+    setBusy(tr('Exporting assets'))
+    try {
+      if (await task()) notify(tr('Export complete'))
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  function exportMenu(): Command {
+    const choices: Command[] = [
+      [
+        tr('Export separately…'),
+        () => void runExport(() => exportSeparate(selected, canvas, board.name, encodeWeb)),
+        '',
+        !one,
+        'folder',
+      ],
+      [tr('Export as one image…'), () => modalOpen('exportSelection'), '', !one, 'image'],
+      [tr('Export area…'), () => modalOpen('pickRegion'), '', !items.length, 'selectAll'],
+    ]
+    return [tr('Export'), choices, '', !items.length, 'share']
+  }
   async function exportAsset(a: Item) {
     if (busy) return
     setBusy(tr('Exporting assets'))
@@ -4154,6 +4183,7 @@ function App() {
         !!one.asset?.missing,
         'share',
       ])
+    rows.push(exportMenu())
     if (single && one.kind === 'box')
       rows.push(
         [tr('Enter Box'), () => openBox(one, 'page'), 'Enter', false, 'folder'],
@@ -4351,6 +4381,7 @@ function App() {
         : []),
       [tr('Save'), () => void write(), hint('save'), false, 'save'],
       [tr('Save as…'), () => void write(true), hint('saveAs'), false, 'saveAs'],
+      exportMenu(),
       [tr('Export project for sharing…'), () => void write(false, 'copy', true), '', false, 'share'],
       ...(board.items.some((a) => isDocument(a) || a.kind === 'file')
         ? [
@@ -4477,7 +4508,7 @@ function App() {
         id === tool,
       ])
     if ((!onItem || !one) && editLocked) {
-      menus.popup([selectAll, ...fitRows.slice(1), null, libraryRow, namesRow, prefRow], at)
+      menus.popup([selectAll, exportMenu(), ...fitRows.slice(1), null, libraryRow, namesRow, prefRow], at)
       return
     }
     if (!onItem || !one) {
@@ -4505,6 +4536,7 @@ function App() {
             items.filter((i) => !i.locked).length < 2,
             'grid',
           ],
+          exportMenu(),
           [tr('Switch tool'), toolRows, '', false, 'tools'],
           null,
           [
@@ -5830,6 +5862,35 @@ function App() {
           </div>
 
           {picker && <ColorPicker session={picker} />}
+          {!viewer && modal === 'pickRegion' && area.current && (
+            <RegionPicker
+              area={area.current}
+              view={view}
+              close={() => D('')}
+              choose={(r) => {
+                setExportRegion(r)
+                D('exportRegion')
+              }}
+            />
+          )}
+          {!viewer && (modal === 'exportSelection' || modal === 'exportRegion') && (
+            <Modal
+              title={(modal === 'exportSelection' ? tr('Export as one image…') : tr('Export area…')).replace(/…$/, '')}
+              close={() => D('')}
+            >
+              <ExportPanel
+                board={board}
+                canvas={canvas}
+                list={modal === 'exportSelection' ? selected : items}
+                region={modal === 'exportRegion' ? exportRegion : undefined}
+                again={() => D('pickRegion')}
+                cancel={() => D('')}
+                save={(list, frame, options) =>
+                  void runExport(() => exportPicture({ ...board, canvas }, list, frame, options))
+                }
+              />
+            </Modal>
+          )}
           {!viewer && modal === 'guide' && (
             <Modal title={tr('Welcome to GoRef')} close={() => D('')}>
               <ToolSetup

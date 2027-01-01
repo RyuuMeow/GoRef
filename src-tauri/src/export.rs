@@ -64,6 +64,40 @@ pub async fn export_media(
     .map_err(err)?
 }
 
+// One user-picked destination for this operation. Only registered asset IDs
+// cross IPC. stage uses create_new and suffixes duplicate or existing names.
+#[tauri::command]
+pub async fn export_batch(
+    lib: State<'_, Library>,
+    window: WebviewWindow,
+    ids: Vec<String>,
+) -> Result<bool> {
+    let files = ids
+        .iter()
+        .map(|id| get(&lib, id))
+        .collect::<Result<Vec<_>>>()?;
+    if files.is_empty() {
+        return Ok(false);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(folder) = rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title(crate::i18n::tr("Export separately…"))
+            .pick_folder()
+        else {
+            return Ok(false);
+        };
+        for media in files {
+            crate::clipboard::stage(&folder, &media.meta.name, |file| {
+                media.transfer(0, media.meta.size, file)
+            })?;
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(err)?
+}
+
 fn ffmpeg() -> Option<PathBuf> {
     let exe = if cfg!(windows) {
         "ffmpeg.exe"

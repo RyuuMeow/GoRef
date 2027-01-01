@@ -9,7 +9,6 @@ import {
   item,
   rect,
   scaleSize,
-  strokeSize,
   inkScale,
   arrange,
   bounds,
@@ -24,7 +23,8 @@ import { connectable, ends, isLine, port, validAnchor, resolveConnections } from
 import { measure, retext, restyle, type Format } from './rich.ts'
 import { validCrop } from './crop.ts'
 import { validPose, validLight } from './orbit.ts'
-import { routeBounds } from './routes.ts'
+import { paintedBounds } from './routes.ts'
+export { paintedBounds } from './routes.ts'
 
 export type Args = Record<string, unknown>
 export function check(ok: unknown, message: string): asserts ok {
@@ -63,15 +63,6 @@ function point(data: Args): Point {
 export function region(value: unknown): Rect {
   const r = fields(value)
   return { ...point(r), w: number(r.w, 1), h: number(r.h, 1) }
-}
-// A horizontal or vertical line can have a stored extent of 0.01 units.
-// Include its stroke and both arrow wings when framing a selection.
-export function paintedBounds(a: Item): Rect {
-  const r = routeBounds(a)
-  if (a.crop || (a.kind !== 'shape' && a.kind !== 'ink')) return r
-  const pen = strokeSize(a) * inkScale(a)
-  const margin = pen / 2 + (a.shape === 'arrow' ? Math.max(9 * (a.strokeScale ?? 1), 4 * pen) : 0)
-  return rect(r.x - margin, r.y - margin, r.w + 2 * margin, r.h + 2 * margin)
 }
 export function subset(items: Item[], arg: Args) {
   const ids = arg.ids === undefined ? null : new Set(list(arg.ids).map((id) => string(id)))

@@ -908,5 +908,18 @@
   "Clear shortcut": "清除快捷键",
   "Reset shortcut": "恢复默认快捷键",
   "{key} is assigned to {command}": "{key} 已用于“{command}”",
-  "This key is reserved. Try another combination.": "此按键已保留，请换一组快捷键。"
+  "This key is reserved. Try another combination.": "此按键已保留，请换一组快捷键。",
+  "Export": "导出",
+  "Export separately…": "分别导出…",
+  "Export as one image…": "合并导出…",
+  "Export area…": "自由框选导出…",
+  "Drag to mark the export area": "拖动框选要导出的范围",
+  "Redraw area": "重新框选",
+  "No objects in this area": "框选范围内没有对象",
+  "Format": "格式",
+  "Padding": "边距",
+  "Export complete": "导出完成",
+  "Boxes and unavailable media show their names. Pause videos on the frame you want.": "Box 和无法读取的素材会显示名称。请先将视频暂停在想保留的画面。",
+  "Selection too large for ZIP. Export smaller batches.": "所选文件超出 ZIP 限制，请分批导出。",
+  "Image format unavailable. Try PNG.": "无法输出此格式，请改用 PNG。"
 }

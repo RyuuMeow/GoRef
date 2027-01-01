@@ -908,5 +908,18 @@
   "Clear shortcut": "단축키 지우기",
   "Reset shortcut": "기본 단축키로 복원",
   "{key} is assigned to {command}": "{key} 키는 {command}에 지정되어 있습니다",
-  "This key is reserved. Try another combination.": "예약된 키입니다. 다른 조합을 입력하세요."
+  "This key is reserved. Try another combination.": "예약된 키입니다. 다른 조합을 입력하세요.",
+  "Export": "내보내기",
+  "Export separately…": "개별 내보내기…",
+  "Export as one image…": "이미지 한 장으로 내보내기…",
+  "Export area…": "영역 지정 내보내기…",
+  "Drag to mark the export area": "드래그하여 내보낼 영역 선택",
+  "Redraw area": "영역 다시 선택",
+  "No objects in this area": "선택한 영역에 개체가 없습니다",
+  "Format": "형식",
+  "Padding": "여백",
+  "Export complete": "내보내기 완료",
+  "Boxes and unavailable media show their names. Pause videos on the frame you want.": "Box와 불러올 수 없는 미디어는 이름으로 표시됩니다. 동영상은 원하는 장면에서 일시 정지하세요.",
+  "Selection too large for ZIP. Export smaller batches.": "ZIP 한도를 초과했습니다. 나눠서 내보내세요.",
+  "Image format unavailable. Try PNG.": "이 형식으로 내보낼 수 없습니다. PNG를 사용해 보세요."
 }

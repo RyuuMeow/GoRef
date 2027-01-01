@@ -356,6 +356,7 @@ export function WebPanel({
         <Exports
           board={board}
           chosen={selected}
+          open={open}
           items={items}
           canvas={canvas}
           run={run}

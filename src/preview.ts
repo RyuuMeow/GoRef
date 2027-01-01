@@ -1,3 +1,4 @@
+import { imageSize } from './exportLayout.ts'
 import { drawFileTile, filePreview, cachedFilePreview } from './filePreview'
 import { isDocument } from './documents'
 import { bounds, type Rect, type Board, type Item } from './model.ts'
@@ -105,19 +106,30 @@ async function exportMedia(a: Item, media: Drawable | undefined, scale: number, 
   return media
 }
 
-export async function boardCanvas(board: Board, background = false, edge = EDGE, transparent = false, frame?: Rect) {
+export async function boardCanvas(
+  board: Board,
+  background = false,
+  edge = EDGE,
+  transparent = false,
+  frame?: Rect,
+  margin = frame ? 0 : 8,
+) {
   const items = topLayers(board.items.filter((a) => !a.parent)).reverse()
   if (!items.length) return
   const r = frame ?? bounds(items)
-  const margin = frame ? 0 : 8
-  const scale = (edge - margin * 2) / Math.max(1, r.w, r.h)
+  const { width, height, scale } = imageSize(r, edge, margin)
   const canvas = document.createElement('canvas')
-  canvas.width = Math.min(edge, Math.max(1, Math.ceil(r.w * scale)) + margin * 2)
-  canvas.height = Math.min(edge, Math.max(1, Math.ceil(r.h * scale)) + margin * 2)
+  canvas.width = width
+  canvas.height = height
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = getComputedStyle(document.querySelector('.board') ?? document.body).backgroundColor
   if (ctx.fillStyle === 'rgba(0, 0, 0, 0)') ctx.fillStyle = '#e4e6e9'
   if (!transparent) ctx.fillRect(0, 0, canvas.width, canvas.height)
+  if (frame && margin) {
+    ctx.beginPath()
+    ctx.rect(margin, margin, r.w * scale, r.h * scale)
+    ctx.clip()
+  }
   ctx.translate(margin, margin)
   ctx.scale(scale, scale)
   ctx.translate(-r.x, -r.y)

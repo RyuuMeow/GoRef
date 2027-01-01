@@ -1,12 +1,14 @@
+import { exportFrame, fileStem, type ImageOptions } from './exportLayout.ts'
+import { embedded } from './links.ts'
 import { drawFileTile, filePreview } from './filePreview'
 import { isDocument } from './documents'
 import { tr } from './i18n.ts'
 import { invoke } from '@tauri-apps/api/core'
-import { type Item, type Asset, type CanvasPrefs, textScale } from './model.ts'
+import { type Item, type Asset, type Board, type Rect, type CanvasPrefs, textScale } from './model.ts'
 import { bake, png } from './bake.ts'
 import { shortAudio } from './wave.ts'
 import { raster } from './clipboard.ts'
-import { source, desktop, fromFile, discard } from './storage.ts'
+import { source, desktop, fromFile, discard, browserFile } from './storage.ts'
 import { gif } from './Playback.tsx'
 import { runsOf, runFont } from './rich.ts'
 import { uncrop } from './crop.ts'
@@ -241,22 +243,100 @@ export async function openInDefaultApp(a: Item, linked: boolean) {
   }
 }
 
+function download(blob: Blob, name: string) {
+  const el = document.createElement('a')
+  el.href = URL.createObjectURL(blob)
+  el.download = name
+  el.click()
+  setTimeout(() => URL.revokeObjectURL(el.href), 30000)
+}
+
+async function fileFor(a: Item, canvas: CanvasPrefs, encode?: MovieEncoder): Promise<Asset> {
+  if (a.asset?.missing) throw Error(tr('Asset not found'))
+  if (a.kind === 'markdown') return markdownAsset(a)
+  if (hasCut(a)) return render(a, canvas, encode)
+  if (a.kind === 'box' || a.kind === 'link' || embedded(a.src) || a.kind === 'shape') {
+    const { boardCanvas } = await import('./preview.ts')
+    const { frame } = exportFrame([a])
+    const image = await boardCanvas(
+      { name: a.name, canvas, items: [{ ...a, parent: undefined }] },
+      false,
+      Math.min(4096, Math.max(640, Math.ceil(Math.max(frame.w, frame.h)))),
+      true,
+      frame,
+    )
+    if (!image) throw Error(tr('Could not create PNG image'))
+    return fromFile(await png(image, stem(a)))
+  }
+  return a.asset ?? (source(a) ? localSource(a) : render(a, canvas, encode))
+}
+
+async function saveAsset(asset: Asset) {
+  if (desktop) return invoke<boolean>('export_media', { id: asset.id })
+  const blob = browserFile(asset.id)
+  if (!blob) throw Error(tr('Asset not found'))
+  download(blob, asset.name)
+  return true
+}
+
 export async function exportOne(a: Item, canvas: CanvasPrefs, encode?: MovieEncoder) {
-  let asset: Asset | undefined
+  const asset = await fileFor(a, canvas, encode)
   try {
-    asset =
-      a.kind === 'markdown'
-        ? await markdownAsset(a)
-        : hasCut(a)
-          ? await render(a, canvas, encode)
-          : (a.asset ?? (source(a) ? await localSource(a) : await render(a, canvas)))
-    if (desktop) return await invoke<boolean>('export_media', { id: asset.id })
-    const el = document.createElement('a')
-    el.href = source({ ...a, asset })!
-    el.download = asset.name
-    el.click()
+    return await saveAsset(asset)
+  } finally {
+    if (asset !== a.asset) await discard([asset])
+  }
+}
+
+export async function exportSeparate(list: Item[], canvas: CanvasPrefs, name: string, encode?: MovieEncoder) {
+  const generated: Asset[] = []
+  const assets: Asset[] = []
+  try {
+    await document.fonts.ready
+    for (const a of list) {
+      try {
+        const asset = await fileFor(a, canvas, encode)
+        assets.push(asset)
+        if (asset !== a.asset) generated.push(asset)
+      } catch (error) {
+        throw Error(a.name + ' · ' + (error instanceof Error ? error.message : String(error)))
+      }
+    }
+    if (desktop) return await invoke<boolean>('export_batch', { ids: assets.map((a) => a.id) })
+    const { selectionZip } = await import('./zipExport.ts')
+    const files = assets.map((asset) => {
+      const blob = browserFile(asset.id)
+      if (!blob) throw Error(tr('Asset not found'))
+      return { name: asset.name, blob }
+    })
+    download(await selectionZip(files), fileStem(name) + '.zip')
     return true
   } finally {
-    if (asset && asset !== a.asset) await discard([asset])
+    await discard(generated)
+  }
+}
+
+export async function exportPicture(board: Board, list: Item[], frame: Rect, options: ImageOptions) {
+  await document.fonts.ready
+  const { boardCanvas } = await import('./preview.ts')
+  const { edge, margin, transparent, format } = options
+  const canvas = await boardCanvas(
+    { ...board, items: list.map((a) => ({ ...a, parent: undefined })) },
+    false,
+    edge,
+    transparent && format !== 'jpg',
+    frame,
+    margin,
+  )
+  if (!canvas) throw Error(tr('There is nothing to export on this canvas'))
+  const type = 'image/' + (format === 'jpg' ? 'jpeg' : format)
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.95))
+  if (!blob || blob.type !== type) throw Error(tr('Image format unavailable. Try PNG.'))
+  const file = new File([blob], fileStem(board.name) + '.' + format, { type })
+  const asset = await fromFile(file)
+  try {
+    return await saveAsset(asset)
+  } finally {
+    await discard([asset])
   }
 }

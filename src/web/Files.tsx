@@ -2,10 +2,10 @@ import { tr } from '../i18n.ts'
 import { isDocument } from '../documents'
 import { Choice } from '../Choice'
 import { useState } from 'react'
-import { Download, FileImage, PackageOpen, FileUp, FileWarning } from 'lucide-react'
+import { Download, FileImage, PackageOpen, FileUp, FileWarning, FileArchive, Scan } from 'lucide-react'
 import { type Item, type Board, type CanvasPrefs, kindOf, fileFormat, bytes, type Asset } from '../model'
 import { discard, save } from '../storage'
-import { exportOne, materialize } from '../output'
+import { exportOne, exportSeparate, materialize } from '../output'
 import { png } from '../bake'
 
 import { media } from './board'
@@ -83,9 +83,10 @@ type ExportProps = {
   items: Item[]
   chosen: Item[]
   run: (task: (encode: (a: Item) => Promise<Asset>) => Promise<void>) => void
+  open: (name: string) => void
   relink: () => void
 }
-export function Exports({ board, canvas, items, chosen, run, relink }: ExportProps) {
+export function Exports({ board, canvas, items, chosen, run, open, relink }: ExportProps) {
   const [edge, set] = useState(2048)
   const [clear, toggle] = useState(false)
   const missing = unavailable(board.items)
@@ -137,6 +138,28 @@ export function Exports({ board, canvas, items, chosen, run, relink }: ExportPro
           {tr('Export selected asset')}
         </button>
       )}
+      {!!chosen.length && (
+        <>
+          <button
+            onClick={() =>
+              run(async (encode) => {
+                await exportSeparate(chosen, canvas, board.name, encode)
+              })
+            }
+          >
+            <FileArchive />
+            {tr('Export separately…')} ZIP
+          </button>
+          <button onClick={() => open('exportSelection')}>
+            <FileImage />
+            {tr('Export as one image…')}
+          </button>
+        </>
+      )}
+      <button disabled={!items.length} onClick={() => open('pickRegion')}>
+        <Scan />
+        {tr('Export area…')}
+      </button>
       <button disabled={!items.length} onClick={() => picture(items)}>
         <FileImage />
         {tr('Download canvas as PNG')}

@@ -908,5 +908,18 @@
   "Clear shortcut": "割り当てを解除",
   "Reset shortcut": "既定のキーに戻す",
   "{key} is assigned to {command}": "{key} は「{command}」に割り当てられています",
-  "This key is reserved. Try another combination.": "予約済みのキーです。別の組み合わせをお試しください。"
+  "This key is reserved. Try another combination.": "予約済みのキーです。別の組み合わせをお試しください。",
+  "Export": "書き出し",
+  "Export separately…": "個別に書き出す…",
+  "Export as one image…": "1 枚の画像に書き出す…",
+  "Export area…": "範囲を指定して書き出す…",
+  "Drag to mark the export area": "ドラッグして書き出す範囲を選択",
+  "Redraw area": "選択し直す",
+  "No objects in this area": "選択範囲にオブジェクトがありません",
+  "Format": "形式",
+  "Padding": "余白",
+  "Export complete": "書き出しが完了しました",
+  "Boxes and unavailable media show their names. Pause videos on the frame you want.": "Box と読み込めない素材は名前で表示されます。動画は残したいフレームで一時停止してください。",
+  "Selection too large for ZIP. Export smaller batches.": "ZIP の上限を超えています。分けて書き出してください。",
+  "Image format unavailable. Try PNG.": "この形式では書き出せません。PNG をお試しください。"
 }

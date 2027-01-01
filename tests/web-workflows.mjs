@@ -243,8 +243,12 @@ try {
   await q.keyboard.press('v')
   await wait(q)
   const box = await q.locator('.box').boundingBox()
-  const start = await arrow.boundingBox()
-  await q.mouse.move(start.x + 15, start.y + 15)
+  // After adjusting the endpoint, a diagonal offset can land on empty canvas.
+  const start = await arrow.locator('path').first().evaluate((path) => {
+    const point = path.getPointAtLength(path.getTotalLength() * 0.12).matrixTransform(path.getScreenCTM())
+    return { x: point.x, y: point.y }
+  })
+  await q.mouse.move(start.x, start.y)
   await q.mouse.down()
   await q.mouse.move(box.x + 35, box.y + 30, { steps: 5 })
   await q.locator('.dest').waitFor()
