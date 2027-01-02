@@ -10,7 +10,7 @@ import { menuColors } from './preferences.ts'
 
 // The same command tree serves the canvas, library and title bar.
 export type Command = [string, (() => void) | Command[], string?, boolean?, Glyph?, boolean?] | null
-type MenuState = { rows: Command[]; at: Point; limit?: number }
+type MenuState = { rows: Command[]; at: Point; limit?: number; trigger?: HTMLElement }
 const standardWidth = 232
 const rowHeight = () => (webBuild && matchMedia('(any-pointer: coarse)').matches ? 40 : 28)
 const menuHeight = (rows: Command[]) => {
@@ -171,6 +171,8 @@ export function useMenu() {
   useEffect(() => {
     if (!fallback) return
     const outside = (e: PointerEvent) => {
+      // Let the trigger's click close its menu. Clearing on pointerdown would reopen it on click.
+      if (fallback.trigger?.contains(e.target as Node)) return
       if ((e.target as Element).closest('.commands,.menuTrigger')) return
       e.stopPropagation()
       e.preventDefault()
@@ -185,18 +187,20 @@ export function useMenu() {
       window.removeEventListener('blur', clear)
     }
   }, [fallback])
-  function popup(list: Command[], position: Point | DOMRect, bar?: Command[][], tab = -1, keyboard = false) {
+  function popup(list: Command[], anchor: Point | HTMLElement, bar?: Command[][], tab = -1, keyboard = false) {
     if (busy.current) return
-    if (tab >= 0 && active === tab) {
+    const trigger = anchor instanceof HTMLElement ? anchor : undefined
+    if ((trigger && fallback?.trigger === trigger) || (tab >= 0 && active === tab)) {
       clear()
       return
     }
     setActive(tab)
     // A toolbar button opens an end-aligned context menu, clear of the
     // trigger. In short viewports scroll on whichever side has more room.
-    let at: Point = position
+    let at: Point
     let limit: number | undefined
-    if ('bottom' in position) {
+    if (anchor instanceof HTMLElement) {
+      const position = anchor.getBoundingClientRect()
       const below = innerHeight - position.bottom - 10
       const above = position.top - 10
       const height = menuHeight(list)
@@ -206,8 +210,8 @@ export function useMenu() {
         x: Math.round(clamp(position.right + 4 - standardWidth, 4, innerWidth - standardWidth - 4)),
         y: Math.round(down ? position.bottom + 6 : position.top - 6 - Math.min(height, limit)),
       }
-    }
-    const backup = () => display({ rows: list, at, limit })
+    } else at = anchor
+    const backup = () => display({ rows: list, at, limit, trigger })
     if (!desktop) return backup()
     const { rows, actions, ranges } = prepare(bar ?? [list])
     const tabs = bar

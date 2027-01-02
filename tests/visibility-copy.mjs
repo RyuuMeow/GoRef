@@ -36,7 +36,12 @@ const checkMenu = async (up) => {
   assert.ok(up ? m.y + m.height <= r.y : m.y >= r.y + r.height)
   assert.ok(m.y >= 4 && m.y + m.height <= 796)
   await shot(up ? 'quick-more-up' : 'quick-more')
+  await trigger.click()
+  await popup.waitFor({ state: 'hidden' })
+  await trigger.click()
+  await popup.waitFor()
   await key('Escape')
+  await popup.waitFor({ state: 'hidden' })
 }
 const clipboard = () =>
   page.evaluate(async () => {

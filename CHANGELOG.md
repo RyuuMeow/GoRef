@@ -1,5 +1,17 @@
 # GoRef changelog
 
+## 1.18.0
+
+### Working with selections
+
+- Newly placed objects stay selected so you can adjust them in QuickBar and keep drawing. The More menu opens beside its button. Click the button again to close it.
+- Hide the selection with the eye in QuickBar. Show or hide individual layers and groups in the asset library. Visibility is saved with the project. Hidden objects remain in the file and may be visible in older versions.
+- Press **Ctrl+Shift+C** or right-click and choose **Copy merged image** to copy the selected objects as one PNG. Hidden layers stay out of the image. Use **Settings → Interaction** to change the transparent background or choose automatic sizing, 1024, 1536 or 2048 pixels on the long edge. Ctrl+C still copies editable objects.
+
+### Windows downloads
+
+Choose `GoRef_1.18.0_x64-setup.exe` for the app, CLI, Skill and optional Explorer thumbnails. Choose `GoRef_1.18.0_x64-portable.exe` for the standalone app. Both require the Microsoft Edge WebView2 Runtime.
+
 ## 1.17.0
 
 ### Export exactly what you need

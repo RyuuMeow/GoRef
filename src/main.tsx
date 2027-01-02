@@ -4043,7 +4043,7 @@ function App() {
     rows.push(null, duplicate)
     if (selected.some((a) => a.kind === 'image' && !a.locked))
       rows.push([tr('Flip image horizontally'), () => act('flip'), '', false, 'flip'])
-    menus.popup(rows, trigger.getBoundingClientRect())
+    menus.popup(rows, trigger)
   }
   const group: Command = [
     one?.group && selected.every((a) => a.group === one.group) ? tr('Ungroup') : tr('Create group'),
