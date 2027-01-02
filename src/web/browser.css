@@ -329,7 +329,6 @@ main button.choice[aria-expanded='true'] svg {
     height: 40px;
   }
   .menu.commands,
-  .sub.menu,
   .fontMenu {
     font-size: 14px;
     overscroll-behavior: contain;

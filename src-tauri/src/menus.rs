@@ -630,11 +630,13 @@ pub fn popup(
             return Err(crate::i18n::tr("Could not locate screen").into());
         }
         let mut work = info.rcWork;
-        // Keep the long tab commands and their accelerators on one line.
+        // Keep long commands and their accelerators on one line.
         // A context menu should not inherit a dropdown's 12-row height cap.
-        let wide = rows
-            .iter()
-            .any(|r| r.4 == "closeOthers" || r.1.ends_with("\tCtrl+Shift+M"));
+        let wide = rows.iter().any(|r| {
+            r.4 == "closeOthers"
+                || r.1.ends_with("\tCtrl+Shift+M")
+                || (r.4 == "image" && r.1.contains('\t'))
+        });
         let default_width = if wide { 288 } else { 232 };
         let s = Style::new(rows, scale, width.unwrap_or(default_width), light, accent)?;
         let mut tabs = vec![];

@@ -17,6 +17,12 @@ export function exportFrame(items: Item[], region?: Rect) {
   return { items: list, frame: region ?? bounds(list.map(paintedBounds)) }
 }
 
+// Render small selections at a readable size, independent of view zoom or
+// display DPI. The Windows clipboard bitmap supports up to 2048 px per side.
+export function clipboardEdge(frame: Rect) {
+  return Math.min(2048, Math.max(1024, Math.ceil(Math.max(frame.w, frame.h) * 2)))
+}
+
 // The long edge includes the border. Keep the border outside the crop so
 // neighboring objects cannot leak into an exported region.
 export function imageSize(r: Rect, edge: number, margin: number) {

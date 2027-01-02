@@ -46,6 +46,7 @@ export type Item = Rect & TextEffects & {
   subgroups?: string[]
   tags?: string[]
   locked?: boolean
+  hidden?: boolean
   flip?: boolean
   grayscale?: boolean
   parent?: string

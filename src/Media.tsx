@@ -123,7 +123,7 @@ export function BoxFace({
   const [r, g, b] = rgbOf(color)
   const ink = r * 299 + g * 587 + b * 114 > 145000 ? '#14212e' : '#fff'
   const covers = contents
-    .filter((i) => (i.kind === 'image' || i.kind === 'file') && !i.asset?.missing)
+    .filter((i) => !i.hidden && (i.kind === 'image' || i.kind === 'file') && !i.asset?.missing)
     .slice(-3)
   return (
     <div

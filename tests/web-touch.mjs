@@ -177,7 +177,8 @@ try {
   await page.getByRole('combobox', { name: '長按時間' }).tap()
   await page.getByRole('option', { name: '600 ms' }).tap()
   await page.locator('dialog>.title button').tap()
-  await start(p)
+  // Stay clear of the newly selected stroke’s resize handle.
+  await start(dx(p, -60, 36))
   await wait(481)
   assert.equal(await menu.count(), 0)
   await wait(173)

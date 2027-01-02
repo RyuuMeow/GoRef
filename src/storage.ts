@@ -234,6 +234,7 @@ function parse(info: Loaded) {
       !a ||
       typeof a.id !== 'string' ||
       seen.has(a.id) ||
+      (a.hidden !== undefined && typeof a.hidden !== 'boolean') ||
       typeof a.name !== 'string' ||
       !Object.hasOwn(types, a.kind) ||
       ![a.w, a.h, a.x, a.y].every(Number.isFinite) ||

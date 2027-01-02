@@ -23,6 +23,7 @@ export const defaultKeys = {
   undo: 'Ctrl+Z',
   redo: 'Ctrl+Y',
   selectAll: 'Ctrl+A',
+  copyImage: 'Ctrl+Shift+C',
   duplicate: 'Ctrl+D',
   group: 'Ctrl+G',
   rename: 'F2',

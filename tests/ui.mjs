@@ -70,7 +70,14 @@ async function run() {
       if (window === window.top && !localStorage.getItem('goref-preferences'))
         localStorage.setItem(
           'goref-preferences',
-          JSON.stringify({ tabs: false, language: 'zh-TW', stabilization: 0, boxOpen: 'page', continuousTools: false }),
+          JSON.stringify({
+            tabs: false,
+            language: 'zh-TW',
+            stabilization: 0,
+            boxOpen: 'page',
+            continuousTools: false,
+            panWhenLocked: false, // The edit-lock scenario checks that the viewport stays still.
+          }),
         )
     })
   }
@@ -1006,7 +1013,8 @@ async function run() {
     await find('.node.text.locked').waitFor()
     assert.equal(await label('文字顏色').count(), 0)
     assert.equal(await label('文字大小').count(), 0)
-    assert.equal(await find('.quick button').count(), 3)
+    assert.equal(await find('.quick button').count(), 4)
+    assert.ok(await label('隱藏圖層').isEnabled())
     await find('.quick').hover()
     await page.mouse.wheel(0, -110)
     await page.waitForTimeout(120)
@@ -1135,7 +1143,8 @@ async function run() {
       )
     const hovered = await rowStyle()
     assert.notEqual(hovered[0], 'rgba(0, 0, 0, 0)')
-    assert.deepEqual(hovered.slice(1), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
+    assert.equal(hovered.length, 4) // row, disclosure, group name and visibility
+    assert.ok(hovered.slice(1).every((bg) => bg === 'rgba(0, 0, 0, 0)'))
     await find('.folderRow').hover()
     assert.deepEqual(await rowStyle(), hovered)
     await click('.fold')

@@ -95,6 +95,10 @@ async function check(mode) {
           const row = window.labels.indexOf(window.action)
           return row >= 0 && rows[row][2] ? row + start : null
         }
+        if (cmd === 'copy_objects') {
+          window.calls.copy = args
+          return
+        }
         if (cmd === 'export_batch') {
           window.calls.batch = args.ids
           return true
@@ -205,6 +209,12 @@ async function check(mode) {
   if (!linked) {
     await page.locator('.node[data-item="photo"]').click()
     await page.locator('.node[data-item="note"]').click({ modifiers: ['Shift'] })
+    await menu('photo', '合併複製成圖片')
+    await page.waitForFunction(() => window.calls.copy)
+    const copied = await page.evaluate(() => window.calls.copy)
+    assert.deepEqual(copied.ids, ['rendered'])
+    assert.deepEqual(JSON.parse(copied.tree).map((a) => a.kind), ['image'])
+    assert.deepEqual(await page.evaluate(() => window.calls.png), ['Project.png', 1024, 342])
     await menu('photo', '個別匯出…')
     await page.waitForFunction(() => window.calls.batch)
     assert.deepEqual(await page.evaluate(() => window.calls.batch), ['original', 'md'])

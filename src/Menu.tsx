@@ -10,7 +10,13 @@ import { menuColors } from './preferences.ts'
 
 // The same command tree serves the canvas, library and title bar.
 export type Command = [string, (() => void) | Command[], string?, boolean?, Glyph?, boolean?] | null
-type MenuState = { rows: Command[]; at: Point }
+type MenuState = { rows: Command[]; at: Point; limit?: number }
+const standardWidth = 232
+const rowHeight = () => (webBuild && matchMedia('(any-pointer: coarse)').matches ? 40 : 28)
+const menuHeight = (rows: Command[]) => {
+  const height = rowHeight()
+  return rows.reduce((n, c) => n + (c ? height : 7), 8)
+}
 export type NativeRow = [string, string, boolean, number | null, string]
 export function prepare(lists: Command[][]) {
   const rows: NativeRow[] = []
@@ -50,21 +56,21 @@ function FloatingMenu({
   at,
   close,
   belowTrigger,
+  limit,
 }: MenuState & { close: () => void; belowTrigger?: boolean }) {
   const [sub, show] = useState<MenuState | null>(null)
   const timer = useRef(0)
   useEffect(() => () => clearTimeout(timer.current), [])
-  const rowHeight = webBuild && matchMedia('(any-pointer: coarse)').matches ? 40 : 28
-  const wide = rows.some((c) => c?.[4] === 'closeOthers' || c?.[2] === 'Ctrl+Shift+M')
+  const wide = rows.some(
+    (c) => c?.[4] === 'closeOthers' || c?.[2] === 'Ctrl+Shift+M' || (c?.[4] === 'image' && c[2]),
+  )
   // Leave space for the localized "Reopen closed tab" and Ctrl+Shift+T.
   const reopen = webBuild && rows.some((c) => c?.[4] === 'recent' && c[2])
-  const width = Math.min(innerWidth - 8, reopen ? 304 : wide ? 288 : 232)
+  const width = Math.min(innerWidth - 8, reopen ? 304 : wide ? 288 : standardWidth)
   const left = clamp(at.x, 4, innerWidth - width - 4)
   // On a short tablet a long menu should scroll, leaving its trigger tappable.
-  const top = belowTrigger
-    ? at.y
-    : clamp(at.y, 4, innerHeight - rows.reduce((n, c) => n + (c ? rowHeight : 7), 12))
-  const maxHeight = belowTrigger ? innerHeight - top - 4 : undefined
+  const top = belowTrigger || limit !== undefined ? at.y : clamp(at.y, 4, innerHeight - menuHeight(rows) - 4)
+  const maxHeight = belowTrigger ? innerHeight - top - 4 : limit
   return (
     <div role="menu" className="menu panel commands" style={{ left, top, width, maxHeight }}>
       {rows.map((r, i) =>
@@ -179,14 +185,29 @@ export function useMenu() {
       window.removeEventListener('blur', clear)
     }
   }, [fallback])
-  function popup(list: Command[], at: Point, bar?: Command[][], tab = -1, keyboard = false) {
+  function popup(list: Command[], position: Point | DOMRect, bar?: Command[][], tab = -1, keyboard = false) {
     if (busy.current) return
     if (tab >= 0 && active === tab) {
       clear()
       return
     }
     setActive(tab)
-    const backup = () => display({ rows: list, at })
+    // A toolbar button opens an end-aligned context menu, clear of the
+    // trigger. In short viewports scroll on whichever side has more room.
+    let at: Point = position
+    let limit: number | undefined
+    if ('bottom' in position) {
+      const below = innerHeight - position.bottom - 10
+      const above = position.top - 10
+      const height = menuHeight(list)
+      const down = below >= height || below >= above
+      limit = Math.max(0, down ? below : above)
+      at = {
+        x: Math.round(clamp(position.right + 4 - standardWidth, 4, innerWidth - standardWidth - 4)),
+        y: Math.round(down ? position.bottom + 6 : position.top - 6 - Math.min(height, limit)),
+      }
+    }
+    const backup = () => display({ rows: list, at, limit })
     if (!desktop) return backup()
     const { rows, actions, ranges } = prepare(bar ?? [list])
     const tabs = bar

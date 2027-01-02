@@ -179,3 +179,32 @@ test('layout inside an open Box only reorders the selected siblings in that Box'
   assert.deepEqual(find(saved, note.id), { ...note, x: -95 })
   assert.deepEqual(find(saved, extra.id), { ...extra, x: -95 + 240 + 12, y: note.y })
 })
+
+test('hidden layers keep their stack position through canvas edits and deletions', () => {
+  const { outer, other } = sample()
+  const middle = { ...other, id: 'middle', hidden: true }
+  const board = [outer, middle, other]
+  const canvas = inlineBoxes(board, new Map(), new Map())
+  assert.deepEqual(canvas.level, [outer, other])
+  const edited = { ...other, x: 12 }
+  const added = { ...other, id: 'new' }
+  assert.deepEqual(canvas.write(board, [outer, edited, added]), [outer, middle, edited, added])
+  assert.deepEqual(canvas.write(board, [edited]), [middle, edited])
+  assert.deepEqual(canvas.write(board, []), [middle])
+  assert.deepEqual(canvas.write(board, [other, outer, middle]), [other, outer, middle])
+})
+
+test('hidden expanded Boxes keep their descendants and local coordinates when their parent moves', () => {
+  const { outer, nested, note, other, expanded } = sample()
+  const concealed = { ...nested, hidden: true }
+  const board = [outer, concealed, note, other]
+  const contents = new Map([['outer', [concealed]], ['inner', [note]]])
+  const canvas = inlineBoxes([outer, other], contents, expanded)
+  assert.deepEqual(visibleItems(board, undefined, expanded), [outer, other])
+  assert.deepEqual(canvas.all.map((a) => a.id), ['outer', 'closed', 'inner'])
+  const saved = canvas.write(board, [{ ...outer, x: 300 }, other])
+  assert.deepEqual(find(saved, 'inner'), concealed)
+  assert.deepEqual(find(saved, 'note'), note)
+  const shown = saved.map((a) => (a.id === 'inner' ? nested : a))
+  assert.ok(find(visibleItems(shown, undefined, expanded), 'note'))
+})

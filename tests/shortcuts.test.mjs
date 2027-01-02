@@ -135,3 +135,16 @@ test('the viewport index uses the full visible label even when its tip is offscr
   const index = viewportIndex(layers, labels)
   assert.deepEqual(index({ x: 0, y: 0, z: 1 }, { ...card, w: 1, h: 1 }), [a])
 })
+
+test('copy merged image has its own shortcut and remembers valid image preferences', () => {
+  assert.equal(assigned({}, 'Ctrl+Shift+C'), 'copyImage')
+  assert.equal(assigned({ copyImage: 'Q' }, 'Ctrl+Shift+C'), undefined)
+  assert.equal(assigned({ copyImage: 'Q' }, 'Q'), 'copyImage')
+  const defaults = appPrefs({})
+  assert.equal(defaults.copyEdge, 0)
+  assert.equal(defaults.copyTransparent, true)
+  const prefs = appPrefs({ copyEdge: 1536, copyTransparent: false })
+  assert.equal(prefs.copyEdge, 1536)
+  assert.equal(prefs.copyTransparent, false)
+  assert.equal(appPrefs({ copyEdge: 9999 }).copyEdge, 0)
+})

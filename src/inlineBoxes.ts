@@ -16,7 +16,7 @@ export function expandedBoxes(items: Item[]) {
 // Fit the current Box layout, including temporary changes made while locked.
 export function visibleItems(items: Item[], scope?: string, open = expandedBoxes(items)) {
   const roots = items.filter((a) => a.parent === scope)
-  if (!open.size) return roots
+  if (!open.size) return roots.filter((a) => !a.hidden)
   const contents = new Map<string, Item[]>()
   for (const a of items) {
     if (!a.parent || !open.has(a.parent)) continue
@@ -34,15 +34,15 @@ export function inlineBoxes(
   expanded: Expanded,
   scope?: string,
 ) {
-  const level = expanded.size ? [...roots] : roots
+  const all = expanded.size ? [...roots] : roots
   const panels = new Map<string, Panel>()
   const originals = new Map<string, Item>()
   const pad = 32
   // Append children in parent-first order, even for old files with a different
   // storage order. Hidden subtrees are not projected.
   if (expanded.size)
-    for (const box of level) {
-      if (box.kind !== 'box') continue
+    for (const box of all) {
+      if (box.kind !== 'box' || box.hidden) continue
       const base = expanded.get(box.id)
       if (!base || panels.has(box.id)) continue
       const children = contents.get(box.id) ?? []
@@ -50,8 +50,9 @@ export function inlineBoxes(
         y = box.y + box.h + 12
       const origin = pt(x + pad - base.x, y + pad - base.y)
       let area = rect(x, y, Math.max(box.w, 320, base.w + pad * 2), Math.max(190, base.h + pad * 2))
-      if (children.length) {
-        const b = bounds(children)
+      const visible = children.filter((a) => !a.hidden)
+      if (visible.length) {
+        const b = bounds(visible)
         area = bounds([area, rect(origin.x + b.x - pad, origin.y + b.y - pad, b.w + pad * 2, b.h + pad * 2)])
       }
       panels.set(box.id, {
@@ -62,10 +63,26 @@ export function inlineBoxes(
       })
       for (const a of children) {
         originals.set(a.id, a)
-        level.push({ ...a, x: a.x + origin.x, y: a.y + origin.y })
+        all.push({ ...a, x: a.x + origin.x, y: a.y + origin.y })
       }
     }
-  const projected = panels.size ? new Map(level.map((a) => [a.id, a])) : undefined
+  const level = all.some((a) => a.hidden) ? all.filter((a) => !a.hidden) : all
+  const projected = panels.size ? new Map(all.map((a) => [a.id, a])) : undefined
+  // Canvas edits omit hidden layers. Preserve their slots even when a visible
+  // sibling is removed, and append newly drawn items above the existing stack.
+  function withHidden(edited: Item[]) {
+    if (level === all) return edited
+    if (edited === level) return all
+    const remaining = new Set(edited.map((a) => a.id))
+    const result: Item[] = []
+    let index = 0
+    for (const a of all) {
+      if (a.hidden) result.push(a)
+      else if (remaining.has(a.id)) result.push(edited[index++])
+    }
+    while (index < edited.length) result.push(edited[index++])
+    return result
+  }
   const stack = [...panels.values()].reverse()
   function within(parent: string | undefined, ids: Set<string>) {
     while (parent && panels.has(parent)) {
@@ -138,6 +155,7 @@ export function inlineBoxes(
   // Commit only the visible portion. Original local coordinates of descendants
   // stay intact when their container moves, including locked children.
   function write(board: Item[], edited: Item[], drop?: Drop, placement?: Point) {
+    if (level !== all && !edited.some((a) => a.hidden)) edited = withHidden(edited)
     if (!panels.size)
       return [
         ...board.filter((a) => a.parent !== scope),
@@ -194,5 +212,5 @@ export function inlineBoxes(
         })
     return { items, frames }
   }
-  return { level, panels, at, within, rootsOnly, layout, local, write, preview }
+  return { level, all, withHidden, panels, at, within, rootsOnly, layout, local, write, preview }
 }
