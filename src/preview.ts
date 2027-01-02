@@ -114,7 +114,7 @@ export async function boardCanvas(
   frame?: Rect,
   margin = frame ? 0 : 8,
 ) {
-  const items = topLayers(board.items.filter((a) => !a.parent)).reverse()
+  const items = topLayers(board.items.filter((a) => !a.parent && !a.hidden)).reverse()
   if (!items.length) return
   const r = frame ?? bounds(items)
   const { width, height, scale } = imageSize(r, edge, margin)

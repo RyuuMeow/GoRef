@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { unzipSync } from 'fflate'
-import { dragFrame, exportFrame, imageSize, uniqueNames } from '../src/exportLayout.ts'
+import { clipboardEdge, dragFrame, exportFrame, imageSize, uniqueNames } from '../src/exportLayout.ts'
 import { selectionZip } from '../src/zipExport.ts'
 
 test('free export keeps a reversed, zoomed crop and excludes objects outside it', () => {
@@ -51,4 +51,11 @@ test('separate ZIP keeps every original byte, empty files and duplicate Unicode 
   assert.deepEqual(entries['海.png'], data)
   assert.equal(new TextDecoder().decode(entries['海 (2).png']), 'two')
   assert.equal(entries['筆記.md'].length, 0)
+})
+
+test('clipboard PNG uses the long edge of the selection and stays within clipboard limits', () => {
+  assert.equal(clipboardEdge({ w: 80, h: 200 }), 1024)
+  assert.equal(clipboardEdge({ w: 630.2, h: 500 }), 1261)
+  assert.equal(clipboardEdge({ w: 35, h: 840 }), 1680)
+  assert.equal(clipboardEdge({ w: 6000, h: 2400 }), 2048)
 })

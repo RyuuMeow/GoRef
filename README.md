@@ -139,7 +139,7 @@ Drag either side of a selected note to wrap text at a fixed width. Double-click 
 
 ### [v1.13.0](https://github.com/RyuuMeow/GoRef/releases/tag/v1.13.0) Continuous tools and handwriting
 
-- **Keep drawing.** Drawing and placement tools stay active by default. Right-click to return to Select or Pan, whichever you used last. Right-drag to pan temporarily. To select each new item after placement, turn off **Keep tools active after use** under **Settings → Interaction**.
+- **Keep drawing.** Drawing and placement tools stay active by default. Right-click to return to Select or Pan, whichever you used last. Right-drag to pan temporarily. The newest item stays selected for quick adjustments. To switch back to Select after placement, turn off **Keep tools active after use** under **Settings → Interaction**.
 - **Refine handwriting.** Select the pen and click **T** in QuickBar. After a short pause, GoRef smooths the strokes and gently aligns letter heights and baselines. Each stroke stays editable. Undo once to restore your writing. Stroke names appear only in the asset library. Pressing <kbd>T</kbd> on the keyboard selects the text tool.
 - **Customize shortcuts.** Search, change or reset bindings under **Settings → Keyboard shortcuts**. By default, <kbd>[</kbd> decreases tool size and <kbd>]</kbd> increases it.
 - **Move color pins.** The pin and label share a selection frame. Labels try to avoid nearby pins. Click a reading to select the pin and copy the value, or drag it to resample. New profiles show only HSV by default. The live magnifier now shows larger readings.
@@ -155,6 +155,8 @@ Drag either side of a selected note to wrap text at a fixed width. Double-click 
 ## Working on a board
 
 - **Organize a scene.** Group items that belong together. Press <kbd>B</kbd> to place a **Box**, drop references into it, then double-click to expand its contents below the folder. Press <kbd>Enter</kbd> on a selected Box to switch to its canvas and <kbd>Alt</kbd> + <kbd>←</kbd> to return. Under **Settings → Interaction**, choose whether double-clicking a Box switches pages, opens a tab or expands the Box below its folder. Right-click or long-press for all three. Expanded Boxes stay open until you double-click the folder again. Edit items in place, drag them in or out, or drag the open folder to move its whole canvas. Box tabs sit beside the project in the top tab bar. All these views share one undo history. Saving from any of them saves the entire project.
+- **Hide layers.** Click the eye in QuickBar to hide the selection. Use the eye beside a layer or group in the asset library to show it again. GoRef saves visibility with the project.
+- **Copy merged image.** Select items and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> to copy them as one PNG. Hidden layers are skipped. The default uses automatic sizing and a transparent background. Change both under **Settings → Interaction**.
 - **Compare projects (Windows only).** Drag a tab out to a second display. Drag its title bar back to dock it. Copy a selection between these windows and paste at the pointer with its layout, editable text, and 3D views intact.
 - **Mark up a shot.** Draw with the pen, add arrows and text, or align edges, centers, and equal gaps with snapping guides. Annotations scale with the artwork.
 - **Review motion and sound.** Play clips on the canvas. Drag a playing waveform to seek or <kbd>Alt</kbd>-drag either end to trim. Paste a supported video link to embed its player.

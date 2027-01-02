@@ -316,7 +316,7 @@ export async function exportSeparate(list: Item[], canvas: CanvasPrefs, name: st
   }
 }
 
-export async function exportPicture(board: Board, list: Item[], frame: Rect, options: ImageOptions) {
+export async function renderPicture(board: Board, list: Item[], frame: Rect, options: ImageOptions) {
   await document.fonts.ready
   const { boardCanvas } = await import('./preview.ts')
   const { edge, margin, transparent, format } = options
@@ -333,6 +333,11 @@ export async function exportPicture(board: Board, list: Item[], frame: Rect, opt
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.95))
   if (!blob || blob.type !== type) throw Error(tr('Image format unavailable. Try PNG.'))
   const file = new File([blob], fileStem(board.name) + '.' + format, { type })
+  return { file, width: canvas.width, height: canvas.height }
+}
+
+export async function exportPicture(board: Board, list: Item[], frame: Rect, options: ImageOptions) {
+  const { file } = await renderPicture(board, list, frame, options)
   const asset = await fromFile(file)
   try {
     return await saveAsset(asset)

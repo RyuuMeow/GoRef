@@ -44,6 +44,16 @@ async function check(engine, web) {
   const key = (k) => p.keyboard.press(k)
   const button = (name) => p.getByRole('button', { name, exact: true })
   const tool = (name) => loc('.board.tool-' + name).waitFor()
+  const latest = async (kind) => {
+    const nodes = loc('.node.' + kind)
+    await nodes.last().and(loc('.selected')).waitFor()
+    assert.equal(await loc('.node.selected').count(), 1)
+    assert.equal(await loc('[aria-label="QuickBar"]').count(), 1)
+  }
+  const adjust = async (name, value) => {
+    await p.getByRole('spinbutton', { name, exact: true }).fill(String(value))
+    await key('Enter')
+  }
   const toggle = p.getByRole('switch', { name: '連續使用工具' })
   const settings = async () => {
     await key('Control+,')
@@ -80,6 +90,7 @@ async function check(engine, web) {
     for (const x of [420, 620]) {
       await p.mouse.click(x, 325)
       await tool('eyedropper')
+      await latest('palette')
     }
     const cards = loc('.pinInfo .compact')
     await cards.nth(1).waitFor()
@@ -108,10 +119,33 @@ async function check(engine, web) {
         await p.mouse.move(x + 120, 240, { steps: 4 })
         await p.mouse.up()
         await tool(name)
+        await latest('shape')
       }
+      const paths = loc('.node.shape .stroke path:nth-child(2)')
+      await adjust('線條粗細', 7)
+      await button('虛線').click()
+      assert.equal(await paths.last().getAttribute('stroke-width'), '7')
+      assert.ok(await paths.last().getAttribute('stroke-dasharray'))
+      assert.equal(await paths.nth(-2).getAttribute('stroke-width'), '3')
+      assert.equal(await paths.nth(-2).getAttribute('stroke-dasharray'), null)
+      await tool(name)
       await right()
     }
     assert.equal(await loc('.node.shape').count(), 6)
+    await key('l')
+    await p.mouse.click(280, 335)
+    await p.mouse.move(490, 345)
+    await loc('.connectionPreview').waitFor()
+    assert.equal(await loc('.node.selected').count(), 0)
+    await p.mouse.click(490, 345)
+    await latest('shape')
+    await tool('line')
+    const line = loc('.node.shape.selected .stroke path:nth-child(2)')
+    assert.equal(await line.getAttribute('stroke-width'), '7')
+    await button('曲線').click()
+    assert.match(await line.getAttribute('d'), /C/)
+    await shot('line-quickbar')
+    await right()
     await key('t')
     for (const x of [220, 520]) {
       await p.mouse.click(x, 400)
@@ -119,7 +153,10 @@ async function check(engine, web) {
       await p.keyboard.type('text ' + x)
       await key('Control+Enter')
       await tool('text')
+      await latest('text')
     }
+    await adjust('文字大小', 32)
+    assert.equal(await loc('.node.text.selected .words').evaluate((el) => el.style.fontSize), '32px')
     assert.equal(await loc('.node.text').count(), 2)
     await right()
     await key('b')
@@ -130,6 +167,7 @@ async function check(engine, web) {
       await loc('.inlineName').fill('Box ' + x)
       await key('Enter')
       await tool('box')
+      await latest('box')
       assert.equal(await loc('.boxPreview').isVisible(), false)
     }
     assert.equal(await loc('.node.box').count(), 2)
@@ -157,7 +195,7 @@ async function check(engine, web) {
         }
         await tool(name)
         assert.equal(await loc('.placePreview').isVisible(), false)
-        assert.equal(await loc('.node.selected').count(), 0)
+        await latest(name)
       }
       assert.equal(await nodes.count(), before + 2)
       await right()

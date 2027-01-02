@@ -45,6 +45,8 @@ export type AppPrefs = {
   loopVideo: boolean
   gifHover: boolean
   videoClick: boolean
+  copyEdge: 0 | 1024 | 1536 | 2048
+  copyTransparent: boolean
   continuousTools: boolean
   enterNewline: boolean
   scalePlacement: boolean
@@ -86,6 +88,8 @@ export const appDefault: AppPrefs = {
   loopVideo: false,
   gifHover: false,
   videoClick: true,
+  copyEdge: 0,
+  copyTransparent: true,
   continuousTools: true,
   enterNewline: true,
   scalePlacement: true,
@@ -177,6 +181,8 @@ export function appPrefs(v: Partial<AppPrefs>): AppPrefs {
     loopVideo: v.loopVideo === true,
     gifHover: v.gifHover === true,
     videoClick: v.videoClick !== false,
+    copyEdge: v.copyEdge === 1024 || v.copyEdge === 1536 || v.copyEdge === 2048 ? v.copyEdge : 0,
+    copyTransparent: v.copyTransparent !== false,
     continuousTools: v.continuousTools !== false,
     enterNewline: v.enterNewline !== false,
     scalePlacement: v.scalePlacement !== false,

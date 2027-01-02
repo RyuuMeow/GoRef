@@ -26,6 +26,7 @@ export function ShortcutSettings({ value, change }: { value: Shortcuts; change: 
     undo: tr('Undo'),
     redo: tr('Redo'),
     selectAll: tr('Select all'),
+    copyImage: tr('Copy merged image'),
     duplicate: tr('Duplicate'),
     group: tr('Group or ungroup'),
     rename: tr('Rename'),
@@ -72,7 +73,19 @@ export function ShortcutSettings({ value, change }: { value: Shortcuts; change: 
     [tr('Insert'), ['box', 'import', 'link', 'palette', 'markdown', 'mindmap']],
     [
       tr('Edit'),
-      ['undo', 'redo', 'selectAll', 'duplicate', 'group', 'rename', 'remove', 'grayscale', 'capture', 'lock'],
+      [
+        'undo',
+        'redo',
+        'selectAll',
+        'copyImage',
+        'duplicate',
+        'group',
+        'rename',
+        'remove',
+        'grayscale',
+        'capture',
+        'lock',
+      ],
     ],
     [
       tr('View'),

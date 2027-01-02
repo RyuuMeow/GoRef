@@ -24,9 +24,18 @@ import { Bold, Italic, Underline, Blend, Ellipsis } from 'lucide-react'
 import { appendHistory, planeRegion, viewportIndex } from './performance.ts'
 import { tr, localized, setSystemLocale, systemLanguage } from './i18n.ts'
 import { ExportPanel, RegionPicker } from './ExportPanel.tsx'
-import { hasCut, materialize, exportOne, exportPicture, exportSeparate, openInDefaultApp } from './output.ts'
+import { clipboardEdge, exportFrame } from './exportLayout.ts'
+import {
+  hasCut,
+  materialize,
+  exportOne,
+  exportPicture,
+  exportSeparate,
+  openInDefaultApp,
+  renderPicture,
+} from './output.ts'
 import { hasMediaFile, isLinked, withSource } from './linkedAssets.ts'
-import { discard } from './storage.ts'
+import { discard, fromFile } from './storage.ts'
 import { publish, plainText } from './clipboard.ts'
 import { captureTree, clipboardMarkdown, pastedNote, pasteTree, rebindMedia } from './paste.ts'
 import { LightBall } from './LightBall.tsx'
@@ -481,18 +490,27 @@ function App() {
     () => inlineBoxes(roots, contents, expanded, folder?.id),
     [roots, contents, expanded, folder?.id],
   )
-  const { level } = inline
+  const { level, all: layerItems } = inline
   const livePaper = draft?.paper ? draft : undefined
   const { items, frames } = useMemo(() => {
     const preview = inline.preview(temp)
     if (!temp && !livePaper) return preview
     const list = livePaper ? merge(preview.items, [livePaper]) : preview.items
-    return { ...preview, items: resolveConnections(list) }
+    // Hidden targets are still valid anchors for visible connectors.
+    const resolved = resolveConnections(inline.withHidden(list))
+    return { ...preview, items: inline.all === inline.level ? resolved : resolved.filter((a) => !a.hidden) }
   }, [inline, temp, livePaper])
   const selected = useMemo(() => items.filter((a) => idSet.has(a.id)), [items, idSet]),
     one = selected[0]
+  // A hidden Box can remove an entire subtree from the current canvas.
+  useLayoutEffect(() => {
+    if (ids.length && !temp && selected.length !== ids.length) S(selected.map((a) => a.id))
+  }, [ids, selected, temp])
   const expandedBox = one?.kind === 'box' && expanded.has(one.id)
-  const lockedItems = useMemo(() => new Map(level.filter((a) => a.locked).map((a) => [a.id, a])), [level])
+  const lockedItems = useMemo(
+    () => new Map(layerItems.filter((a) => a.locked).map((a) => [a.id, a])),
+    [layerItems],
+  )
   const hasLocked = selected.some((a) => a.locked)
   const allLocked = !!one && selected.every((a) => a.locked)
   // Box containers always sit behind artwork. Ordering tools work inside each band.
@@ -696,9 +714,6 @@ function App() {
     (chosenTool === 'box' && renaming?.where === 'canvas') ||
     ((chosenTool === 'markdown' || chosenTool === 'mindmap') && docs.active)
   const tool = editingPlacement ? 'select' : chosenTool
-  useLayoutEffect(() => {
-    if ((tool === 'markdown' || tool === 'mindmap') && ids.length) S([])
-  }, [tool, ids.length])
   const drawingTool = tool === 'line' || tool === 'rectangle' || tool === 'arrow' ? tool : 'pen'
   const { color, weight, pattern } = defaults[drawingTool]
   // A new branch may extend past a screen edge. Bring the text field into
@@ -874,6 +889,16 @@ function App() {
     }, 700)
     return () => clearTimeout(timer)
   }, [board, saved, writingEnabled, drawing])
+  function setLayerVisibility(members: string[], visible: boolean) {
+    if (editLocked || !members.length) return
+    const targets = new Set(members)
+    const hidden = !visible
+    const next = board.items.map((a) =>
+      targets.has(a.id) && Boolean(a.hidden) !== hidden ? { ...a, hidden: hidden || undefined } : a,
+    )
+    commit({ ...board, items: next })
+    dismiss()
+  }
   function toggleItemLock(members: string[]) {
     if (editLocked || !members.length) return
     const targets = new Set(members)
@@ -945,6 +970,11 @@ function App() {
         items.filter((a) => ids.includes(a.id)),
         1.8,
       )
+  }
+  // Selection and the tool used for the next placement are independent.
+  function selectPlaced(id: string, repeat = options.continuousTools) {
+    if (repeat) S([id])
+    else pick([id])
   }
   function locate(ids: string[], fitSelection = false) {
     pick(ids)
@@ -1092,6 +1122,16 @@ function App() {
         }
       }
     : undefined
+  function releaseUnusedMedia() {
+    if (tabs.enabled) tabs.release()
+    else if (!importer.active.current && !automation?.importing())
+      release([
+        ...(clipboard.current?.tree ?? []),
+        ...board.items,
+        ...past.current.flatMap((b) => b.items),
+        ...future.current.flatMap((b) => b.items),
+      ])
+  }
   async function write(as = false, storage = mode, share = false, legacy = false) {
     if (busy || viewer) return false
     if (tabs.linkedKey && !share) {
@@ -1158,14 +1198,7 @@ function App() {
         markMode(storage)
         D('')
       })
-      if (tabs.enabled) tabs.release()
-      else if (!importer.active.current)
-        release([
-          ...(clipboard.current?.tree ?? []),
-          ...board.items,
-          ...past.current.flatMap((b) => b.items),
-          ...future.current.flatMap((b) => b.items),
-        ])
+      releaseUnusedMedia()
       return true
     } catch (e) {
       error(e)
@@ -1471,10 +1504,9 @@ function App() {
     const a = textItem()
     if (!a) return
     change(items.some((b) => b.id === a.id) ? merge(items, [a]) : [...items, a], undefined, undefined, a)
-    if (!repeatText.current) S([a.id])
+    S([a.id])
   }
-  const targetText =
-    draft ?? (tool === 'select' && selected.length === 1 && !one.locked && one.kind === 'text' ? one : null)
+  const targetText = draft ?? (selected.length === 1 && !one.locked && one.kind === 'text' ? one : null)
   const toolsStyle = Object.hasOwn(shapes, tool) || tool === 'pen'
   const stickyStyle = !!targetText?.paper || tool === 'sticky'
   const paperColor = targetText?.paper ?? defaults.sticky.paper
@@ -1921,7 +1953,7 @@ function App() {
           (position && next.some((a) => a.kind === 'box' && a.id === saved.scope))) &&
         (!select || saved.scope === parent)
       const target = restore ? saved.scope : key || parent
-      const roots = next.filter((i) => i.parent === target)
+      const roots = next.filter((i) => i.parent === target && !i.hidden)
       const list =
         expanded.size && next === board.items ? inlineBoxes(roots, contents, expanded, target).level : roots
       const picked = restore && saved.ids.length ? new Set(saved.ids) : undefined
@@ -1961,7 +1993,7 @@ function App() {
     const next = new Map(expanded)
     if (next.has(a.id)) next.delete(a.id)
     else {
-      next.set(a.id, bounds(contents.get(a.id) ?? []))
+      next.set(a.id, bounds((contents.get(a.id) ?? []).filter((child) => !child.hidden)))
       // Leave room for the first row of content without changing the zoom.
       const r = display(a, view)
       const dy = Math.min(0, ah - r.y - r.h - 196)
@@ -2046,7 +2078,7 @@ function App() {
   }
   function nextBoxName() {
     let i = 1
-    while (items.some((a) => a.name === 'Box ' + i)) i++
+    while (layerItems.some((a) => a.name === 'Box ' + i)) i++
     return 'Box ' + i
   }
   function placeBox(p: Point) {
@@ -2070,8 +2102,8 @@ function App() {
     )
     const next = [...board.items, inline.local({ ...box, parent: inline.at(at) })]
     commit({ ...board, items: pack ? transfer(next, inline.rootsOnly(idSet), box.id) : next })
-    if (pack || !options.continuousTools) pick([box.id])
-    else movePreview()
+    selectPlaced(box.id, !pack && options.continuousTools)
+    movePreview()
     setRename({ where: 'canvas', id: box.id, name })
     const r = display(box, view)
     if (r.x < 0 || r.y < 0 || r.x + r.w > aw || r.y + r.h > ah || previewScale < 0.28 || previewScale > 3)
@@ -2112,7 +2144,7 @@ function App() {
       if (paths.has(JSON.stringify(next)))
         return notify(tr('A group with this name already exists at this level'))
       change(
-        items.map((a) => {
+        layerItems.map((a) => {
           const p = groupPath(a)
           return under(p, old) ? withGroup(a, [...next, ...p.slice(old.length)]) : a
         }),
@@ -2121,21 +2153,21 @@ function App() {
   }
   function reorder(members: string[], slot: Slot, from?: string[]) {
     if (editLocked) return
-    const next = moveLayers(items, members, slot, from)
-    if (next === items) return
+    const next = moveLayers(layerItems, members, slot, from)
+    if (next === layerItems) return
     change(next)
     if (order.sort !== 'order') setOrder({ ...order, sort: 'order', reverse: false })
     pick(members)
   }
   function joinGroup(members: string[], to: string[], from?: string[]) {
-    const next = regroup(items, members, to, from)
-    if (next === items) return
+    const next = regroup(layerItems, members, to, from)
+    if (next === layerItems) return
     change(next)
     pick(members)
   }
   const paths = useMemo(() => {
     const paths = new Map<string, string[]>()
-    for (const a of level) {
+    for (const a of layerItems) {
       const path = groupPath(a)
       for (let n = 1; n <= path.length; n++) {
         const prefix = path.slice(0, n)
@@ -2143,13 +2175,13 @@ function App() {
       }
     }
     return paths
-  }, [level])
+  }, [layerItems])
   function freshGroup(members: string[], nest: boolean) {
     if (members.some((id) => lockedItems.has(id))) return
     let i = 1
     while (paths.has(JSON.stringify([tr('Group ') + i]))) i++
     const name = tr('Group ') + i
-    const next = items.map((a) =>
+    const next = layerItems.map((a) =>
       members.includes(a.id) ? withGroup(a, [name, ...(nest ? groupPath(a) : [])]) : a,
     )
     if (next.some((a) => groupPath(a).length > 96)) return
@@ -2173,14 +2205,14 @@ function App() {
     return choices
   }
   function shiftLayers(set: Set<string>, action: LayerAction) {
-    const next = layerCommand(items, set, action)
-    if (next === items || editLocked) return
+    const next = layerCommand(layerItems, set, action)
+    if (next === layerItems || editLocked) return
     change(next)
     if (order.sort !== 'order') setOrder({ ...order, sort: 'order', reverse: false })
   }
   function layerMenu(set: Set<string>): Command {
-    const canUp = layerCommand(items, set, 'raise') !== items
-    const canDown = layerCommand(items, set, 'lower') !== items
+    const canUp = layerCommand(layerItems, set, 'raise') !== layerItems
+    const canDown = layerCommand(layerItems, set, 'lower') !== layerItems
     return [
       tr('Layer order'),
       [
@@ -2241,7 +2273,7 @@ function App() {
           tr('Ungroup'),
           () =>
             change(
-              items.map((a) => {
+              layerItems.map((a) => {
                 const p = groupPath(a)
                 return under(p, path)
                   ? withGroup(
@@ -2280,7 +2312,7 @@ function App() {
   function act(action: Action) {
     dismiss()
     if (!one || editLocked) return
-    if (allLocked && !['focus', 'duplicate', 'lock', 'extract'].includes(action)) return
+    if (allLocked && !['focus', 'duplicate', 'lock', 'extract', 'hide'].includes(action)) return
 
     switch (action) {
       case 'box':
@@ -2345,6 +2377,9 @@ function App() {
         )
         break
       }
+      case 'hide':
+        setLayerVisibility([...inline.rootsOnly(idSet)], false)
+        break
       case 'lock':
         toggleItemLock(ids)
         break
@@ -2506,7 +2541,7 @@ function App() {
       beginText(note, note)
     } else {
       commit({ ...board, items: [...board.items, inline.local(line)] })
-      if (!options.continuousTools) pick([line.id])
+      selectPlaced(line.id)
     }
   }
   function down(e: PE<HTMLDivElement>) {
@@ -2984,6 +3019,7 @@ function App() {
     } else if (!cancel && !g.moved && g.line && release) {
       // A press and drag still commits on release. A tap fixes the first end
       // in board coordinates while the pointer is free to pan or zoom.
+      S([])
       setPendingLine({ ...g.line, cursor: release })
     } else if (g.movePoint && !cancel) {
       repositionQuick()
@@ -3006,6 +3042,7 @@ function App() {
       if (release) g.pen.append(world(release, g.v))
       const ink = g.pen.draw()
       const next = change([...g.items, ink])
+      if (next) S([ink.id])
       if (next && writingEnabled) {
         const batch = writing.current
         const ids = batch?.board === board ? batch.ids : new Set<string>()
@@ -3018,7 +3055,7 @@ function App() {
         const line = inline.local(shape)
         commit({ ...board, items: [...board.items, line] })
       } else change(temp)
-      if (g.type === 'shape' && !options.continuousTools) pick([shape.id])
+      if (g.type === 'shape') selectPlaced(shape.id)
     }
     showPorts(undefined)
     setPaperRect(undefined)
@@ -3118,6 +3155,54 @@ function App() {
       )
     } catch (e) {
       error(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  async function copyImage() {
+    if (!one || busy || draft || renaming || gesture.current || pendingLine) return
+    dismiss()
+    setBusy(tr('Copying image'))
+    try {
+      if (!desktop && (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined'))
+        throw Error(tr('Could not copy image'))
+      const { frame } = exportFrame(selected)
+      const picture = renderPicture({ ...board, canvas }, selected, frame, {
+        format: 'png',
+        edge: options.copyEdge || clipboardEdge(frame),
+        margin: 0,
+        transparent: options.copyTransparent,
+      })
+      // Start the browser write in the original click/keypress, before any
+      // asynchronous font, document or media rendering consumes user activation.
+      const [{ file, width, height }] = await Promise.all([
+        picture,
+        desktop
+          ? undefined
+          : navigator.clipboard.write([new ClipboardItem({ 'image/png': picture.then(({ file }) => file) })]),
+      ])
+      const asset = await fromFile(file)
+      const tree = [item('image', file.name, frame, { asset, naturalW: width, naturalH: height })]
+      const token = uid()
+      try {
+        // Windows publishes a single PNG asset as both PNG and DIB. In-app
+        // paste also gets only the flattened image at the original board size.
+        if (desktop) await publish(tree, token)
+        else webTransfer?.copy(tree)
+      } catch (e) {
+        await discard([asset])
+        throw e
+      }
+      // A previous clipboard PNG might have been pasted, or still be in undo
+      // history. Prune only media that is no longer referenced by any of them.
+      const replacedMedia = clipboard.current?.tree.some((a) => a.asset)
+      clipboard.current = { tree, token, project, ready: Promise.resolve(true) }
+      if (replacedMedia) releaseUnusedMedia()
+      setCanPaste(true)
+      notify(tr('Image copied'))
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'NotAllowedError') notify(tr('Could not copy image'))
+      else error(e)
     } finally {
       setBusy('')
     }
@@ -3405,6 +3490,9 @@ function App() {
         case 'redo':
           history(action === 'redo')
           break
+        case 'copyImage':
+          void copyImage()
+          break
         case 'duplicate':
         case 'group':
           act(action)
@@ -3448,7 +3536,7 @@ function App() {
         if (!e.repeat) newProjectWindow()
         return
       }
-      if (k === 'c' && one) {
+      if (k === 'c' && !e.shiftKey && !e.altKey && one) {
         e.preventDefault()
         if (!e.repeat) copySelection()
         return
@@ -3779,10 +3867,8 @@ function App() {
           ? item(kind, 'Markdown', size, { text: '' })
           : item(kind, tr('Mind map'), size, { topics: initialTopics() })
     change([...items, a], undefined, undefined, at)
-    if (options.continuousTools && tool === kind) {
-      if (kind !== 'palette') S([a.id])
-      movePreview()
-    } else pick([a.id])
+    selectPlaced(a.id, options.continuousTools && tool === kind)
+    movePreview()
     if (kind !== 'palette') docs.start(a)
   }
   function placeColorPin(hex: string, p: Point) {
@@ -3801,7 +3887,7 @@ function App() {
       },
     )
     change([...items, pin], undefined, undefined, at)
-    if (!options.continuousTools) pick([pin.id])
+    selectPlaced(pin.id)
   }
   const pinned = (k: string) => options.toolbar.includes(k as Pin)
   const imports = (p?: Point, filter: (k: Pin) => boolean = () => true): Command[] => {
@@ -3939,6 +4025,26 @@ function App() {
     editLocked || !one,
     'duplicate',
   ]
+  function moreActions(trigger: HTMLElement) {
+    M('')
+    const rows: Command[] = [[tr('Focus selection'), () => act('focus'), hint('focus'), false, 'fit']]
+    if (selected.length === 1) {
+      rows.push([tr('Rename'), () => act('rename'), hint('rename'), false, 'rename'])
+      if (one.asset) rows.push([tr('Relink local file'), () => act('relink'), '', false, 'relink'])
+      if (validURL(one.src || one.pinUrl || ''))
+        rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
+    }
+    rows.push(null, [tr('Move into new Box'), () => act('box'), '', false, 'into'])
+    if (!hasLocked)
+      rows.push(
+        [tr('Bring to front'), () => act('front'), '', false, 'front'],
+        [tr('Send to back'), () => act('back'), '', false, 'back'],
+      )
+    rows.push(null, duplicate)
+    if (selected.some((a) => a.kind === 'image' && !a.locked))
+      rows.push([tr('Flip image horizontally'), () => act('flip'), '', false, 'flip'])
+    menus.popup(rows, trigger)
+  }
   const group: Command = [
     one?.group && selected.every((a) => a.group === one.group) ? tr('Ungroup') : tr('Create group'),
     () => act('group'),
@@ -3955,6 +4061,13 @@ function App() {
   ]
   const lockRow: Command = [tr('Lock editing'), toggleEditLock, hint('lock'), false, 'lock', editLocked]
   const copyRow: Command = [tr('Copy'), copySelection, 'Ctrl+C', !one, 'duplicate']
+  const copyImageRow: Command = [
+    tr('Copy merged image'),
+    () => void copyImage(),
+    hint('copyImage'),
+    !one,
+    'image',
+  ]
   const pasteRow = (p?: Point): Command => [
     tr('Paste objects'),
     () => void pasteCopied(p),
@@ -3968,6 +4081,7 @@ function App() {
     null,
     selectAll,
     copyRow,
+    copyImageRow,
     pasteRow(),
     duplicate,
     group,
@@ -4198,7 +4312,7 @@ function App() {
       )
     if (single && validURL(one.src || one.pinUrl || ''))
       rows.push([tr('Open in browser'), () => visit(one.src || one.pinUrl), '', false, 'visit'])
-    if (editLocked) return [...rows, null, copyRow, lockRow]
+    if (editLocked) return [...rows, null, copyRow, copyImageRow, lockRow]
     if (browser && single && canvasEdit) rows.push(...browser.extras(one, modalOpen, canvasEdit.start))
     if (single && one.kind === 'pdf' && !one.asset?.missing) {
       const pdf = playheads.pdfView(one)
@@ -4220,7 +4334,15 @@ function App() {
     if (single && one.kind === 'image')
       rows.push([tr('Extract palette'), () => act('extract'), '', !!one.asset?.missing, 'colors'])
     if (allLocked)
-      return [...rows, null, [tr('Unlock'), () => act('lock'), '', false, 'unlock'], null, copyRow, duplicate]
+      return [
+        ...rows,
+        null,
+        [tr('Unlock'), () => act('lock'), '', false, 'unlock'],
+        null,
+        copyRow,
+        copyImageRow,
+        duplicate,
+      ]
     if (single && ['text', 'ink', 'shape', 'markdown', 'mindmap'].includes(one.kind))
       rows.push([tr('Edit content'), () => inspect(one.id), 'Enter', false, 'edit'])
     if (selected.some((a) => a.kind === 'audio' && a.trim))
@@ -4296,6 +4418,7 @@ function App() {
         : []),
       null,
       copyRow,
+      copyImageRow,
       pasteRow(p),
       duplicate,
       remove,
@@ -5025,7 +5148,13 @@ function App() {
       : nearby && level.includes(nearby.target)
         ? nearby
         : undefined
-  const drawn = selected.length > 0 && intersects(frame, screenRect) && tool === 'select' && !hidden
+  const drawn =
+    selected.length > 0 &&
+    intersects(frame, screenRect) &&
+    !hidden &&
+    (tool === 'select' || (awaitingPlacement && !drawing && !pendingLine))
+  // Keep the pen's controls out of the way of the next stroke.
+  const selectionQuick = drawn && tool !== 'pen' && (options.quick || menu === 'align' || menu === 'stroke')
   const orbiting = active && gesture.current?.type === 'orbit'
   const language = options.language === 'system' ? systemLanguage : options.language
   const topicEditor = docs.topicEditor
@@ -5039,7 +5168,9 @@ function App() {
           value={s ? { ...playback, playheads: s.playheads } : playback}
         >
           {(s
-            ? s.board.items.filter((a) => a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'))
+            ? s.board.items.filter(
+                (a) => !a.hidden && a.parent === s.scope && (a.kind === 'video' || a.kind === 'audio'),
+              )
             : onScreen
           ).map((original) => {
             const a = !s && canvasEdit?.preview?.id === original.id ? canvasEdit.preview : original
@@ -5373,7 +5504,7 @@ function App() {
                   />
                 </div>
               )}
-              {!items.length && !draft && !editLocked && tool !== 'box' && !placing && (
+              {!layerItems.length && !draft && !editLocked && tool !== 'box' && !placing && (
                 <div className="empty">
                   <div className="dropIcon">
                     <ImagePlus />
@@ -5520,6 +5651,7 @@ function App() {
                     return (
                       <span
                         key={i}
+                        inert={tool !== 'select'}
                         data-handle={i}
                         className={'shapeHandle ' + (one.shape === 'rectangle' ? 'handle' + i : 'endpoint')}
                         style={{ left: at.x, top: at.y }}
@@ -5527,9 +5659,11 @@ function App() {
                     )
                   })
                 : drawn &&
+                  tool !== 'pen' &&
                   !canvasEdit?.mode && (
                     <div className="frame" style={pos(frame)}>
                       {!editLocked &&
+                        tool === 'select' &&
                         selected.length === 1 &&
                         one.paper &&
                         !one.locked &&
@@ -5553,6 +5687,7 @@ function App() {
                           />
                         ))}
                       {!editLocked &&
+                        tool === 'select' &&
                         !docs.topicEditor &&
                         selected.every((a) => resizable(a) && !a.locked) &&
                         [0, 1, 2, 3].map((i) => <span key={i} data-corner={i} className={'corner c' + i} />)}
@@ -5702,23 +5837,26 @@ function App() {
                     </Button>
                   )}
                 </ToolRail>
-                {!draft && !active && (toolsStyle || tool === 'text' || tool === 'sticky') && (
-                  <div
-                    className="format quick panel"
-                    aria-label="QuickBar"
-                    onWheel={(e) => {
-                      if (e.deltaY) {
-                        e.stopPropagation()
-                        formatWheel?.((e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 10 : 1))
-                      }
-                    }}
-                    onPointerDown={(e) => {
-                      if (!(e.target as HTMLElement).closest('input,select')) e.preventDefault()
-                    }}
-                  >
-                    {format}
-                  </div>
-                )}
+                {!draft &&
+                  !active &&
+                  !selectionQuick &&
+                  (toolsStyle || tool === 'text' || tool === 'sticky') && (
+                    <div
+                      className="format quick panel"
+                      aria-label="QuickBar"
+                      onWheel={(e) => {
+                        if (e.deltaY) {
+                          e.stopPropagation()
+                          formatWheel?.((e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 10 : 1))
+                        }
+                      }}
+                      onPointerDown={(e) => {
+                        if (!(e.target as HTMLElement).closest('input,select')) e.preventDefault()
+                      }}
+                    >
+                      {format}
+                    </div>
+                  )}
                 {(showCanvasControls || snapGrid || editLocked) && (
                   <div className="bottom">
                     <div className={showCanvasControls ? 'panel zoom' : 'floatingToggles'}>
@@ -5782,13 +5920,14 @@ function App() {
                   <Library
                     rightRail={rightRail}
                     key={'library:' + (folder?.id ?? project)}
-                    list={
+                    list={inline.withHidden(
                       gesture.current?.type === 'orbit'
                         ? level
                         : wheelModel
                           ? merge(items, [wheelModel])
-                          : items
-                    }
+                          : items,
+                    )}
+                    setVisibility={setLayerVisibility}
                     editLocked={editLocked}
                     ids={ids}
                     select={pick}
@@ -5818,9 +5957,7 @@ function App() {
                 )}
                 {!editLocked &&
                   canvasEdit?.mode !== 'crop' &&
-                  (draft ||
-                    docs.active ||
-                    (drawn && (options.quick || menu === 'align' || menu === 'stroke'))) &&
+                  (draft || docs.active || selectionQuick) &&
                   !renaming &&
                   !editingLine &&
                   !active &&
@@ -5836,6 +5973,7 @@ function App() {
                       editing={!!draft || docs.active}
                       items={draft ? [draft] : selected}
                       act={act}
+                      moreActions={moreActions}
                       arrange={arrangeNow}
                       o={order}
                       set={setOrder}

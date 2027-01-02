@@ -1858,8 +1858,8 @@ input.inlineName[type='text'] {
   justify-content: flex-start;
   width: 100%;
   height: 40px;
-  padding: 3px 9px;
-  gap: 8px;
+  padding-right: 3px;
+  gap: 3px;
   text-align: left;
   line-height: 1.25;
   white-space: normal;
@@ -1880,9 +1880,40 @@ input.inlineName[type='text'] {
   background: color-mix(in srgb, var(--mint) 21%, var(--panel));
 }
 .groupRow:has(> button:focus-visible),
-.entry:focus-visible {
+.entry:has(.layerBody:focus-visible) {
   outline: 1px solid var(--mint);
   outline-offset: -1px;
+}
+.layerBody {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  gap: 8px;
+  outline: none;
+}
+.entry.concealed .layerBody {
+  opacity: 0.55;
+}
+.list button.layerEye {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--sub);
+  border-radius: 5px;
+}
+.groupRow .layerEye {
+  margin-right: 3px;
+}
+.list button.layerEye:is(:hover, :focus-visible):enabled {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 12%, transparent);
+}
+.layerEye svg {
+  width: 15px;
+  height: 15px;
 }
 .entry span:nth-child(2) {
   flex: 1;
@@ -1895,7 +1926,7 @@ input.inlineName[type='text'] {
   margin-top: 1px;
   font-size: 12px;
 }
-.entry > svg {
+.layerBody > svg {
   width: 13px;
 }
 .thumb {

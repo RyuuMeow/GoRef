@@ -287,10 +287,12 @@ async function execute(request: Request) {
   }
   if (cmd === 'snapshot') {
     const parent = arg.parent === undefined ? (s.scope ?? null) : arg.parent
-    const items = (current ?? subset(s.board.items, { ...arg, parent })).map((a) => ({
-      ...a,
-      parent: undefined,
-    }))
+    const items = (current ?? subset(s.board.items, { ...arg, parent }).filter((a) => !a.hidden)).map(
+      (a) => ({
+        ...a,
+        parent: undefined,
+      }),
+    )
     check(items.length, current ? 'No objects selected' : 'No objects in this view')
     const frame = arg.region === undefined ? bounds(items.map(paintedBounds)) : region(arg.region)
     const canvas = await boardCanvas(
@@ -338,7 +340,9 @@ async function execute(request: Request) {
   } else if (cmd === 'select') {
     check(tab === tabs.active && Array.isArray(arg.ids), 'Select requires an active project and ids')
     const ids = arg.ids.length
-      ? subset(s.board.items, { ids: arg.ids, parent: s.scope ?? null }).map((a) => a.id)
+      ? subset(s.board.items, { ids: arg.ids, parent: s.scope ?? null })
+          .filter((a) => !a.hidden)
+          .map((a) => a.id)
       : []
     command(() => flushSync(() => host.select(ids)))
   } else if (cmd === 'save') {

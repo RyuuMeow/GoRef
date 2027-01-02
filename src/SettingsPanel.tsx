@@ -380,6 +380,8 @@ export function SettingsPanel({
       colorFormats: appDefault.colorFormats,
       stabilization: appDefault.stabilization,
       blank: appDefault.blank,
+      copyEdge: appDefault.copyEdge,
+      copyTransparent: appDefault.copyTransparent,
       continuousTools: appDefault.continuousTools,
       enterNewline: appDefault.enterNewline,
       scalePlacement: appDefault.scalePlacement,
@@ -841,6 +843,23 @@ export function SettingsPanel({
               name={tr('Pan with Select when editing is locked')}
               on={v.panWhenLocked}
               change={(panWhenLocked) => update({ panWhenLocked })}
+            />
+            <h4>{tr('Copy merged image')}</h4>
+            <Segment
+              name={tr('Long edge')}
+              value={v.copyEdge}
+              options={[
+                [0, tr('Auto')],
+                [1024, '1024 px'],
+                [1536, '1536 px'],
+                [2048, '2048 px'],
+              ]}
+              change={(copyEdge) => update({ copyEdge })}
+            />
+            <Toggle
+              name={tr('Transparent background')}
+              on={v.copyTransparent}
+              change={(copyTransparent) => update({ copyTransparent })}
             />
             <h4>{tr('Objects and playback')}</h4>
             <Segment

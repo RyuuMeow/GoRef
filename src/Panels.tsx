@@ -43,8 +43,8 @@ import {
   Copy,
   SlidersHorizontal,
   Ellipsis,
-  BringToFront,
-  SendToBack,
+  Eye,
+  EyeOff,
   FlipHorizontal2,
   PencilLine,
   Layers,
@@ -53,7 +53,6 @@ import {
   FolderOpen,
   Blend,
   Folder,
-  FolderInput,
   Shapes,
   Link2,
   Image as ImageIcon,
@@ -77,7 +76,6 @@ import {
   types,
   sorts,
   bytes,
-  validURL,
 } from './model.ts'
 import { Thumbnail, Button, CloseButton } from './Media.tsx'
 import { desktop, visit } from './storage.ts'
@@ -131,6 +129,7 @@ export function Library({
   locate,
   editLocked,
   folderMenu,
+  setVisibility,
   renaming,
   rename,
   done,
@@ -151,10 +150,34 @@ export function Library({
   reorder: (members: string[], slot: Slot, from?: string[]) => void
   locate: (members: string[], fit?: boolean) => void
   editLocked: boolean
+  setVisibility: (members: string[], visible: boolean) => void
   folderMenu: (members: string[], path: string[], at: Point) => void
 }) {
   const { prefs } = useShortcuts()
   const lockedIds = new Set(list.filter((a) => a.locked).map((a) => a.id))
+  const hiddenIds = new Set(list.filter((a) => a.hidden).map((a) => a.id))
+  function visibility(members: string[], name: string) {
+    const hidden = members.every((id) => hiddenIds.has(id))
+    const label = hidden ? tr('Show layer') : tr('Hide layer')
+    return (
+      <button
+        className="layerEye"
+        title={label}
+        aria-label={label + ' · ' + name}
+        disabled={editLocked}
+        onClick={() => setVisibility(members, hidden)}
+        onKeyDown={(e) => {
+          if (e.key === ' ' || e.key === 'Enter') e.stopPropagation()
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      >
+        {hidden ? <EyeOff /> : <Eye />}
+      </button>
+    )
+  }
   const kinds = new Set(list.map((a) => a.kind))
   const [filter, K] = useState<Kind | ''>(''),
     [q, Q] = useState('')
@@ -189,6 +212,7 @@ export function Library({
     o.sort,
     o.reverse,
   )
+  const shown = found.filter((a) => !a.hidden)
   const matches = new Set(found.map((a) => a.id))
   const tree = layerTree(
     found,
@@ -212,7 +236,7 @@ export function Library({
     ghost,
   } = useLayerDrag(visible, list, o.sort === 'order' && o.reverse, editLocked, reorder)
   const target = dragPreview?.inside
-  const ordered = visible.flatMap(({ node }) => ('id' in node ? [node] : []))
+  const ordered = visible.flatMap(({ node }) => ('id' in node && !node.hidden ? [node] : []))
   return (
     <LibraryFrame rightRail={rightRail}>
       <div className="title">
@@ -257,7 +281,8 @@ export function Library({
           const indent = Math.min(depth, 9) * 14
           if ('members' in node) {
             const readOnly = editLocked || node.members.some((id) => lockedIds.has(id))
-            const all = node.members.every((id) => ids.includes(id))
+            const shownMembers = node.members.filter((id) => !hiddenIds.has(id))
+            const all = shownMembers.length > 0 && shownMembers.every((id) => ids.includes(id))
             const Icon = folded ? Folder : FolderOpen
             const Arrow = folded ? ChevronRight : ChevronDown
             return (
@@ -306,7 +331,7 @@ export function Library({
                     }}
                     onPointerDown={(e) => start(e, node, node.members, node.path)}
                     onDoubleClick={(e) => {
-                      if (!e.ctrlKey && !e.shiftKey) locate(node.members, true)
+                      if (!e.ctrlKey && !e.shiftKey && shownMembers.length) locate(shownMembers, true)
                     }}
                     aria-pressed={all}
                     title={node.title}
@@ -325,9 +350,9 @@ export function Library({
                         select(
                           all
                             ? ids.filter((i) => !node.members.includes(i))
-                            : [...new Set([...ids, ...node.members])],
+                            : [...new Set([...ids, ...shownMembers])],
                         )
-                      else locate(node.members)
+                      else if (shownMembers.length) locate(shownMembers)
                     }}
                   >
                     <Icon />
@@ -335,6 +360,7 @@ export function Library({
                     <small>{node.members.length}</small>
                   </button>
                 )}
+                {visibility(node.members, node.title)}
               </div>
             )
           }
@@ -343,79 +369,87 @@ export function Library({
           const editing = renaming?.where === 'list' && renaming.id === a.id
           return (
             <div
-              role={editing ? undefined : 'button'}
-              tabIndex={editing ? undefined : 0}
               key={a.id}
               data-layer-index={index}
               data-row={a.id}
-              title={editing ? undefined : a.name}
-              onPointerDown={(e) => !editing && start(e, a, selected ? ids : [a.id])}
               style={{ paddingLeft: 5 + indent }}
-              className={'entry ' + (selected || editing ? 'picked' : '')}
-              aria-pressed={editing ? undefined : selected}
-              onContextMenu={(e) => {
-                if (editing) return
-                e.preventDefault()
-                e.stopPropagation()
-                const r = e.currentTarget.getBoundingClientRect()
-                context(a.id, { x: e.clientX || r.left + 32, y: e.clientY || r.top + 12 })
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  locate([a.id], true)
-                  return
-                }
-                if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-                  e.stopPropagation()
-                  e.preventDefault()
-                  const b = e.currentTarget.getBoundingClientRect()
-                  context(a.id, { x: b.left + 32, y: b.top + 12 })
-                }
-              }}
-              onDoubleClick={() => !editing && preview(a.id)}
-              onClick={(e) => {
-                if (editing) return
-                if (
-                  !e.ctrlKey &&
-                  !e.shiftKey &&
-                  selected &&
-                  !a.locked &&
-                  e.detail < 2 &&
-                  delayed({ where: 'list', id: a.id, name: a.name })
-                )
-                  return
-                if (!selected) second.current = { id: a.id, at: performance.now() }
-                const index = ordered.findIndex((f) => f.id === anchor.current)
-                if (e.shiftKey && index !== -1) {
-                  const end = ordered.indexOf(a)
-                  const range = ordered.slice(Math.min(index, end), Math.max(index, end) + 1).map((f) => f.id)
-                  select(e.ctrlKey ? [...new Set([...ids, ...range])] : range)
-                } else {
-                  anchor.current = a.id
-                  if (e.ctrlKey) select(selected ? ids.filter((i) => i !== a.id) : [...ids, a.id])
-                  else locate([a.id])
-                }
-              }}
+              className={'entry' + (selected || editing ? ' picked' : '') + (a.hidden ? ' concealed' : '')}
             >
-              <Thumbnail a={a} />
-              {editing ? (
-                <InlineName label={tr('Asset name')} name={a.name} done={done} />
-              ) : (
-                <span>
-                  <b>{a.name}</b>
-                  <small>
-                    {types[a.kind]}
-                    {a.asset?.missing
-                      ? tr(' · Missing')
-                      : a.asset && a.kind !== 'audio' && a.kind !== 'video'
-                        ? ' · ' + bytes(a.asset.size)
-                        : ''}
-                  </small>
-                </span>
-              )}
-              {a.locked ? <Lock /> : a.asset?.missing ? <FolderSync /> : null}
+              <div
+                className="layerBody"
+                role={editing ? undefined : 'button'}
+                tabIndex={editing || a.hidden ? undefined : 0}
+                aria-disabled={a.hidden}
+                title={editing ? undefined : a.name}
+                onPointerDown={(e) => !editing && !a.hidden && start(e, a, selected ? ids : [a.id])}
+                aria-pressed={editing ? undefined : selected}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  if (editing || a.hidden) return
+                  e.stopPropagation()
+                  const r = e.currentTarget.getBoundingClientRect()
+                  context(a.id, { x: e.clientX || r.left + 32, y: e.clientY || r.top + 12 })
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    locate([a.id], true)
+                    return
+                  }
+                  if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+                    e.stopPropagation()
+                    e.preventDefault()
+                    const b = e.currentTarget.getBoundingClientRect()
+                    context(a.id, { x: b.left + 32, y: b.top + 12 })
+                  }
+                }}
+                onDoubleClick={() => !editing && !a.hidden && preview(a.id)}
+                onClick={(e) => {
+                  if (editing || a.hidden) return
+                  if (
+                    !e.ctrlKey &&
+                    !e.shiftKey &&
+                    selected &&
+                    !a.locked &&
+                    e.detail < 2 &&
+                    delayed({ where: 'list', id: a.id, name: a.name })
+                  )
+                    return
+                  if (!selected) second.current = { id: a.id, at: performance.now() }
+                  const index = ordered.findIndex((f) => f.id === anchor.current)
+                  if (e.shiftKey && index !== -1) {
+                    const end = ordered.indexOf(a)
+                    const range = ordered
+                      .slice(Math.min(index, end), Math.max(index, end) + 1)
+                      .map((f) => f.id)
+                    select(e.ctrlKey ? [...new Set([...ids, ...range])] : range)
+                  } else {
+                    anchor.current = a.id
+                    if (e.ctrlKey) select(selected ? ids.filter((i) => i !== a.id) : [...ids, a.id])
+                    else locate([a.id])
+                  }
+                }}
+              >
+                <Thumbnail a={a} />
+                {editing ? (
+                  <InlineName label={tr('Asset name')} name={a.name} done={done} />
+                ) : (
+                  <span>
+                    <b>{a.name}</b>
+                    <small>
+                      {types[a.kind]}
+                      {a.asset?.missing
+                        ? tr(' · Missing')
+                        : a.asset && a.kind !== 'audio' && a.kind !== 'video'
+                          ? ' · ' + bytes(a.asset.size)
+                          : ''}
+                    </small>
+                  </span>
+                )}
+                {a.locked ? <Lock /> : a.asset?.missing ? <FolderSync /> : null}
+              </div>
+              {visibility([a.id], a.name)}
             </div>
           )
         })}
@@ -423,50 +457,28 @@ export function Library({
       </div>
       <div className="libFoot">
         <button
-          disabled={!found.length}
+          disabled={!shown.length}
           onClick={() =>
             select(
-              found.map((a) => a.id),
+              shown.map((a) => a.id),
               true,
             )
           }
         >
           <SquareDashedMousePointer />
-          {tr('Select all')} {found.length}
+          {tr('Select all')} {shown.length}
           {tr(' items')}{' '}
         </button>
         <button
-          disabled={editLocked || found.length < 2}
+          disabled={editLocked || shown.length < 2}
           title={tr('Arrange filtered assets in list order')}
-          onClick={() => layout('grid', found)}
+          onClick={() => layout('grid', shown)}
         >
           <Grid2X2 />
           {tr('Apply grid')}{' '}
         </button>
       </div>
     </LibraryFrame>
-  )
-}
-export function MenuRow({
-  icon,
-  label,
-  hint = '',
-  run,
-  danger = false,
-}: {
-  icon: ReactNode
-  label: string
-  hint?: string
-  run: () => void
-  danger?: boolean
-}) {
-  return (
-    <button className={'row ' + (danger ? 'danger' : '')} onClick={run}>
-      <span className="menuGlyph">{icon}</span>
-      <span className="commandLabel">{label}</span>
-      <span className="spacer" />
-      <small>{hint}</small>
-    </button>
   )
 }
 export type Action =
@@ -476,6 +488,7 @@ export type Action =
   | 'extract'
   | 'group'
   | 'lock'
+  | 'hide'
   | 'delete'
   | 'duplicate'
   | 'front'
@@ -533,8 +546,10 @@ export function QuickBar({
   drawer,
   wheel,
   modelMode,
+  moreActions,
 }: Commands & {
   rightRail: boolean
+  moreActions: (trigger: HTMLElement) => void
   modelMode?: { active: boolean; button: ReactNode }
   revision: number
   at: Point
@@ -547,14 +562,13 @@ export function QuickBar({
   wheel?: (step: number) => void
   toggle: (s: string) => void
 }) {
-  const { hint, title } = useShortcuts()
+  const { title } = useShortcuts()
   const n = items.length,
     a = items[0],
     many = n > 1,
     hasLocked = items.some((a) => a.locked),
     locked = items.every((a) => a.locked),
     grouped = !!a.group && items.every((c) => c.group === a.group)
-  const more = menu === 'more'
   const bar = useRef<HTMLDivElement>(null)
   const [barWidth, measure] = useState(0)
   useLayoutEffect(() => {
@@ -620,7 +634,11 @@ export function QuickBar({
     }
   }
   const make = (k: Action) => () => act(k)
-  const expanded = more || menu === 'align'
+  const hide = (
+    <Button title={tr('Hide layer')} onClick={make('hide')}>
+      <Eye />
+    </Button>
+  )
   if (locked)
     return (
       <div className="quickWrap" ref={bar} style={{ left: x, top: y }}>
@@ -632,6 +650,7 @@ export function QuickBar({
             <Copy />
           </Button>
           <i />
+          {hide}
           <Button title={tr('Unlock')} onClick={make('lock')} active>
             <Lock />
           </Button>
@@ -776,103 +795,63 @@ export function QuickBar({
                 <i />
               </>
             )}
+            {hide}
             <Button title={tr('Lock object')} onClick={make('lock')} active={false}>
               <LockOpen />
             </Button>
             <Button title={tr('Delete')} onClick={make('delete')} cls="danger">
               <Trash2 />
             </Button>
-            <Button title={tr('More actions')} active={more} onClick={() => toggle('more')}>
+            <button
+              className="icon"
+              aria-haspopup="menu"
+              aria-label={tr('More actions')}
+              title={tr('More actions')}
+              onClick={(e) => moreActions(e.currentTarget)}
+            >
               <Ellipsis />
-            </Button>
+            </button>
           </>
         )}
       </div>
-      {expanded && (
+      {menu === 'align' && (
         <div
           style={
             y + 15 > height / 2 ? { bottom: 41, maxHeight: y - 14 } : { top: 41, maxHeight: height - y - 48 }
           }
-          className={'sub panel ' + (more ? 'menu' : 'align')}
+          className="sub panel align"
         >
-          {more ? (
-            <>
-              <MenuRow
-                icon={<Focus />}
-                label={tr('Focus selection')}
-                run={make('focus')}
-                hint={hint('focus')}
-              />
-              {!many && (
-                <MenuRow
-                  icon={<TextCursorInput />}
-                  label={tr('Rename')}
-                  run={make('rename')}
-                  hint={hint('rename')}
-                />
-              )}
-              {a.asset && !many && (
-                <MenuRow icon={<FolderSync />} label={tr('Relink local file')} run={make('relink')} />
-              )}
-              {!many && validURL(a.src || '') && (
-                <MenuRow icon={<ArrowUpRight />} label={tr('Open in browser')} run={() => visit(a.src)} />
-              )}
-              <MenuRow icon={<FolderInput />} label={tr('Move into new Box')} run={make('box')} />
-              {!hasLocked && (
-                <>
-                  <MenuRow icon={<BringToFront />} label={tr('Bring to front')} run={make('front')} />
-                  <MenuRow icon={<SendToBack />} label={tr('Send to back')} run={make('back')} />
-                </>
-              )}
-              <MenuRow
-                icon={<Copy />}
-                label={tr('Duplicate')}
-                run={make('duplicate')}
-                hint={hint('duplicate')}
-              />
-              {items.some((i) => i.kind === 'image' && !i.locked) && (
-                <MenuRow
-                  icon={<FlipHorizontal2 />}
-                  label={tr('Flip image horizontally')}
-                  run={make('flip')}
-                />
-              )}
-            </>
-          ) : (
-            <>
-              <SortOptions o={o} set={set} />
-              <div className="num">
-                <span>{tr('Columns')}</span>
-                <NumberField
-                  name={tr('Columns')}
-                  lo={0}
-                  hi={n}
-                  auto
-                  value={o.cols}
-                  change={(cols) => set({ ...o, cols })}
-                />
-                <span>{tr('Spacing')}</span>
-                <NumberField
-                  name={tr('Spacing')}
-                  lo={0}
-                  hi={999}
-                  value={o.gap}
-                  change={(gap) => set({ ...o, gap })}
-                />
-              </div>
-              <button className="primary" onClick={() => arrange('grid')}>
-                <Grid2X2 />
-                {tr('Sort and arrange in a grid')}{' '}
-              </button>
-              <div className="aligns">
-                {alignments.map(([l, label, Icon]) => (
-                  <Button key={l} title={label} onClick={() => arrange(l)}>
-                    <Icon />
-                  </Button>
-                ))}
-              </div>
-            </>
-          )}
+          <SortOptions o={o} set={set} />
+          <div className="num">
+            <span>{tr('Columns')}</span>
+            <NumberField
+              name={tr('Columns')}
+              lo={0}
+              hi={n}
+              auto
+              value={o.cols}
+              change={(cols) => set({ ...o, cols })}
+            />
+            <span>{tr('Spacing')}</span>
+            <NumberField
+              name={tr('Spacing')}
+              lo={0}
+              hi={999}
+              value={o.gap}
+              change={(gap) => set({ ...o, gap })}
+            />
+          </div>
+          <button className="primary" onClick={() => arrange('grid')}>
+            <Grid2X2 />
+            {tr('Sort and arrange in a grid')}{' '}
+          </button>
+          <div className="aligns">
+            {alignments.map(([l, label, Icon]) => (
+              <Button key={l} title={label} onClick={() => arrange(l)}>
+                <Icon />
+              </Button>
+            ))}
+          </div>
         </div>
       )}
     </div>
